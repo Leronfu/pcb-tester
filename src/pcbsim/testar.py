@@ -40,7 +40,9 @@ TIPOS = {
     "tensao": {"min_v", "max_v"},
     "sistema": {"vezes"},
     "aviso": set(),
+    "resistencia": {"min_ohm", "max_ohm"},
 }
+PARADA = ("aviso", "resistencia")  # veem-se na placa sem a ligar: não têm quando nem precisam de simulação
 EVENTOS = ("serie", "can", "sistema")
 
 PANICO = re.compile(r"Guru Meditation|abort\(\) was called|Task watchdog got triggered|Stack smashing|HardFault", re.I)
@@ -49,6 +51,10 @@ ARRANQUE = re.compile(r"\brst:0x")
 
 class ErroCenario(ValueError):
     pass
+
+
+def _parada(e: dict) -> bool:
+    return any(t in e for t in PARADA)
 
 
 # --- ler o ficheiro ------------------------------------------------------------------------------------------
@@ -66,8 +72,8 @@ class Cenario:
 
     @property
     def simula(self) -> bool:
-        """Só com `aviso`, basta a verificação da placa: não se simula nada."""
-        return any("aviso" not in e for e in self.espera)
+        """Só com `aviso` e `resistencia`, basta a placa parada: não se simula nada."""
+        return any(not _parada(e) for e in self.espera)
 
 
 def _numero(v, onde: str) -> float:
@@ -117,7 +123,7 @@ def _espera(e: dict, onde: str, duracao: float) -> dict:
     if len(tipos) != 1:
         raise ErroCenario(f"{onde}: precisa de um e um só destes campos: {', '.join(TIPOS)}")
     tipo = tipos[0]
-    _so(e, {tipo} | TIPOS[tipo] | (QUANDO if tipo != "aviso" else {"nunca"}), onde)
+    _so(e, {tipo} | TIPOS[tipo] | ({"nunca"} if tipo == "aviso" else set() if tipo == "resistencia" else QUANDO), onde)
     quando = [q for q in ("aos_s", "durante_s", "entre_s") if q in e]
     if len(quando) > 1:
         raise ErroCenario(f"{onde}: só um de aos_s, durante_s e entre_s")
@@ -141,6 +147,9 @@ def _espera(e: dict, onde: str, duracao: float) -> dict:
         raise ErroCenario(f"{onde}: nunca só se junta a entre_s")
     if tipo in ("serie", "aviso", "sistema"):
         _regex(e[tipo], f"{onde}, {tipo}")
+    elif tipo == "resistencia":
+        if len(_textos(e[tipo], f"{onde}, resistencia")) != 2:
+            raise ErroCenario(f"{onde}: resistencia são os dois pontos a medir (ex.: [\"R1.1\", \"GND\"])")
     elif not isinstance(e[tipo], str) or not e[tipo]:
         raise ErroCenario(f"{onde}: {tipo} tem de ser um texto")
     if "dados" in e:
@@ -151,11 +160,13 @@ def _espera(e: dict, onde: str, duracao: float) -> dict:
         _textos(e["sequencia"], f"{onde}, sequencia")
         if "vezes" in e or re.compile(e["serie"]).groups < 1:
             raise ErroCenario(f"{onde}: sequencia compara o primeiro grupo ( ) da expressão regular, e não leva vezes")
-    for k in ("min", "max", "min_v", "max_v"):
+    for k in ("min", "max", "min_v", "max_v", "min_ohm", "max_ohm"):
         if k in e:
             _numero(e[k], f"{onde}, {k}")
     if tipo == "tensao" and "min_v" not in e and "max_v" not in e:
         raise ErroCenario(f"{onde}: falta min_v ou max_v")
+    if tipo == "resistencia" and "min_ohm" not in e and "max_ohm" not in e:
+        raise ErroCenario(f"{onde}: falta min_ohm ou max_ohm")
     if tipo == "ref":
         if sum(("valor" in e, "contem" in e, "min" in e or "max" in e)) != 1:
             raise ErroCenario(f"{onde}: falta o que comparar: valor, contem, ou min/max (só um dos três)")
@@ -205,11 +216,11 @@ def ler(caminho: str | Path) -> Ficheiro:
         if not isinstance(esperas, list) or not esperas:
             raise ErroCenario(f"{onde}: não tem nenhum [[cenario.espera]], por isso não verificava nada")
         dur = c.get("duracao_s", doc.get("duracao_s"))
-        so_avisos = all(isinstance(e, dict) and "aviso" in e for e in esperas)
-        if dur is None and not so_avisos:
+        parada = all(isinstance(e, dict) and _parada(e) for e in esperas)
+        if dur is None and not parada:
             raise ErroCenario(f"{onde}: falta duracao_s")
         dur = _numero(dur, f"{onde}, duracao_s") if dur is not None else 0.0
-        if dur <= 0 and not so_avisos:
+        if dur <= 0 and not parada:
             raise ErroCenario(f"{onde}: duracao_s tem de ser maior do que 0")
         entradas = _textos(c.get("entradas", []), f"{onde}, entradas")
         for e in entradas:
@@ -254,6 +265,25 @@ def _num(v) -> str:
     return "nada" if v is None else (f"{v:.4g}".replace(".", ",") if isinstance(v, float) else str(v))
 
 
+def _ohm(r: float | None) -> str:
+    from .multimetro import formatar
+
+    return "circuito aberto" if r is None else formatar(float(r), "Ω")
+
+
+def medir_resistencia(amb, e: dict) -> tuple[bool, str]:
+    """Uma espera de `resistencia`: o multímetro em Ω entre dois pontos, com a placa sem energia."""
+    from . import multimetro
+
+    try:
+        r = multimetro.resistencia(amb.dc, *e["resistencia"]).valor
+    except multimetro.ErroMedida as err:
+        raise ErroCenario(f"resistencia {e['resistencia']}: {err}") from None
+    mn, mx = e.get("min_ohm"), e.get("max_ohm")
+    ok = (mn is None or r is None or r >= mn) and (mx is None or r is not None and r <= mx)
+    return ok, "" if ok else f"mediu {_ohm(r)}"
+
+
 def descrever(e: dict) -> str:
     """A espera por palavras, para o relatório."""
     if "serie" in e:
@@ -264,6 +294,10 @@ def descrever(e: dict) -> str:
         o_que = f"simulação /{e['sistema']}/"
     elif "aviso" in e:
         o_que = f"erro da placa /{e['aviso']}/"
+    elif "resistencia" in e:
+        mn, mx = e.get("min_ohm"), e.get("max_ohm")
+        o_que = f"resistência entre {' e '.join(e['resistencia'])}" + (f" ≥ {_ohm(mn)}" if mn is not None else "") + (
+            " e" if mn is not None and mx is not None else "") + (f" ≤ {_ohm(mx)}" if mx is not None else "")
     else:
         quem = f"tensão em {e['tensao']}" if "tensao" in e else f"{e['ref']}.{e.get('campo', 'aceso')}"
         mn, mx = e.get("min", e.get("min_v")), e.get("max", e.get("max_v"))
@@ -493,6 +527,9 @@ def correr_cenario(projeto: Path, c: Cenario, flash: Path | None, *, rapido: boo
                 ok = bool(achou) != bool(e.get("nunca"))
                 esperas.append({"texto": descrever(e), "passou": ok, "porque": "" if ok else (achou[0] if achou else (
                     "os erros foram: " + " | ".join(erros) if erros else "a placa não deu erro nenhum"))})
+            elif "resistencia" in e:
+                ok, porque = medir_resistencia(amb, e)
+                esperas.append({"texto": descrever(e), "passou": ok, "porque": porque})
         ignora = [re.compile(r) for r in c.ignorar_erros]
         if not c.avarias:  # com uma avaria de propósito, os erros da placa são o esperado
             falhas += [f"erro da placa: {x}" for x in erros if not any(r.search(x) for r in ignora + quer_erros)]
@@ -594,7 +631,7 @@ def _correr(amb, cfg, c, flash, rapido, passo_ms, falhas, notas, esperas, ignora
     sim.limitar(c.duracao_s)
     if amb.alimentacao:
         falhas.append(f"a placa não arranca: {amb.alimentacao}")
-        esperas += [{"texto": descrever(e), "passou": False, "porque": "a placa não arranca"} for e in c.espera if "aviso" not in e]
+        esperas += [{"texto": descrever(e), "passou": False, "porque": "a placa não arranca"} for e in c.espera if not _parada(e)]
         return fim()
     com_spice = sim._quer_tempo()
     if not com_spice:
@@ -633,7 +670,7 @@ def _correr(amb, cfg, c, flash, rapido, passo_ms, falhas, notas, esperas, ignora
         problemas.append(f"o MCU reiniciou a meio (arrancou {len(arranques)} vezes; a segunda aos {_num(arranques[1])} s)")
     falhas += [p for p in dict.fromkeys(problemas) if not ignorado(p)]
     for e, v in zip(c.espera, vigias):
-        if "aviso" in e:
+        if _parada(e):
             continue
         ok, porque = v.resultado() if v is not None else ver_eventos(e, serie if "serie" in e else tramas if "can" in e else estados)
         esperas.append({"texto": descrever(e), "passou": ok, "porque": porque})

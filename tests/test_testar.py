@@ -51,6 +51,9 @@ def test_le_um_ficheiro_e_junta_o_inicio_de_todos(tmp_path):
     (cen(espera="[[cenario.espera]]\nserie = 'x'\nsequencia = ['a']\n"), "primeiro grupo"),
     (cen(espera="[[cenario.espera]]\nserie = 'x'\naos_s = 1\n"), "entre_s"),
     (cen(espera="[[cenario.espera]]\nserie = 'x'\ntensao = 'y'\n"), "um e um só"),
+    (cen(espera='[[cenario.espera]]\nresistencia = ["R1.1"]\nmin_ohm = 1\n'), "dois pontos"),
+    (cen(espera='[[cenario.espera]]\nresistencia = ["R1.1", "GND"]\n'), "min_ohm ou max_ohm"),
+    (cen(espera='[[cenario.espera]]\nresistencia = ["R1.1", "GND"]\nmin_ohm = 1\naos_s = 1\n'), "aos_s"),
     (cen() + cen(), "dois com este nome"),
     ("", "nenhum [[cenario]]"),
 ])
@@ -224,6 +227,20 @@ def test_erro_da_placa_faz_falhar_ate_se_ignorar(sem_mcu):
     assert not r["passou"] and "D1: passam" in r["falhas"][0]
     c.ignorar_erros = ["^D1: passam"]
     assert testar.correr_cenario(sem_mcu / "sem-mcu.pcb_sim", c, None, sem_cli=True)["passou"]
+
+
+def test_resistencia_mede_a_placa_sem_energia_e_sem_simular(tmp_path):
+    from placas import LED, J, R, ambiente
+
+    amb = ambiente(tmp_path, J("J1", "+5V"), R("R1", "1k", "+5V", "A"), R("R2", "2k", "A", "GND"), LED("D1", "B", "GND"), R("R3", "1k", "C", "B"))
+    ve = lambda a, b, **k: testar.medir_resistencia(amb, {"resistencia": [a, b], **k})  # noqa: E731
+    assert ve("R2.1", "GND", min_ohm=1900, max_ohm=2100) == (True, "")
+    assert ve("R2.1", "GND", max_ohm=1900) == (False, "mediu 2,00 kΩ")
+    assert ve("C", "A", min_ohm=1e6)[0] and ve("C", "A", max_ohm=1e6) == (False, "mediu circuito aberto")
+    with pytest.raises(testar.ErroCenario, match="NADA"):
+        ve("NADA", "GND", min_ohm=1)
+    f = testar.ler(escrever(tmp_path, '[[cenario]]\nnome = "a"\n[[cenario.espera]]\nresistencia = ["R1.1", "A"]\nmin_ohm = 1\n'))
+    assert not f.cenarios[0].simula
 
 
 # --- o que os cenários apanharam no resto do pcbsim ----------------------------------------------------------
