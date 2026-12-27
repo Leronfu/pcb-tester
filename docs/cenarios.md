@@ -66,6 +66,7 @@ Cada `[[cenario.espera]]` tem um destes campos:
 | `tensao` | a tensão de uma net, em relação à massa do MCU | `min_v`, `max_v` |
 | `sistema` | um acontecimento da simulação, como `brownout` ou `em reset` | `vezes` |
 | `aviso` | um erro da verificação da placa, como no `pcbsim validar` | |
+| `resistencia` | a resistência entre dois pontos (`["R7.1", "GND"]`: pino ou net), como um multímetro com a placa sem energia | `min_ohm`, `max_ohm` |
 
 E diz-se quando:
 
@@ -78,7 +79,9 @@ E diz-se quando:
 | nada | pelo menos uma vez |
 
 As tensões e os cartões veem-se no fim de cada passo do relógio (1 ou 5 ms; `--passo-ms`): um pico mais curto do que o
-passo não se vê. Um cenário só com `aviso` não simula nada.
+passo não se vê. Um cenário só com `aviso` e `resistencia` não simula nada
+nem precisa de `duracao_s`. A `resistencia` serve para os valores que não mudam nenhuma tensão, como as Rd do USB-C ou a
+terminação do CAN; não tem quando.
 
 ### O que faz falhar sem se pedir
 
