@@ -283,6 +283,33 @@ def _subckt_portas(ficheiro: Path, nome: str) -> list[str] | None:
     return None
 
 
+def _portas_sem_uso(ficheiros: list[Path], nome: str) -> set[int]:
+    """As posições das portas do `.subckt nome` a que o corpo dele não liga nada (vazio se não o encontro)."""
+    for f in ficheiros:
+        portas = _subckt_portas(f, nome)
+        if portas is None:
+            continue
+        corpo, dentro = [], 0
+        for linha in f.read_text(encoding="utf-8", errors="replace").splitlines():
+            t = linha.lower().split()
+            if not t or t[0].startswith("*"):
+                continue
+            if t[0] == ".subckt" and (dentro or t[1:2] == [nome.lower()]):
+                dentro += 1
+                if dentro == 1:
+                    continue
+            elif t[0] == ".ends" and dentro:
+                dentro -= 1
+                if not dentro:
+                    break
+            if dentro and (corpo or not linha.startswith("+")):  # as `+` antes do corpo são a lista das portas
+                corpo.append(linha.lower())
+        texto = "\n".join(corpo)
+        # Na dúvida ("in" e "in+") conta como usada.
+        return {k for k, x in enumerate(portas) if not re.search(rf"(?<!\w){re.escape(x.lower())}(?!\w)", texto)}
+    return set()
+
+
 def validar_modelo(texto: str, modelo: str, elemento: str, papeis: list[str]) -> list[str]:
     """Erros de um modelo SPICE escrito para uma ficha ([peca.spice] + o texto do .lib).
 
@@ -1151,8 +1178,10 @@ def gerar(nl: Netlist, bib: Biblioteca, amb, rails: dict[str, float] | None = No
 
 def _so_pull(g: _Gerador, pinos: dict[str, str], rails: dict[str, float]) -> set[int]:
     """Os GPIO (fonte do pino -> nó) em cuja net só há resistências a uma alimentação ou à massa, como o chip select
-    de um CI sem modelo: quando mudam, a tensão da net vai atrás e no resto da placa não se mexe nada."""
+    de um CI sem modelo, ou cujo modelo não usa esse pino: quando mudam, a tensão da net vai atrás e no resto da placa não se mexe nada."""
     fixos = {"0"} | {g.no(n).lower() for n in rails} | {x.lower() for n in rails for a, b, _ in g.pistas.get(n, ()) for x in (a, b)}
+    ficheiros = [Path(x.split('"')[1]) for x in g.includes]
+    sem_uso: dict[str, set[int]] = {}
     por_no: dict[str, list[tuple[str, list[str]]]] = {}
     for linha in g.linhas:
         t = linha.split()
@@ -1161,6 +1190,11 @@ def _so_pull(g: _Gerador, pinos: dict[str, str], rails: dict[str, float]) -> set
         nos = _nos_do_elemento(t)
         if nos is None:
             return set()
+        if t[0][0] in "Xx":
+            modelo = [x for x in t[1:] if "=" not in x and x.lower() != "params:"][-1]
+            if modelo not in sem_uso:
+                sem_uso[modelo] = _portas_sem_uso(ficheiros, modelo)
+            nos = [n for k, n in enumerate(nos) if k not in sem_uso[modelo]]
         for n in set(nos):
             por_no.setdefault(n, []).append((t[0], nos))
     out = set()
