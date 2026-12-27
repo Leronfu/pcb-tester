@@ -31,6 +31,7 @@
 
 <div id="Corpo">
 <div id="LeftBoard">
+	<div id="Marca"><img src="logotipo.svg" alt=""><div><b>pcbsim</b><span class="Versao" id="Versao"></span></div></div>
 	<div id="BtnArea">
 		<div menu="recent" class="BtnItem BtnItemSelected" onClick="GotoMenu('recent')">
 			<div data-i18n="recent">Recent</div>
@@ -46,7 +47,6 @@
 			<div class="Nota" id="ClaudeEstado"></div>
 			<span class="ButtonStyleRegular ButtonTypeWindow" id="ClaudeLigar" onclick="PcbsimClaudeLigar()" data-i18n="ai_connect">Connect to Claude Desktop</span>
 		</div>
-		<div class="Versao" id="Versao"></div>
 	</div>
 </div>
 
@@ -73,8 +73,8 @@
 	<div id="RecentFileArea">
 		<div id="RecentTitleBlock">
 		    <div id="RecentTitle" class="Content-Title TextS1" data-i18n="recently_opened">Recently opened</div>
-			<div id="RecentClearAllBtn" class="ButtonStyleRegular ButtonTypeWindow" onClick="OnDeleteAllRecentFiles()" data-i18n="clear_all">Clear all</div>
 			<div class="EspacoTitulo"></div>
+			<div id="RecentClearAllBtn" class="ButtonStyleRegular ButtonTypeWindow" onClick="OnDeleteAllRecentFiles()" data-i18n="clear_all">Clear all</div>
 			<input type="search" id="Procurar" placeholder="Search" data-i18n-placeholder="search" oninput="PcbsimFiltrar()">
 		</div>
 		<div id="SemProjetos" hidden>

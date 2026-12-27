@@ -23,7 +23,8 @@
   body { margin: 0; background: var(--bg); color: var(--ink); overflow: hidden;
     font: 13px/1.45 -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif; -webkit-user-select: none; user-select: none; }
   /* Disposição do OrcaSlicer: barra de separadores em cima, painel lateral à esquerda, vista 3D */
-  .app { display: grid; grid-template-rows: 36px 1fr; grid-template-columns: 340px 1fr; grid-template-areas: "barra barra" "lado vista"; height: 100vh; }
+  .app { display: grid; grid-template-rows: 36px minmax(0, 1fr) auto; grid-template-columns: 340px minmax(0, 1fr) auto;
+    grid-template-areas: "barra barra barra" "lado vista editor" "lado osc editor"; height: 100vh; position: relative; }
   #Barra { grid-area: barra; }
   .pill { font: 11px var(--mono); padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); white-space: nowrap; }
   #Barra .pill { line-height: 16px; color: #C9CBCC; border-color: rgba(255,255,255,.22); }
@@ -40,7 +41,7 @@
   .Ferramentas .seg { display: flex; gap: 2px; }
   .Ferramentas button { width: 32px; height: 32px; padding: 0; display: grid; place-items: center; border: 0; border-radius: 6px; background: transparent;
     color: var(--fg-color-text); opacity: .82; cursor: pointer; }
-  .Ferramentas button svg { width: 22px; height: 22px; display: block; }
+  .Ferramentas button svg { width: 22px; height: 22px; display: block; stroke-width: 2; }
   .Ferramentas button:hover { opacity: 1; background: var(--button-bg-normal); }
   .Ferramentas button.sel { opacity: 1; color: var(--main-color-fixed); background: var(--focus-bg-item); }
 
@@ -87,6 +88,7 @@
   h2 .Nome { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   h2 .Nome small { font-weight: 400; color: var(--fg-color-label); font-size: 12px; }
   h2 .Conta { font-size: 12px; font-weight: 400; color: var(--fg-color-label); }
+  h2 .Conta.mau { color: var(--err); font-weight: 700; }
   h2 .Seta { width: 12px; height: 12px; color: var(--icon-color); transition: transform .15s; }
   aside .Seccao.Fechada h2 .Seta { transform: rotate(-90deg); }
   h2 .BotaoTitulo { width: 22px; height: 22px; padding: 0; display: grid; place-items: center; border: 0; border-radius: 4px; background: transparent;
@@ -102,8 +104,8 @@
   .LinhaPlaca { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 12px; color: var(--fg-color-label); }
   .LinhaPlaca .rot { flex: none; }
   .LinhaPlaca #ficheiro { flex: 1; min-width: 0; max-width: none; text-align: left; }
-  .cards { display: flex; flex-direction: column; gap: 8px; max-height: 32vh; overflow: auto; }
-  .card { background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 10px; display: grid;
+  .cards { display: flex; flex-direction: column; gap: 6px; }
+  .card { background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; display: grid;
     grid-template-columns: 34px 1fr; gap: 10px; align-items: center; cursor: default; transition: border-color .15s; }
   .card:hover, .card.hl { border-color: var(--accent); }
   .card .ico { width: 34px; height: 34px; border-radius: 8px; display: grid; place-items: center; background: var(--bg-color-alt); }
@@ -119,8 +121,10 @@
   .empty { color: var(--muted); font-size: 12px; }
   .dica { color: var(--muted); font-size: 11px; margin: 0 0 8px; }
   .dica[hidden] { display: none; }
-  ul.avisos { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; max-height: 20vh; overflow: auto; }
+  ul.avisos { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
   ul.avisos li { border-radius: 0 6px 6px 0; }
+  ul.avisos li[hidden] { display: none; }
+  #avisos-mais { align-self: flex-start; margin-top: 8px; }
   ul.avisos li { border-left: 3px solid var(--muted); padding: 2px 0 2px 8px; font-size: 12px; color: var(--fg-color-label); }
   ul.avisos li.erro { border-left-color: var(--err); }
   ul.avisos li.aviso { border-left-color: var(--warn); }
@@ -135,7 +139,7 @@
   .resumo .medio { color: var(--warn); }
   .card.avaria { border-color: color-mix(in srgb, var(--err) 55%, transparent); }
   .card .v.err { color: var(--err); }
-  #banner { position: absolute; left: 50%; top: 60px; transform: translateX(-50%); max-width: 80%; display: none;
+  #banner { position: absolute; z-index: 3; left: 50%; bottom: 34px; /* em cima estão os instrumentos */ transform: translateX(-50%); width: max-content; max-width: min(640px, 90%); display: none;
     background: rgba(60,18,16,.92); border: 1px solid var(--err); color: #ffd9d4; border-radius: 8px; padding: 8px 12px; font-size: 12px; }
   /* Botões ButtonTypeWindow / ButtonStyleRegular|Confirm do OrcaSlicer (global.css) */
   .mini { background: var(--button-bg-normal); color: var(--button-fg-text); border: 0; border-radius: 12px; height: 24px; line-height: 24px; padding: 0 11px;
@@ -164,8 +168,9 @@
   .card .nota.err, .card .v.err .nota { color: #ff8a7a; }
   .card canvas.oled { display: block; width: 100%; max-width: 256px; aspect-ratio: 2 / 1; image-rendering: pixelated; border-radius: 3px; background: #06090c; border: 1px solid #1d2733; margin: 4px 0 2px; }
 
-  #editor { position: absolute; top: 0; right: 0; bottom: 0; width: min(560px, 100%); background: var(--panel);
-    border-left: 1px solid var(--line); display: flex; flex-direction: column; box-shadow: var(--menu-shadow); z-index: 5; }
+  /* Editor: coluna ao lado da placa (a vista encolhe); numa janela estreita fica por cima dela */
+  #editor { grid-area: editor; width: 520px; min-height: 0; background: var(--panel); border-left: 1px solid var(--line); display: flex; flex-direction: column; }
+  @media (max-width: 1240px) { #editor { grid-area: auto; position: absolute; top: 36px; right: 0; bottom: 0; box-shadow: var(--menu-shadow); z-index: 5; } }
   #editor[hidden] { display: none; }
   #editor .topo { padding: 12px 14px; border-bottom: 1px solid var(--separador); background: var(--titulo-bg); }
   #editor .topo h3 { margin: 0 0 2px; font-size: 13px; }
@@ -185,8 +190,8 @@
   .ext.fora { opacity: .55; }
   .ext .pega { cursor: grab; color: var(--muted); padding-top: 4px; text-align: center; }
   .ext .campos { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px 8px; }
-  .ext label { display: flex; flex-direction: column; gap: 2px; font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; min-width: 0; }
-  .ext label.c2 { grid-column: span 2; } .ext label.c3 { grid-column: span 3; } .ext label.c6 { grid-column: span 6; }
+  .ext label { display: flex; flex-direction: column; gap: 2px; font-size: 11px; color: var(--muted); min-width: 0; }
+  .ext label.c2 { grid-column: span 2; } .ext label.c3 { grid-column: span 3; } .ext label.c4 { grid-column: span 4; } .ext label.c6 { grid-column: span 6; }
   .ext input, .ext select { background: var(--bg-color); color: var(--ink); border: 1px solid var(--line); border-radius: 5px; padding: 3px 6px;
     font: 12px -apple-system, BlinkMacSystemFont, sans-serif; min-width: 0; width: 100%; -webkit-user-select: text; user-select: text; }
   .ext input:focus, .ext select:focus { outline: none; border-color: var(--accent); }
@@ -198,67 +203,75 @@
     border-radius: 8px; padding: 10px; overflow: auto; white-space: pre-wrap; word-break: break-word; -webkit-user-select: text; user-select: text; }
   pre#serie:empty::before { content: attr(data-vazio); color: #8a9184; font-family: -apple-system, BlinkMacSystemFont, sans-serif; }
   #banner.info { background: color-mix(in srgb, var(--bg-color) 94%, transparent); border-color: var(--line); color: var(--fg-color-text); }
-  /* Multímetro: um aparelho por cima da vista 3D */
-  /* Osciloscópio: ecrã com grelha 10×8, 4 canais, trigger, cursores e medições */
-  #osc { position: absolute; left: 8px; right: 8px; bottom: 8px; height: 330px; z-index: 4; display: grid; grid-template-columns: 1fr 210px;
-    grid-template-rows: 1fr auto; gap: 6px; background: #1b1d22; border: 1px solid #3a3d45; border-radius: 10px; padding: 8px; color: #ddd;
-    font: 11px var(--mono); box-shadow: 0 8px 28px rgba(0,0,0,.45); }
+  /* Instrumentos (multímetro, câmara térmica, osciloscópio): o mesmo painel, com título e botão
+     de fechar, nas cores do tema. Só os ecrãs (visor e osciloscópio) têm cores próprias. */
+  .Instrumento { background: var(--panel); color: var(--ink); border: 1px solid var(--line); font-size: 12px; }
+  .Instrumento[hidden] { display: none; }
+  #multimetro, #termica { position: absolute; top: 10px; width: 240px; z-index: 4; border-radius: 8px; box-shadow: 0 4px 16px rgba(0,0,0,.28); overflow: hidden; }
+  #multimetro { right: 12px; }
+  #termica { left: 12px; }
+  @media (max-width: 1130px) { #multimetro, #termica { top: 58px; } } /* por baixo da barra de ferramentas */
+  .Instrumento > .TituloInst { display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 4px 0 10px; font-size: 13px; background: var(--titulo-bg);
+    border-bottom: 1px solid var(--separador); }
+  .Instrumento > .TituloInst b { flex: 1; }
+  .Instrumento .fechar { width: 24px; height: 24px; padding: 0; border: 0; border-radius: 4px; background: transparent; color: var(--fg-color-label); font: 12px/24px system-ui, sans-serif; cursor: pointer; }
+  .Instrumento .fechar:hover { background: var(--button-bg-normal); color: var(--ink); }
+  .Instrumento > .Corpo { padding: 10px; }
+  .Instrumento button:focus-visible, .Ferramentas button:focus-visible, #Barra button:focus-visible, .mini:focus-visible { outline: 2px solid var(--main-color-hover); outline-offset: 1px; }
+  .Instrumento select, .Instrumento input, .Instrumento .botao { height: 24px; padding: 0 6px; min-width: 0; border: 1px solid var(--line); border-radius: 4px; background: var(--panel2);
+    color: var(--ink); font: 12px system-ui, -apple-system, sans-serif; }
+  .Instrumento .botao { cursor: pointer; }
+  .Instrumento .botao:hover { background: var(--button-bg-hover); }
+  .Instrumento .botao.sel { background: var(--main-color); border-color: var(--main-color); color: #FEFEFE; }
+  .Instrumento .nota-inst { color: var(--muted); font-size: 11px; }
+  .Instrumento .nota-inst.err { color: var(--err); }
+  /* Uma ponta (multímetro e osciloscópio): cor, pad e net; a escolhida leva a cor de destaque */
+  .Instrumento .ponta { display: grid; grid-template-columns: 10px auto 1fr auto auto; gap: 6px; align-items: center; min-height: 24px; padding: 2px 6px; border: 1px solid var(--line);
+    border-radius: 4px; background: var(--panel2); cursor: pointer; min-width: 0; }
+  .Instrumento .ponta:hover { border-color: var(--fg-color-label); }
+  .Instrumento .ponta.alvo { border-color: var(--main-color-fixed); box-shadow: inset 0 0 0 1px var(--main-color-fixed); }
+  .Instrumento .ponta i { width: 10px; height: 10px; border-radius: 50%; box-shadow: 0 0 0 1px rgba(127,127,127,.45); }
+  .Instrumento .ponta b { font: 600 11px var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .Instrumento .ponta span { font: 11px var(--mono); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+  .Instrumento .ponta button { height: 18px; padding: 0 5px; border: 0; border-radius: 3px; background: transparent; color: var(--muted); font: 600 10px var(--mono); cursor: pointer; }
+  .Instrumento .ponta button:hover { background: var(--button-bg-hover); color: var(--ink); }
+
+  /* Osciloscópio: por baixo da placa e não por cima dela (a vista encolhe) */
+  #osc { grid-area: osc; height: 300px; min-width: 0; display: grid; grid-template-rows: 30px minmax(0, 1fr); border-width: 1px 0 0; }
   #osc[hidden] { display: none; }
-  #osc canvas { width: 100%; height: 100%; background: #05070a; border-radius: 4px; cursor: crosshair; display: block; }
-  #osc .ecra { position: relative; min-height: 0; }
+  #osc > .Corpo { display: grid; grid-template-columns: minmax(0, 1fr) 224px; gap: 10px; padding: 8px; min-height: 0; }
+  #osc .visor { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: #05070a; border-radius: 6px; overflow: hidden; color: #ddd; font: 11px var(--mono); }
+  #osc .ecra { position: relative; flex: 1; min-height: 0; }
+  #osc canvas { position: absolute; inset: 0; width: 100%; height: 100%; cursor: crosshair; display: block; }
   #osc .estado-osc { position: absolute; top: 4px; right: 8px; font-weight: 700; }
   #osc .estado-osc.run { color: #4ade80; } #osc .estado-osc.stop { color: #f87171; }
-  #osc .ctl { grid-row: span 2; display: flex; flex-direction: column; gap: 5px; overflow: auto; }
-  #osc .ctl .linha { display: flex; gap: 4px; align-items: center; }
-  #osc .ctl .linha[hidden] { display: none; }
-  #osc .ctl select, #osc .ctl button { background: #2a2d35; color: #eee; border: 1px solid #444; border-radius: 4px; font: inherit; padding: 2px 4px; min-width: 0; }
-  #osc .ctl select { flex: 1; }
-  #osc .ctl button { cursor: pointer; }
-  #osc .ctl button.sel { background: #f5d90a; color: #111; }
-  #osc .ctl .tit { color: #888; text-transform: uppercase; letter-spacing: .06em; margin-top: 3px; }
-  #osc .ctl i { width: 10px; height: 10px; border-radius: 2px; flex: none; }
-  #osc .ponta-osc { display: grid; grid-template-columns: 10px auto 1fr auto auto; gap: 5px; align-items: center; background: #1f2229; border: 1px solid #333;
-    border-radius: 4px; padding: 2px 4px; cursor: pointer; min-width: 0; }
-  #osc .ponta-osc.alvo { border-color: #f5d90a; box-shadow: inset 0 0 0 1px #f5d90a; }
-  #osc .ponta-osc b { font: 600 11px var(--mono); white-space: nowrap; }
-  #osc .ponta-osc span { font: 10px var(--mono); color: #999; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-  #osc .ponta-osc button { padding: 0 4px; font: 600 10px var(--mono); }
-  #osc .ponta-osc button.tirar { background: none; border: 0; color: #888; }
-  #osc .medidas { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px 10px; }
+  #osc .medidas { display: grid; grid-template-columns: repeat(4, 1fr); gap: 2px 10px; padding: 4px 8px; }
+  #osc .medidas:empty { display: none; }
   #osc .medidas div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  #osc .nota-osc { color: #888; }
-  #osc .nota-osc.err { color: #f87171; }
-  #termica { position: absolute; left: 12px; top: 10px; z-index: 3; background: rgba(12,12,16,.86); color: #eee; border-radius: 8px; padding: 8px 10px;
-    font: 11px var(--mono); box-shadow: 0 4px 14px rgba(0,0,0,.35); width: 230px; }
-  #termica[hidden] { display: none; }
-  #termica .barra { height: 10px; border-radius: 3px; margin: 6px 0 2px;
+  #osc .ctl { display: flex; flex-direction: column; gap: 5px; overflow: auto; }
+  #osc .ctl .linha { display: flex; gap: 6px; align-items: center; }
+  #osc .ctl .linha[hidden] { display: none; }
+  #osc .ctl .linha > * { flex: 1; } #osc .ctl .linha > span { flex: none; color: var(--muted); }
+  #osc .ctl #osc-flanco { flex: 0 0 48px; }
+
+  #termica .barra { height: 10px; border-radius: 3px; margin: 8px 0 2px;
     background: linear-gradient(90deg, #000010, #3b0f70, #8c2981, #de4968, #fe9f6d, #fcfdbf); }
-  #termica .esc { display: flex; justify-content: space-between; opacity: .8; }
-  #termica .topo { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
-  #termica input { width: 52px; background: transparent; color: inherit; border: 1px solid #555; border-radius: 4px; font: inherit; padding: 1px 4px; }
-  #ter-sem { max-width: 260px; margin-top: 4px; opacity: .75; }
-  #termica ol { margin: 6px 0 0; padding-left: 18px; }
-  #termica li.quente { color: #fbbf24; } #termica li.excesso { color: #f87171; font-weight: 700; }
-  #multimetro { position: absolute; top: 10px; right: 12px; width: 236px; z-index: 4; background: #f2c230; color: #1d1d1d; border-radius: 14px;
-    padding: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.4), inset 0 0 0 2px rgba(0,0,0,.18); font-size: 11px; }
-  #multimetro[hidden] { display: none; }
-  #multimetro .marca { display: flex; justify-content: space-between; align-items: center; font-weight: 700; letter-spacing: .06em; margin-bottom: 6px; }
-  #multimetro .marca button { background: none; border: 0; font: inherit; cursor: pointer; color: #1d1d1d; }
-  #mm-visor { background: #a9b8a0; color: #10180d; border-radius: 6px; padding: 6px 8px 4px; box-shadow: inset 0 2px 6px rgba(0,0,0,.35);
+  #termica .esc { display: flex; justify-content: space-between; font: 11px var(--mono); color: var(--muted); }
+  #termica label { display: flex; align-items: center; gap: 6px; color: var(--muted); }
+  #termica input { width: 60px; }
+  #ter-sem { margin-top: 6px; }
+  #ter-sem:empty { display: none; }
+  #termica ol { margin: 8px 0 0; padding-left: 20px; font: 11px/1.6 var(--mono); }
+  #termica li.quente { color: var(--warn); } #termica li.excesso { color: var(--err); font-weight: 700; }
+
+  #mm-visor { background: #a9b8a0; color: #10180d; border-radius: 6px; padding: 6px 8px 4px; box-shadow: inset 0 1px 4px rgba(0,0,0,.35);
     font: 600 26px/1.1 var(--mono); text-align: right; font-variant-numeric: tabular-nums; min-height: 44px; }
-  #mm-visor .det { display: flex; justify-content: space-between; font: 10px var(--mono); opacity: .75; margin-top: 2px; }
+  #mm-visor .det { display: flex; justify-content: space-between; font: 10px var(--mono); opacity: .8; margin-top: 2px; }
   #mm-visor.bip { background: #c6e0b4; }
   #multimetro .modos { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; margin: 8px 0; }
-  #multimetro .modos button { background: #2a2a2a; color: #eee; border: 0; border-radius: 5px; padding: 4px 0; font: 600 12px var(--mono); cursor: pointer; }
-  #multimetro .modos button.sel { background: #111; color: #f2c230; box-shadow: inset 0 0 0 1px #f2c230; }
-  #multimetro .ponta { display: grid; grid-template-columns: 12px 1fr auto; gap: 6px; align-items: center; background: rgba(0,0,0,.08); border-radius: 5px;
-    padding: 3px 6px; margin-top: 3px; cursor: pointer; }
-  #multimetro .ponta.alvo { box-shadow: inset 0 0 0 2px #1d1d1d; }
-  #multimetro .ponta i { width: 10px; height: 10px; border-radius: 50%; }
-  #multimetro .ponta b { font: 600 11px var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  #multimetro .ponta span { font: 10px var(--mono); opacity: .7; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 90px; }
-  #multimetro .nota { margin-top: 6px; opacity: .8; min-height: 14px; }
-  #multimetro .nota.err { color: #8a1206; opacity: 1; }
+  #multimetro .modos button { padding: 0; font: 600 12px var(--mono); }
+  #multimetro .ponta { margin-top: 4px; }
+  #mm-nota { margin-top: 8px; min-height: 16px; }
 </style>
 </head>
 <body>
@@ -302,58 +315,63 @@
       <ul id="sm-lista"></ul>
       <div class="erro" id="sm-erro"></div>
     </div>
-    <div id="editor" hidden>
-      <div class="topo"><h3>Entradas e saídas ligadas aos conectores</h3>
-        <div class="s" id="ed-ficheiro"></div></div>
-      <div class="lista" id="ed-lista"></div>
-      <div class="rodape">
-        <button class="mini" id="ed-add">+ Adicionar</button>
-        <select class="mini" id="ed-catalogo" hidden title="Acrescentar um periférico do catálogo (fonte, bateria, botão, ecrã...)"></select>
-        <span class="erro" id="ed-erro"></span>
-        <button class="mini" id="ed-cancelar">Cancelar</button>
-        <button class="mini" id="ed-como" hidden>Guardar como…</button>
-        <button class="mini prim" id="ed-guardar">Guardar e aplicar</button>
+    <div class="Instrumento" id="termica" hidden>
+      <div class="TituloInst"><b>Câmara térmica</b><button class="fechar" id="ter-fechar" title="Fechar" aria-label="Fechar">✕</button></div>
+      <div class="Corpo">
+        <label>Temperatura ambiente <input id="ter-amb" type="number" value="25" step="1"> °C</label>
+        <div class="barra"></div><div class="esc"><span id="ter-min">—</span><span id="ter-max">—</span></div>
+        <ol id="ter-lista"></ol>
+        <div class="nota-inst" id="ter-sem"></div>
       </div>
     </div>
-    <div id="osc" hidden>
-      <div class="ecra"><canvas id="osc-ecra"></canvas><span class="estado-osc run" id="osc-estado">RUN</span></div>
-      <div class="ctl">
-        <div class="linha"><b style="flex:1">Osciloscópio</b><button id="osc-fechar" title="Fechar">✕</button></div>
-        <div class="tit">Pontas</div>
-        <div class="ponta-osc" id="osc-c0" data-i="0" title="Carrega aqui e depois num pad da placa"><i style="background:#f5d90a"></i><b>—</b><span></span><button class="modo" title="Lógico (L), analógico com o ngspice (A) ou UART (U)" hidden></button><button class="tirar" title="Tirar a ponta" hidden>✕</button></div>
-        <div class="ponta-osc" id="osc-c1" data-i="1" title="Carrega aqui e depois num pad da placa"><i style="background:#22d3ee"></i><b>—</b><span></span><button class="modo" title="Lógico (L), analógico com o ngspice (A) ou UART (U)" hidden></button><button class="tirar" title="Tirar a ponta" hidden>✕</button></div>
-        <div class="ponta-osc" id="osc-c2" data-i="2" title="Carrega aqui e depois num pad da placa"><i style="background:#e879f9"></i><b>—</b><span></span><button class="modo" title="Lógico (L), analógico com o ngspice (A) ou UART (U)" hidden></button><button class="tirar" title="Tirar a ponta" hidden>✕</button></div>
-        <div class="ponta-osc" id="osc-c3" data-i="3" title="Carrega aqui e depois num pad da placa"><i style="background:#60a5fa"></i><b>—</b><span></span><button class="modo" title="Lógico (L), analógico com o ngspice (A) ou UART (U)" hidden></button><button class="tirar" title="Tirar a ponta" hidden>✕</button></div>
-        <div class="nota-osc" id="osc-dica"></div>
-        <div class="tit">Horizontal</div>
-        <div class="linha"><select id="osc-base"></select></div>
-        <div class="tit">Trigger</div>
-        <div class="linha"><select id="osc-trig"></select><select id="osc-flanco" style="flex:0 0 50px"><option value="subida">↑</option><option value="descida">↓</option><option value="qualquer">↕</option></select></div>
-        <div class="linha" id="osc-nivel-l" hidden><span>nível</span><input id="osc-nivel" type="number" step="0.1" placeholder="auto" style="flex:1;min-width:0;background:#2a2d35;color:#eee;border:1px solid #444;border-radius:4px;font:inherit;padding:2px 4px"><span>V</span></div>
-        <div class="linha"><button id="osc-run" class="sel" style="flex:1">Run/Stop</button><button id="osc-single" style="flex:1">Single</button></div>
-        <div class="linha"><button id="osc-cursores" style="flex:1" title="Cursores X1/X2: arrasta no ecrã">Cursores</button></div>
-        <div class="nota-osc" id="osc-nota"></div>
+    <div class="Instrumento" id="multimetro" hidden>
+      <div class="TituloInst"><b>Multímetro</b><button class="fechar" id="mm-fechar" title="Fechar" aria-label="Fechar">✕</button></div>
+      <div class="Corpo">
+        <div id="mm-visor"><div id="mm-valor">—</div><div class="det"><span id="mm-modo">V⎓</span><span id="mm-onde"></span></div></div>
+        <div class="modos" id="mm-modos">
+          <button data-m="v" class="botao sel" title="Tensão contínua entre as pontas">V⎓</button><button data-m="a" class="botao" title="Corrente numa peça: carrega na peça">A</button><button data-m="ohm" class="botao" title="Resistência (placa sem energia)">Ω</button><button data-m="continuidade" class="botao" title="Continuidade: apita abaixo de 30 Ω (placa sem energia)">•))</button><button data-m="diodo" class="botao" title="Díodo: queda com 1 mA (placa sem energia)">▶|</button>
+        </div>
+        <div class="ponta alvo" id="mm-vermelha" title="Carrega aqui e depois num pad da placa"><i style="background:#d3271d"></i><b>—</b><span></span></div>
+        <div class="ponta" id="mm-preta" title="Carrega aqui e depois num pad da placa (por omissão, a massa)"><i style="background:#111"></i><b>GND</b><span></span></div>
+        <div class="nota-inst" id="mm-nota">Carrega num pad para pôr a ponta vermelha (⇧ + clique para a preta).</div>
       </div>
-      <div class="medidas" id="osc-medidas"></div>
-    </div>
-    <div id="termica" hidden>
-      <div class="topo"><b>Câmara térmica</b><label>amb. <input id="ter-amb" type="number" value="25" step="1"> °C</label></div>
-      <div class="barra"></div><div class="esc"><span id="ter-min">—</span><span id="ter-max">—</span></div>
-      <ol id="ter-lista"></ol>
-      <div id="ter-sem"></div>
-    </div>
-    <div id="multimetro" hidden>
-      <div class="marca"><span>PCBSIM · DMM</span><button id="mm-fechar" title="Fechar">✕</button></div>
-      <div id="mm-visor"><div id="mm-valor">—</div><div class="det"><span id="mm-modo">V⎓</span><span id="mm-onde"></span></div></div>
-      <div class="modos" id="mm-modos">
-        <button data-m="v" class="sel" title="Tensão contínua entre as pontas">V⎓</button><button data-m="a" title="Corrente numa peça: carrega na peça">A</button><button data-m="ohm" title="Resistência (placa sem energia)">Ω</button><button data-m="continuidade" title="Continuidade: apita abaixo de 30 Ω (placa sem energia)">•))</button><button data-m="diodo" title="Díodo: queda com 1 mA (placa sem energia)">▶|</button>
-      </div>
-      <div class="ponta alvo" id="mm-vermelha" title="Carrega aqui e depois num pad da placa"><i style="background:#d3271d"></i><b>—</b><span></span></div>
-      <div class="ponta" id="mm-preta" title="Carrega aqui e depois num pad da placa (por omissão, a massa)"><i style="background:#111"></i><b>GND</b><span></span></div>
-      <div class="nota" id="mm-nota">Carrega num pad para pôr a ponta vermelha (⇧ + clique para a preta).</div>
     </div>
     <div id="hint">Arrastar para rodar · botão direito para mover · roda para zoom</div>
   </main>
+  <div id="editor" hidden>
+    <div class="topo"><h3>Entradas e saídas ligadas aos conectores</h3>
+      <div class="s" id="ed-ficheiro"></div></div>
+    <div class="lista" id="ed-lista"></div>
+    <div class="rodape">
+      <button class="mini" id="ed-add">+ Adicionar</button>
+      <select class="mini" id="ed-catalogo" hidden title="Acrescentar um periférico do catálogo (fonte, bateria, botão, ecrã...)"></select>
+      <span class="erro" id="ed-erro"></span>
+      <button class="mini" id="ed-cancelar">Cancelar</button>
+      <button class="mini" id="ed-como" hidden>Guardar como…</button>
+      <button class="mini prim" id="ed-guardar">Guardar e aplicar</button>
+    </div>
+  </div>
+  <section class="Instrumento" id="osc" hidden>
+    <div class="TituloInst"><b>Osciloscópio</b><button class="fechar" id="osc-fechar" title="Fechar" aria-label="Fechar">✕</button></div>
+    <div class="Corpo">
+      <div class="visor">
+        <div class="ecra"><canvas id="osc-ecra"></canvas><span class="estado-osc run" id="osc-estado">RUN</span></div>
+        <div class="medidas" id="osc-medidas"></div>
+      </div>
+      <div class="ctl">
+        <div class="ponta ponta-osc" id="osc-c0" data-i="0" title="Carrega aqui e depois num pad da placa"><i style="background:#f5d90a"></i><b>—</b><span></span><button class="modo" title="Lógico (L), analógico com o ngspice (A) ou UART (U)" hidden></button><button class="tirar" title="Tirar a ponta" hidden>✕</button></div>
+        <div class="ponta ponta-osc" id="osc-c1" data-i="1" title="Carrega aqui e depois num pad da placa"><i style="background:#22d3ee"></i><b>—</b><span></span><button class="modo" title="Lógico (L), analógico com o ngspice (A) ou UART (U)" hidden></button><button class="tirar" title="Tirar a ponta" hidden>✕</button></div>
+        <div class="ponta ponta-osc" id="osc-c2" data-i="2" title="Carrega aqui e depois num pad da placa"><i style="background:#e879f9"></i><b>—</b><span></span><button class="modo" title="Lógico (L), analógico com o ngspice (A) ou UART (U)" hidden></button><button class="tirar" title="Tirar a ponta" hidden>✕</button></div>
+        <div class="ponta ponta-osc" id="osc-c3" data-i="3" title="Carrega aqui e depois num pad da placa"><i style="background:#60a5fa"></i><b>—</b><span></span><button class="modo" title="Lógico (L), analógico com o ngspice (A) ou UART (U)" hidden></button><button class="tirar" title="Tirar a ponta" hidden>✕</button></div>
+        <div class="nota-inst nota-osc" id="osc-dica"></div>
+        <div class="linha"><span>Base</span><select id="osc-base" title="Base de tempo"></select></div>
+        <div class="linha"><span>Trigger</span><select id="osc-trig" title="Canal do trigger"></select><select id="osc-flanco" title="Flanco do trigger"><option value="subida">↑</option><option value="descida">↓</option><option value="qualquer">↕</option></select></div>
+        <div class="linha" id="osc-nivel-l" hidden><span>Nível</span><input id="osc-nivel" type="number" step="0.1" placeholder="auto"><span>V</span></div>
+        <div class="linha"><button class="botao sel" id="osc-run">Run/Stop</button><button class="botao" id="osc-single">Single</button><button class="botao" id="osc-cursores" title="Cursores X1/X2: arrasta no ecrã">Cursores</button></div>
+        <div class="nota-inst nota-osc" id="osc-nota"></div>
+      </div>
+    </div>
+  </section>
   <aside>
     <section class="Seccao" id="sec-placa">
       <h2><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="6" y="6" width="12" height="12" rx="1.5"/><path d="M9 2.5V6M12 2.5V6M15 2.5V6M9 18v3.5M12 18v3.5M15 18v3.5M2.5 9H6M2.5 15H6M18 9h3.5M18 15h3.5" stroke-linecap="round"/></svg><span class="Nome">Placa</span><svg class="Seta" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4.5l3 3 3-3"/></svg></h2>
@@ -365,18 +383,19 @@
         <div class="LinhaPlaca"><span class="rot">Ficheiro</span><span class="pill" id="ficheiro" title="">sem ficheiro .pcb_sim</span></div>
       </div>
     </section>
-    <section class="Seccao" id="sec-perifericos">
-      <h2><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2.5v5M15 2.5v5M6 7.5h12v3a6 6 0 0 1-12 0zM12 16.5v5"/></svg><span class="Nome">Periféricos <small>ligados à placa</small></span><span class="Conta" id="nperif"></span><button class="BotaoTitulo" id="editar" hidden title="Editar as entradas e saídas ligadas aos conectores"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13 7l4 4"/></svg></button><svg class="Seta" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4.5l3 3 3-3"/></svg></h2>
-      <div class="Conteudo">
-        <div class="dica" id="dica-preparar" hidden>O firmware ainda não corre: o que mudares aqui é o estado no arranque da simulação.</div>
-        <div class="cards" id="externos"></div>
-      </div>
-    </section>
     <section class="Seccao" id="sec-verificacao">
       <h2><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.5l8 3v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10v-6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg><span class="Nome">Verificação da placa</span><span class="Conta" id="navisos"></span><svg class="Seta" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4.5l3 3 3-3"/></svg></h2>
       <div class="Conteudo">
         <div class="resumo" id="resumo"></div>
         <ul class="avisos" id="avisos"></ul>
+        <button class="mini" id="avisos-mais" hidden></button>
+      </div>
+    </section>
+    <section class="Seccao" id="sec-perifericos">
+      <h2><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2.5v5M15 2.5v5M6 7.5h12v3a6 6 0 0 1-12 0zM12 16.5v5"/></svg><span class="Nome">Periféricos <small>ligados à placa</small></span><span class="Conta" id="nperif"></span><button class="BotaoTitulo" id="editar" hidden title="Editar as entradas e saídas ligadas aos conectores"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13 7l4 4"/></svg></button><svg class="Seta" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4.5l3 3 3-3"/></svg></h2>
+      <div class="Conteudo">
+        <div class="dica" id="dica-preparar" hidden>O firmware ainda não corre: o que mudares aqui é o estado no arranque da simulação.</div>
+        <div class="cards" id="externos"></div>
       </div>
     </section>
     <section class="Seccao grow" id="sec-serie">

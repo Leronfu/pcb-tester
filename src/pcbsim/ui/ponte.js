@@ -69,7 +69,7 @@ function PcbsimGuardarDados(j) {
   Pcbsim.porCaminho = new Map();
   for (const p of j.projetos) Pcbsim.porCaminho.set(p.placas[0].pcb_sim, p);
   document.getElementById("Raiz").textContent = j.raiz || "";
-  document.getElementById("Versao").textContent = j.versao ? `pcbsim ${j.versao}` : "";
+  document.getElementById("Versao").textContent = j.versao ? `versão ${j.versao}` : "";
   PcbsimAplicarTema(j.preferencias && j.preferencias.tema);
   PcbsimMostrarAberto(j.aberto);
 }
