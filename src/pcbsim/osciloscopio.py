@@ -30,10 +30,14 @@ histerese), tempo de subida e de descida (10–90 %). Trigger por nível.
 
 from __future__ import annotations
 
+import math
 import threading
+from array import array
 from bisect import bisect_left, bisect_right
 from collections import deque
 from dataclasses import dataclass, field
+
+import numpy as np
 
 from . import pwm
 
@@ -59,86 +63,88 @@ def canal_v(net: str) -> str:
 
 @dataclass
 class Analogico:
+    """As amostras de um canal, em arrays: num deque, chegar a uma do meio custa tanto mais quantas lá estão, e com
+    400 mil um pedido da janela levava mais de 1 s, com a simulação à espera."""
     nome: str
-    t: deque = field(default_factory=lambda: deque(maxlen=MAX_AMOSTRAS))
-    v: deque = field(default_factory=lambda: deque(maxlen=MAX_AMOSTRAS))
+    t: array = field(default_factory=lambda: array("d"))
+    v: array = field(default_factory=lambda: array("d"))
 
-    def janela(self, t0: float, t1: float) -> tuple[list[float], list[float]]:
-        ts = self.t
-        i = max(bisect_left(ts, t0) - 1, 0)
-        j = min(bisect_right(ts, t1) + 1, len(ts))
-        return [ts[k] for k in range(i, j)], [self.v[k] for k in range(i, j)]
+    def juntar(self, pontos) -> None:
+        ts, vs = self.t, self.v
+        ultimo = ts[-1] if ts else -math.inf
+        for t, v in pontos:
+            if t > ultimo:
+                ts.append(t)
+                vs.append(v)
+                ultimo = t
+        if len(ts) > MAX_AMOSTRAS * 1.1:  # as mais antigas saem aos blocos: tirar uma a uma mexia no array todo
+            n = len(ts) - MAX_AMOSTRAS
+            del ts[:n], vs[:n]
+
+    def copiar(self, i: int, j: int) -> tuple[np.ndarray, np.ndarray]:
+        return np.array(self.t[i:j]), np.array(self.v[i:j])
+
+    def janela(self, t0: float, t1: float) -> tuple[np.ndarray, np.ndarray]:
+        i = max(bisect_left(self.t, t0) - 1, 0)
+        return self.copiar(i, min(bisect_right(self.t, t1) + 1, len(self.t)))
 
 
-def _pontos(ts: list[float], vs: list[float], t0: float, t1: float, n: int = MAX_PONTOS) -> list[list[float]]:
+def _pontos(ts, vs, t0: float, t1: float, n: int = MAX_PONTOS) -> list[list[float]]:
     """Reduz a `n` colunas com o mínimo e o máximo de cada uma (não se perdem picos)."""
-    if len(ts) <= n:
-        return [[t, v] for t, v in zip(ts, vs)]
-    larg = (t1 - t0) / (n // 2) or 1.0
-    out: list[list[float]] = []
-    col, lo, hi = None, None, None
-    for t, v in zip(ts, vs):
-        c = int((t - t0) / larg)
-        if c != col:
-            if col is not None:
-                out += sorted([lo, hi], key=lambda p: p[0]) if lo is not hi else [lo]
-            col, lo, hi = c, [t, v], [t, v]
-        else:
-            if v < lo[1]:
-                lo = [t, v]
-            if v > hi[1]:
-                hi = [t, v]
-    if col is not None:
-        out += sorted([lo, hi], key=lambda p: p[0]) if lo is not hi else [lo]
-    return out
+    ts, vs = np.asarray(ts, float), np.asarray(vs, float)
+    if len(ts) > n:
+        larg = (t1 - t0) / (n // 2) or 1.0
+        col = ((ts - t0) / larg).astype(np.int64)
+        muda = np.r_[True, col[1:] != col[:-1]]
+        grupo = np.cumsum(muda) - 1
+        ini = np.flatnonzero(muda)
+        # O primeiro ponto com o mínimo e o primeiro com o máximo de cada coluna, por ordem de tempo.
+        lo, hi = (np.lexsort((np.arange(len(ts)), s, grupo))[ini] for s in (vs, -vs))
+        k = np.unique(np.concatenate((lo, hi)))
+        ts, vs = ts[k], vs[k]
+    return [[t, v] for t, v in zip(ts.tolist(), vs.tolist())]
 
 
-def medir_analogico(ts: list[float], vs: list[float], t0: float, t1: float) -> dict:
+def medir_analogico(ts, vs, t0: float, t1: float) -> dict:
     """Medições de um osciloscópio sobre as amostras entre t0 e t1."""
-    pares = [(t, v) for t, v in zip(ts, vs) if t0 <= t <= t1]
-    if len(pares) < 2:
-        return {"amostras": len(pares)}
-    tt, vv = [p[0] for p in pares], [p[1] for p in pares]
-    vmin, vmax = min(vv), max(vv)
+    ts, vs = np.asarray(ts, float), np.asarray(vs, float)
+    dentro = (ts >= t0) & (ts <= t1)
+    tt, vv = ts[dentro], vs[dentro]
+    if len(tt) < 2:
+        return {"amostras": len(tt)}
+    vmin, vmax = float(vv.min()), float(vv.max())
     # Média e eficaz pesadas pelo tempo (os pontos do ngspice não são equidistantes).
-    area = area2 = dur = 0.0
-    for k in range(1, len(tt)):
-        dt = tt[k] - tt[k - 1]
-        m = (vv[k] + vv[k - 1]) / 2
-        area += m * dt
-        area2 += (vv[k] ** 2 + vv[k - 1] ** 2) / 2 * dt
-        dur += dt
-    out = {"amostras": len(pares), "v_min": vmin, "v_max": vmax, "v_pp": vmax - vmin,
-           "v_media": area / dur if dur else vv[-1], "v_rms": (area2 / dur) ** 0.5 if dur else abs(vv[-1])}
+    dt, antes, depois = np.diff(tt), vv[:-1], vv[1:]
+    dur = float(dt.sum())
+    area, area2 = float(((antes + depois) / 2 * dt).sum()), float(((antes**2 + depois**2) / 2 * dt).sum())
+    ultimo = float(vv[-1])
+    out = {"amostras": len(tt), "v_min": vmin, "v_max": vmax, "v_pp": vmax - vmin,
+           "v_media": area / dur if dur else ultimo, "v_rms": (area2 / dur) ** 0.5 if dur else abs(ultimo)}
     pp = vmax - vmin
     if pp < 1e-3:
         return out
     meio, hist = (vmax + vmin) / 2, pp * 0.1
-    subidas, estado = [], None
-    for t, v in pares:
-        if v > meio + hist:
-            if estado is False:
-                subidas.append(t)
-            estado = True
-        elif v < meio - hist:
-            estado = False
+    lado = (vv > meio + hist).astype(int) - (vv < meio - hist)
+    fora = np.flatnonzero(lado)  # os pontos fora da histerese: uma subida é um de cima a seguir a um de baixo
+    subidas = tt[fora[1:][(lado[fora][1:] > 0) & (lado[fora][:-1] < 0)]]
     if len(subidas) >= 2:
-        per = (subidas[-1] - subidas[0]) / (len(subidas) - 1)
+        per = float(subidas[-1] - subidas[0]) / (len(subidas) - 1)
         out["periodo_s"] = per
         out["frequencia_hz"] = 1 / per if per > 0 else None
     lo, hi = vmin + 0.1 * pp, vmin + 0.9 * pp
-    for chave, a, b in (("subida_s", lo, hi), ("descida_s", hi, lo)):
-        ta = None
-        for k in range(1, len(pares)):
-            (tp, vp), (tc, vc) = pares[k - 1], pares[k]
-            cruza = (lambda x: vp < x <= vc) if b > a else (lambda x: vp > x >= vc)
-            if ta is None and cruza(a):
-                ta = tp + (a - vp) / (vc - vp) * (tc - tp) if vc != vp else tc
-            elif ta is not None and cruza(b):
-                out[chave] = (tp + (b - vp) / (vc - vp) * (tc - tp) if vc != vp else tc) - ta
-                break
-            elif ta is not None and ((b > a and vc < a) or (b < a and vc > a)):
-                ta = None  # voltou para trás antes de chegar: recomeça
+    for chave, s, a, b in (("subida_s", 1, lo, hi), ("descida_s", -1, -hi, -lo)):
+        # A descida é a subida do sinal ao contrário. A primeira passagem por `a` que chega a `b` sem voltar atrás.
+        x, y = s * antes, s * depois
+        cruza = lambda n: np.flatnonzero((x < n) & (y >= n))  # noqa: E731
+        entra, chega = cruza(a), cruza(b)
+        fim = np.union1d(chega, np.flatnonzero(y < a))
+        k = np.searchsorted(fim, entra, side="right")
+        entra, k = entra[k < len(fim)], k[k < len(fim)]
+        bons = np.flatnonzero(np.isin(fim[k], chega))
+        if len(bons):
+            i, j = entra[bons[0]], fim[k[bons[0]]]
+            em = lambda m, n: float(tt[m] + (n - x[m]) / (y[m] - x[m]) * dt[m])  # noqa: E731
+            out[chave] = em(j, b) - em(i, a)
     return out
 
 
@@ -170,11 +176,7 @@ class Registo:
             c = self.analogicos.get(nome)
             if c is None:
                 c = self.analogicos[nome] = Analogico(nome)
-            for t, v in pontos:
-                if c.t and t <= c.t[-1]:
-                    continue
-                c.t.append(t)
-                c.v.append(v)
+            c.juntar(pontos)
 
     def forma_analogica(self, nome: str, t0: float, t1: float) -> dict:
         with self._lock:
@@ -188,16 +190,17 @@ class Registo:
         """Última passagem por `nivel` antes de `antes_de`."""
         with self._lock:
             c = self.analogicos.get(nome)
-            if c is None or len(c.t) < 2:
+            if c is None:
                 return None
             fim = bisect_right(c.t, antes_de) if antes_de is not None else len(c.t)
-            ini = max(fim - 200_000, 1)
-            ts, vs = c.t, c.v
-            for k in range(fim - 1, ini - 1, -1):
-                a, b = vs[k - 1], vs[k]
-                if (flanco in ("subida", "qualquer") and a < nivel <= b) or (flanco in ("descida", "qualquer") and a > nivel >= b):
-                    return ts[k - 1] + (nivel - a) / (b - a) * (ts[k] - ts[k - 1]) if b != a else ts[k]
-        return None
+            ts, vs = c.copiar(max(fim - 200_000, 1) - 1, fim)
+        a, b = vs[:-1], vs[1:]  # sem o cadeado: a simulação não espera por esta procura
+        sobe, desce = (a < nivel) & (b >= nivel), (a > nivel) & (b <= nivel)
+        ks = np.flatnonzero(sobe if flanco == "subida" else desce if flanco == "descida" else sobe | desce)
+        if not len(ks):
+            return None
+        k = ks[-1]
+        return float(ts[k] + (nivel - a[k]) / (b[k] - a[k]) * (ts[k + 1] - ts[k]))
 
     def canal(self, nome: str) -> Canal:
         c = self.canais.get(nome)
@@ -549,8 +552,6 @@ def relogio_ativo(sim, ref: str) -> bool:
 def forma_relogio(nome: str, f: float, ativo: bool, t0: float, t1: float) -> dict:
     """Quadrada a 50 %, com a fase a partir de t = 0. Com mais de MAX_FLANCOS_RELOGIO
     flancos na janela, só diz que é densa (a janela desenha uma faixa)."""
-    import math
-
     out: dict = {"canal": nome, "relogio": True, "frequencia_hz": f}
     if not ativo:
         out.update(inicial=0, flancos=[], parado=True)
