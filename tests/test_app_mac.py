@@ -1,16 +1,16 @@
-"""Arranque de dentro do PCBSim.app (app_mac.py)."""
+"""Arranque de dentro do NeoSim.app (app_mac.py)."""
 
 import os
 
 
 def test_python_m_pcbsim_de_dentro_da_app_prepara_o_ambiente(monkeypatch, tmp_path):
-    """No Terminal, `PCBSim -m pcbsim` tem de largar o PYTHONHOME e usar as ferramentas da app."""
+    """No Terminal, `NeoSim -m pcbsim` tem de largar o PYTHONHOME e usar as ferramentas da app."""
     import runpy
 
     from pcbsim import app_mac, cli
 
-    exe = tmp_path / "PCBSim.app" / "Contents" / "MacOS" / "PCBSim"
-    pio = tmp_path / "PCBSim.app" / "Contents" / "Resources" / "ferramentas" / "bin" / "pio"
+    exe = tmp_path / "NeoSim.app" / "Contents" / "MacOS" / "NeoSim"
+    pio = tmp_path / "NeoSim.app" / "Contents" / "Resources" / "ferramentas" / "bin" / "pio"
     for f in (exe, pio):
         f.parent.mkdir(parents=True)
         f.write_text("")

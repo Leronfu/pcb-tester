@@ -969,7 +969,7 @@ function renderExternal(card) {
     desenharEcra(cv, card);
     v.querySelector(".nota")?.remove();
     const nota = card.avaria ? "não responde: " + card.avaria
-      : !card.firmware ? "o firmware não vê o ecrã: falta o QEMU do pcbsim (pcbsim instalar-qemu --compilar)"
+      : !card.firmware ? "o firmware não vê o ecrã: falta o QEMU do NeoSim (pcbsim instalar-qemu --compilar)"
       : `0x${(card.detalhes.endereco ?? 0x3c).toString(16).toUpperCase()} · SDA GPIO${card.detalhes.sda_gpio} · SCL GPIO${card.detalhes.scl_gpio}` + (card.estado && card.estado.ligado === 0 ? " · desligado pelo firmware" : "");
     const n = document.createElement("div");
     n.className = "nota";
@@ -1004,7 +1004,7 @@ function renderExternal(card) {
     const n = document.createElement("div");
     n.className = "nota";
     n.textContent = card.avaria ? "não responde: " + card.avaria
-      : !card.firmware ? "o firmware não vê o sensor: falta o QEMU do pcbsim (pcbsim instalar-qemu --compilar)"
+      : !card.firmware ? "o firmware não vê o sensor: falta o QEMU do NeoSim (pcbsim instalar-qemu --compilar)"
       : `SHT3x em 0x${(d.endereco ?? 0x44).toString(16).toUpperCase()} · SDA GPIO${d.sda_gpio} · SCL GPIO${d.scl_gpio}`;
     v.appendChild(n);
   } else if (card.tipo === "pino") {
@@ -1138,7 +1138,7 @@ function renderExternal(card) {
     const rx = card.recebidas || {};
     v.querySelector(".can-rx").textContent = Object.keys(rx).length
       ? "recebe " + Object.entries(rx).map(([id, r]) => `${id}#${r.dados}`).join(" · ")
-      : (card.firmware ? "ainda não recebeu nada" : "o firmware não vê o CAN: falta o QEMU do pcbsim");
+      : (card.firmware ? "ainda não recebeu nada" : "o firmware não vê o CAN: falta o QEMU do NeoSim");
   } else if (card.tipo === "pre_carga") {
     ico.innerHTML = icone("pre_carga");
     el.title = "";
@@ -1430,7 +1430,7 @@ function linhaEditor(e, i) {
     gp.onchange = () => {
       if (gp.value === "auto") { e._gpio_auto = true; delete e.gpio; } else { e._gpio_auto = false; e.gpio = Number(gp.value); }
     };
-    campos.appendChild(campo("GPIO", gp, "c2"));
+    campos.appendChild(campo("GPIO", gp, "c3"));
 
     const at = document.createElement("select");
     const padrao = ENTRADAS.has(e.tipo) ? (e.tipo === "entrada" ? "alto" : "baixo") : "alto";
@@ -1454,7 +1454,7 @@ function linhaEditor(e, i) {
       const c = document.createElement("input");
       c.value = p.carga || ""; c.placeholder = "ex.: lâmpada 230 V";
       c.oninput = () => { p.carga = c.value || undefined; };
-      campos.appendChild(campo("O que está ligado", c, "c2"));
+      campos.appendChild(campo("O que está ligado", c, "c4"));
     } else if (e.tipo === "botao" || e.tipo === "interruptor") {
       const p = (e.parametros ||= {});
       const st = document.createElement("select");
@@ -1573,10 +1573,10 @@ async function guardarEditor(caminho) {
 }
 
 function cabecalho(s) {
-  $("nome").textContent = s.nome || "pcbsim";
+  $("nome").textContent = s.nome || "NeoSim";
   $("mcu").textContent = s.mcu ? `${s.mcu_ref} · ${s.mcu}` : "sem MCU";
   nomesGpio = s.nomes_gpio || {};
-  document.title = s.nome ? `${s.nome} — pcbsim` : "pcbsim";
+  document.title = s.nome ? `${s.nome} — NeoSim` : "NeoSim";
 }
 
 async function recarregarEstado() {
@@ -1642,9 +1642,12 @@ function faixa(tipo, texto) {
 function mostrarErro(texto) { faixa("erro", texto ? "Não deu para simular: " + primeiraLinha(texto) : ""); }
 window.pcbsimErro = (texto) => { mostrarErro(texto); addSerial("Erro: " + texto); };
 
+let verificacaoAberta = null;
 function mostrarFase(f, erro) {
   fase = f;
   const preparar = f === "preparar";
+  // No Preparar contam os avisos; a simular contam os periféricos (o número de avisos fica no título).
+  if (verificacaoAberta !== preparar) abrirSeccao("sec-verificacao", (verificacaoAberta = preparar));
   $("sep-preparar").classList.toggle("Sel", preparar);
   $("sep-simular").classList.toggle("Sel", !preparar);
   $("sep-simular").title = preparar ? "Simular: compila o firmware e corre-o no QEMU" : "A simular (Preparar para parar)";
@@ -1653,8 +1656,8 @@ function mostrarFase(f, erro) {
   $("serie").dataset.vazio = preparar ? "O firmware ainda não corre. Carrega em Simular placa (em cima, à direita) para o compilar e arrancar."
     : f === "a compilar" ? "A compilar o firmware…" : "";
   const e = $("estado");
-  if (preparar) { e.textContent = "a preparar"; e.className = "pill preparar"; }
-  else if (f === "a compilar") { e.textContent = "a compilar…"; e.className = "pill ocupado"; }
+  e.hidden = preparar; // o separador já diz que se está a preparar
+  if (f === "a compilar") { e.textContent = "a compilar…"; e.className = "pill ocupado"; }
   mostrarErro(erro || "");
   mostrarAcoes();
 }
@@ -1672,9 +1675,9 @@ function mostrarAcoes() {
 
 async function aoMudarFase(d) {
   const antes = fase;
-  if (d.fase === "a compilar") $("serie").textContent = "";
+  if (d.fase === "a compilar") { $("serie").textContent = ""; abrirSeccao("sec-serie", true); }
   mostrarFase(d.fase, d.erro);
-  if (d.erro) addSerial("Erro: " + d.erro);
+  if (d.erro) { addSerial("Erro: " + d.erro); abrirSeccao("sec-serie", true); }
   if (d.fase === "a compilar" || (d.fase === antes && !d.erro)) return;
   // Preparar novo ou simulação nova: outros cartões, outros avisos.
   const s = await recarregarEstado();
@@ -1706,6 +1709,7 @@ $("acao-simular").addEventListener("click", async () => {
 });
 $("acao-parar").addEventListener("click", () => { if (comFases && fase !== "preparar") pedirFase("preparar"); });
 
+function abrirSeccao(id, aberta) { $(id).classList.toggle("Fechada", !aberta); }
 // Secções do painel lateral: um clique no título fecha e abre (como no OrcaSlicer).
 document.querySelectorAll("aside .Seccao > h2").forEach((h) =>
   h.addEventListener("click", (e) => {
@@ -1761,17 +1765,28 @@ window.addEventListener("pywebviewready", ligarApi);
 // Câmara
 
 let fitInfo = null;
+// A menor distância a que a placa inteira cabe na vista, olhada da direção `dir` (unitária).
+// Em cima fica uma folga maior, para a barra de ferramentas não tapar a placa.
+function distanciaQueCabe(dir) {
+  const { w, h, alto } = fitInfo;
+  const frente = dir.clone().negate(), direita = new THREE.Vector3().crossVectors(frente, camera.up).normalize();
+  const cima = new THREE.Vector3().crossVectors(direita, frente);
+  const ty = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)), tx = ty * camera.aspect;
+  let dist = 5;
+  for (const x of [-w / 2, w / 2]) for (const y of [0, alto]) for (const z of [-h / 2, h / 2]) {
+    const p = new THREE.Vector3(x, y, z), perto = p.dot(dir), v = p.dot(cima);
+    dist = Math.max(dist, perto + Math.abs(p.dot(direita)) / (tx * 0.93), perto + Math.abs(v) / (ty * (v > 0 ? 0.8 : 0.93)));
+  }
+  return dist;
+}
 function frame(kind) {
   if (!fitInfo) return;
-  const { size } = fitInfo;
-  const dist = size * 1.55;
+  const dir = kind === "topo" ? new THREE.Vector3(0, 1, 0.0005) : kind === "baixo" ? new THREE.Vector3(0, -1, 0.0005) : new THREE.Vector3(0.35, 0.85, 0.75);
   controls.target.set(0, 0, 0);
-  if (kind === "topo") camera.position.set(0, dist * 1.15, 0.001);
-  else if (kind === "baixo") camera.position.set(0, -dist * 1.15, 0.001);
-  else camera.position.set(dist * 0.35, dist * 0.85, dist * 0.75);
   camera.up.set(0, 1, 0);
   if (kind === "topo") camera.up.set(0, 0, -1);
   if (kind === "baixo") camera.up.set(0, 0, 1);
+  camera.position.copy(dir.normalize().multiplyScalar(distanciaQueCabe(dir)));
   camera.lookAt(0, 0, 0);
   controls.update();
   document.querySelectorAll("#vistas button").forEach((b) => b.classList.toggle("sel", b.dataset.v === kind));
@@ -1921,7 +1936,7 @@ function mmModo(m) {
   $("mm-modo").textContent = MM_MODOS[m];
   $("mm-preta").style.display = m === "a" ? "none" : "";
   $("mm-vermelha").style.display = m === "a" ? "none" : "";
-  $("mm-nota").className = "nota";
+  $("mm-nota").className = "nota-inst";
   mm.notaMedida = false;
   $("mm-nota").textContent = m === "a" ? "Carrega numa peça para medir a corrente que passa nela."
     : (m === "v" ? "Carrega num pad para pôr a ponta vermelha (⇧ + clique para a preta)." : "Com a placa sem energia, como um multímetro real.");
@@ -1940,7 +1955,7 @@ async function mmLer() {
   try {
     const r = await fetch("/medir", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(corpo) });
     const d = await r.json();
-    if (!r.ok) { $("mm-valor").textContent = "Err"; $("mm-nota").className = "nota err"; $("mm-nota").textContent = d.erro || "erro"; return; }
+    if (!r.ok) { $("mm-valor").textContent = "Err"; $("mm-nota").className = "nota-inst err"; $("mm-nota").textContent = d.erro || "erro"; return; }
     $("mm-valor").textContent = d.texto;
     $("mm-visor").classList.toggle("bip", !!d.bip);
     $("mm-onde").textContent = d.modo === "a" ? d.ref : "";
@@ -1948,7 +1963,7 @@ async function mmLer() {
     if (mm.preta) mm.preta.netSim = d.preta;
     mmMostrarPonta("vermelha"); mmMostrarPonta("preta");
     // Uma medida sem nota apaga a nota ou o erro da anterior; a ajuda do modo fica.
-    if (d.nota || mm.notaMedida || $("mm-nota").classList.contains("err")) { $("mm-nota").className = "nota"; $("mm-nota").textContent = d.nota || ""; }
+    if (d.nota || mm.notaMedida || $("mm-nota").classList.contains("err")) { $("mm-nota").className = "nota-inst"; $("mm-nota").textContent = d.nota || ""; }
     mm.notaMedida = !!d.nota;
   } catch (e) { /* a janela pode estar a mudar de fase */ }
 }
@@ -2150,6 +2165,7 @@ function terAbrir(on) {
   else terRepor();
 }
 $("ter-abrir").addEventListener("click", () => terAbrir(!ter.aberto));
+$("ter-fechar").addEventListener("click", () => terAbrir(false));
 $("ter-amb").addEventListener("change", terLer);
 
 
@@ -2209,11 +2225,11 @@ function oscMostrarPontas() {
     el.querySelector("button.tirar").hidden = !p;
   }
   const tr = $("osc-trig").value;
-  $("osc-trig").innerHTML = '<option value="">Auto (sem trigger)</option>' +
+  $("osc-trig").innerHTML = '<option value="">Auto</option>' +
     [0, 1, 2, 3].filter((i) => oscCanal(i)).map((i) => `<option value="${i}">${i + 1} · ${oscNome(oscCanal(i))}</option>`).join("");
   $("osc-trig").value = oscCanal(+tr) ? tr : "";
   $("osc-nivel-l").hidden = !oscCanalTrigger().startsWith("V:");
-  $("osc-dica").className = "nota-osc" + (osc.erro ? " err" : "");
+  $("osc-dica").className = "nota-inst nota-osc" + (osc.erro ? " err" : "");
   $("osc-dica").textContent = osc.erro || (osc.alvo != null ? `Carrega num pad da placa para pôr a ponta ${osc.alvo + 1}.` : "");
 }
 
@@ -2412,6 +2428,7 @@ function oscAbrir(on) {
   for (let i = 0; i < 4; i++) oscMarca(i);
   oscMostrarPontas();
 }
+new ResizeObserver(() => { if (osc.aberto && osc.dados) oscDesenhar(); }).observe($("osc-ecra").parentElement);
 $("osc-base").innerHTML = OSC_BASES.map((b) => `<option value="${b}">${oscTempo(b)}/div</option>`).join("");
 $("osc-base").value = "0.1";
 $("osc-abrir").addEventListener("click", () => oscAbrir(!osc.aberto));
@@ -2556,6 +2573,8 @@ function markBroken(ref) {
 let focusAnim = null;
 function focusOn(i) {
   const m = markerList[i];
+  const escolhido = document.querySelector(`#avisos li[data-i="${i}"]`);
+  if (escolhido && escolhido.hidden) mostrarTodosAvisos(true); // aberto pelo marcador na placa
   document.querySelectorAll("#avisos li").forEach((li) => li.classList.toggle("sel", Number(li.dataset.i) === i));
   if (!m) return;
   const target = m.center.clone().add(root.position);
@@ -2566,12 +2585,31 @@ function focusOn(i) {
   focusAnim = { from, to, t0: performance.now(), ms: 450, sel: i };
 }
 
+// A lista mostra os primeiros avisos (e todos os erros); o resto abre-se com um botão, para os
+// periféricos não ficarem empurrados para o fundo do painel.
+const AVISOS_A_VISTA = 3;
+let todosAvisos = false;
+function mostrarTodosAvisos(todos) {
+  todosAvisos = todos;
+  const linhas = [...document.querySelectorAll("#avisos li")];
+  let escondidos = 0;
+  linhas.forEach((li, i) => {
+    li.hidden = !todos && i >= AVISOS_A_VISTA && !li.classList.contains("erro");
+    if (li.hidden) escondidos++;
+  });
+  const b = $("avisos-mais");
+  b.hidden = !escondidos && !(todos && linhas.some((li, i) => i >= AVISOS_A_VISTA && !li.classList.contains("erro")));
+  b.textContent = todos ? "Mostrar menos" : `Mostrar mais ${escondidos}`;
+}
+$("avisos-mais").addEventListener("click", () => mostrarTodosAvisos(!todosAvisos));
+
 function renderAvisos(s) {
   const av = $("avisos");
   av.innerHTML = "";
   const erros = s.avisos.filter((a) => a.gravidade === "erro").length, noCobre = s.avisos_cobre || 0;
   const cobre = s.origem === "cobre da PCB";
   $("navisos").textContent = s.avisos.length || "";
+  $("navisos").classList.toggle("mau", erros > 0);
   $("resumo").innerHTML = (erros ? `<b class="mau">${erros} erro${erros > 1 ? "s" : ""}</b> · `
       : cobre && noCobre ? `<b class="medio">Cobre com ${noCobre} aviso${noCobre > 1 ? "s" : ""}</b> · `
       : cobre ? '<b class="bom">Cobre igual ao esquemático</b> · ' : "")
@@ -2592,6 +2630,7 @@ function renderAvisos(s) {
     }
     av.appendChild(li);
   });
+  mostrarTodosAvisos(todosAvisos);
 }
 
 async function init() {
@@ -2607,6 +2646,8 @@ async function init() {
   if (s.fase === "inicio" && urlInicio) { location.href = urlInicio; return; } // nenhum projeto aberto
   cabecalho(s);
   $("sep-preparar").hidden = !comFases;
+  // No Preparar ainda não há porta série: a secção abre sozinha ao compilar ou com um erro.
+  if (s.fase === "preparar" && !s.erro && !(s.registo || []).length) abrirSeccao("sec-serie", false);
   $("inicio").hidden = !urlInicio;
   if (comFases) mostrarFase(s.fase, s.erro);
   mostrarEstado(s);
@@ -2618,7 +2659,8 @@ async function init() {
     const [x1, y1, x2, y2] = pcb.limites;
     root.position.set(-(x1 + x2) / 2, 0, -(y1 + y2) / 2);
     const size = Math.max(x2 - x1, y2 - y1);
-    fitInfo = { size };
+    const alto = Math.max(2, ...(pcb.componentes || []).map((c) => c.altura || 0));
+    fitInfo = { w: x2 - x1, h: y2 - y1, alto };
     sun.position.set(size * 0.35, size * 2.2, size * 0.55);
     const sc = sun.shadow.camera;
     sc.left = sc.bottom = -size; sc.right = sc.top = size; sc.near = 1; sc.far = size * 5;

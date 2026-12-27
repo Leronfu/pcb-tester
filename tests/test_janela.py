@@ -473,7 +473,7 @@ def webview_falso(monkeypatch):
 def test_janela_abre_no_preparar_ou_no_inicio(estacao, falsos, webview_falso):
     assert cli.main(["simular", str(estacao), "--preparar", "--sem-kicad-cli"]) == 0
     w = webview_falso[-1]
-    assert w.k["titulo"] == "pcbsim" and w.url.startswith("http://127.0.0.1:") and isinstance(w.k["js_api"], janela.Api)
+    assert w.k["titulo"] == "NeoSim" and w.url.startswith("http://127.0.0.1:") and isinstance(w.k["js_api"], janela.Api)
     assert falsos["chamadas"] == 0 and janela.api_atual is None  # --preparar: não compila; a janela fechou
 
     assert janela.main() == 0
@@ -492,7 +492,7 @@ def test_api_da_janela(estacao, falsos, webview_falso):
     # O pywebview percorre os atributos públicos do js_api: só funções.
     assert [a for a in dir(api) if not a.startswith("_") and not callable(getattr(api, a))] == []
     api._win = w = _JanelaFalsa("x")
-    assert api.titulo("Placa — pcbsim") and w.titulos == ["Placa — pcbsim"]
+    assert api.titulo("Placa — NeoSim") and w.titulos == ["Placa — NeoSim"]
     assert api.abrir() == {}  # cancelado
     w.dialogo = (str(estacao),)
     assert api.abrir() == {"ir": "http://projeto/"} and app.fase == "preparar"

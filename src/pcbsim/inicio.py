@@ -242,7 +242,7 @@ class Api:
         import webview
 
         r = self._win.create_file_dialog(
-            webview.OPEN_DIALOG, directory=str(espaco.raiz() if espaco.raiz().exists() else Path.home()), file_types=("Projeto pcbsim (*.pcb_sim)",)
+            webview.OPEN_DIALOG, directory=str(espaco.raiz() if espaco.raiz().exists() else Path.home()), file_types=("Projeto NeoSim (*.pcb_sim)",)
         )
         return (r if isinstance(r, str) else r[0]) if r else ""
 

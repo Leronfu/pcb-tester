@@ -1,8 +1,8 @@
-"""Arranque do pcbsim como aplicação do macOS (PCBSim.app), sem Terminal.
+"""Arranque do pcbsim como aplicação do macOS (NeoSim.app), sem Terminal.
 
-    PCBSim.app/Contents/MacOS/PCBSim                  executável (Python embutido)
-    PCBSim.app/Contents/Resources/python              Python com o pcbsim e as dependências
-    PCBSim.app/Contents/Resources/ferramentas         QEMU com o patch, arduino-cli, pio, ngspice (libngspice)
+    NeoSim.app/Contents/MacOS/NeoSim                  executável (Python embutido)
+    NeoSim.app/Contents/Resources/python              Python com o pcbsim e as dependências
+    NeoSim.app/Contents/Resources/ferramentas         QEMU com o patch, arduino-cli, pio, ngspice (libngspice)
 
 O que faz, por esta ordem:
 
@@ -33,7 +33,7 @@ REGISTO = Path.home() / "Library" / "Logs" / "pcbsim" / "pcbsim.log"
 
 
 def recursos() -> Path | None:
-    """Contents/Resources do PCBSim.app, quando se corre de dentro dele."""
+    """Contents/Resources do NeoSim.app, quando se corre de dentro dele."""
     exe = Path(sys.executable).resolve()
     if exe.parent.name == "MacOS" and exe.parent.parent.name == "Contents":
         return exe.parent.parent / "Resources"
@@ -178,7 +178,7 @@ def main(argv: list[str] | None = None) -> int:
         item = AppKit.NSMenuItem.alloc().init()
         barra.addItem_(item)
         sub = AppKit.NSMenu.alloc().init()
-        sub.addItemWithTitle_action_keyEquivalent_("Sair do pcbsim", "terminate:", "q")
+        sub.addItemWithTitle_action_keyEquivalent_("Sair do NeoSim", "terminate:", "q")
         item.setSubmenu_(sub)
         app.setMainMenu_(barra)
 
@@ -209,7 +209,7 @@ def main(argv: list[str] | None = None) -> int:
             alvo = _no_espaco(alvo)
         except Exception as e:  # noqa: BLE001
             traceback.print_exc()
-            alerta("O pcbsim não conseguiu importar o projeto", f"{type(e).__name__}: {e}")
+            alerta("O NeoSim não conseguiu importar o projeto", f"{type(e).__name__}: {e}")
             alvo = None
 
     # --- 2. a janela única (Início, Preparar, Simular) ---------------------------
@@ -219,7 +219,7 @@ def main(argv: list[str] | None = None) -> int:
         return janela.main(alvo, inicio_se_falhar=True) or 0
     except Exception as e:  # noqa: BLE001
         traceback.print_exc()
-        alerta("O pcbsim parou com um erro", f"{type(e).__name__}: {e}")
+        alerta("O NeoSim parou com um erro", f"{type(e).__name__}: {e}")
         return 1
 
 

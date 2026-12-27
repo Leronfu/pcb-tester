@@ -275,7 +275,7 @@ def test_botao_claude_desktop(tmp_path, monkeypatch):
         assert st == 400 and "não é JSON válido" in j["erro"] and cfg.read_text() == "{"
         # A app aberta numa cópia temporária do macOS não se liga (o caminho desaparece).
         cfg.write_text("{}")
-        monkeypatch.setattr(sys, "executable", "/private/var/folders/x/AppTranslocation/ABC/d/PCBSim.app/Contents/Resources/python/bin/python3")
+        monkeypatch.setattr(sys, "executable", "/private/var/folders/x/AppTranslocation/ABC/d/NeoSim.app/Contents/Resources/python/bin/python3")
         st, j = _pedido(url, "/claude-desktop", {})
         assert st == 400 and "Aplicações" in j["erro"] and cfg.read_text() == "{}"
         assert "App Translocation" in ler()[1]["problema"]

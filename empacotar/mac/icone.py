@@ -1,4 +1,4 @@
-"""Gera o .icns do PCBSim.app a partir do logótipo (`src/pcbsim/ui/logotipo.svg`).
+"""Gera o .icns do NeoSim.app a partir do logótipo (`src/pcbsim/ui/logotipo.svg`).
 
     python icone.py <saída.icns>        (precisa do pyobjc e do iconutil)
 

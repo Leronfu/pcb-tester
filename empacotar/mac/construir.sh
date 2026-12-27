@@ -1,5 +1,5 @@
 #!/bin/sh
-# Constrói o PCBSim.app e o PCBSim.dmg (macOS, Apple Silicon), para uso interno.
+# Constrói o NeoSim.app e o NeoSim.dmg (macOS, Apple Silicon), para uso interno.
 #
 #   empacotar/mac/construir.sh [pasta de saída]        (por omissão, dist/)
 #
@@ -27,7 +27,7 @@ ARDUINO_CLI="${PCBSIM_ARDUINO_CLI:-$(command -v arduino-cli || true)}"
 NGSPICE_DIR="${PCBSIM_NGSPICE_DIR:-$(brew --prefix libngspice 2>/dev/null || true)}"
 VERSAO="$(sed -n 's/^version = "\(.*\)"/\1/p' "$REPO/pyproject.toml")"
 OBRA="$SAIDA/.obra"
-APP="$SAIDA/PCBSim.app"
+APP="$SAIDA/NeoSim.app"
 
 [ -x "$QEMU" ] || { echo "Falta o QEMU com o patch: corre 'pcbsim instalar-qemu --compilar'"; exit 1; }
 [ -n "$ARDUINO_CLI" ] || { echo "Falta o arduino-cli: brew install arduino-cli"; exit 1; }
@@ -70,7 +70,7 @@ echo "== executável"
 LIBPY="$(ls "$R"/python/lib/libpython3*.dylib | head -1)"
 install_name_tool -id "@rpath/$(basename "$LIBPY")" "$LIBPY"
 codesign --force -s - "$LIBPY"
-clang -O2 -o "$C/MacOS/PCBSim" "$AQUI/lancador.c" \
+clang -O2 -o "$C/MacOS/NeoSim" "$AQUI/lancador.c" \
   -I"$(echo "$R"/python/include/python3*)" -L"$R/python/lib" -l"$(basename "$LIBPY" .dylib | sed 's/^lib//')" \
   -Wl,-rpath,@executable_path/../Resources/python/lib -mmacosx-version-min=12.0
 
@@ -97,7 +97,7 @@ if [ -d "$NGSPICE_DIR/lib/ngspice" ]; then
   ditto "$NGSPICE_DIR/lib/ngspice" "$NG/lib/ngspice"
   for CM in "$NG"/lib/ngspice/*.cm; do [ -f "$CM" ] && "$PY" "$AQUI/relocar_dylibs.py" "$CM" "$NG/lib/ngspice" >/dev/null; done
 fi
-printf '* spinit do PCBSim: os modelos XSPICE carregam-se no arranque (src/pcbsim/spice.py)\nset ngbehavior=kicad\n' > "$NG/share/ngspice/scripts/spinit"
+printf '* spinit do NeoSim: os modelos XSPICE carregam-se no arranque (src/pcbsim/spice.py)\nset ngbehavior=kicad\n' > "$NG/share/ngspice/scripts/spinit"
 "$PY" "$AQUI/relocar_dylibs.py" "$NG/lib/libngspice.0.dylib" "$NG/lib"
 PCBSIM_NGSPICE="$NG/lib/libngspice.0.dylib" PCBSIM_NGSPICE_CM="$NG/lib/ngspice" SPICE_SCRIPTS="$NG/share/ngspice/scripts" \
   "$PY" -c "from pcbsim import spice; s = spice.Ngspice.carregar(); r = s.correr('t\nV1 a 0 1\nR1 a 0 1k', 'op'); print('ngspice', s.versao, 'ok:', r['v(a)'])"
@@ -106,14 +106,14 @@ echo "== arduino-cli e pio"
 cp "$(cd "$(dirname "$ARDUINO_CLI")" && pwd -P)/$(basename "$ARDUINO_CLI")" "$R/ferramentas/bin/arduino-cli" 2>/dev/null || cp -L "$ARDUINO_CLI" "$R/ferramentas/bin/arduino-cli"
 cat > "$R/ferramentas/bin/pio" <<'PIO'
 #!/bin/sh
-# PlatformIO com o Python do PCBSim.app
+# PlatformIO com o Python do NeoSim.app
 exec "$(cd "$(dirname "$0")/../.." && pwd)/python/bin/python3" -m platformio "$@"
 PIO
 chmod 755 "$R/ferramentas/bin/pio"
 ln -s pio "$R/ferramentas/bin/platformio"
 
 echo "== ícone e Info.plist"
-"$PY" "$AQUI/icone.py" "$R/PCBSim.icns"
+"$PY" "$AQUI/icone.py" "$R/NeoSim.icns"
 sed "s/@VERSAO@/$VERSAO/g" "$AQUI/Info.plist" > "$C/Info.plist"
 printf 'APPL????' > "$C/PkgInfo"
 
@@ -129,16 +129,16 @@ codesign --verify --deep "$APP"
 /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$APP" || true
 
 echo "== dmg"
-DMG="$SAIDA/PCBSim-$VERSAO.dmg"
+DMG="$SAIDA/NeoSim-$VERSAO.dmg"
 rm -rf "$OBRA/dmg" "$DMG"
 mkdir -p "$OBRA/dmg"
-ditto "$APP" "$OBRA/dmg/PCBSim.app"
+ditto "$APP" "$OBRA/dmg/NeoSim.app"
 ln -s /Applications "$OBRA/dmg/Aplicações"
 # sem notarização, a app em quarentena não arranca: os passos ficam ao lado dela no .dmg
 sed "s/@VERSAO@/$VERSAO/g" "$AQUI/LEIA-ME.txt" > "$OBRA/dmg/LEIA-ME antes de abrir.txt"
 # o hdiutil às vezes falha com "Resource busy" (comum nos Macs do GitHub Actions): tenta outra vez
 for TENTATIVA in 1 2 3; do
-  hdiutil create -quiet -volname "PCBSim $VERSAO" -srcfolder "$OBRA/dmg" -fs APFS -format ULFO "$DMG" && break
+  hdiutil create -quiet -volname "NeoSim $VERSAO" -srcfolder "$OBRA/dmg" -fs APFS -format ULFO "$DMG" && break
   [ "$TENTATIVA" -lt 3 ] || exit 1
   echo "hdiutil falhou; nova tentativa daqui a 10 s"
   rm -f "$DMG"; sleep 10

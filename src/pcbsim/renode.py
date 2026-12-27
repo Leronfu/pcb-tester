@@ -120,7 +120,7 @@ def e_stm32(familia: str | None) -> bool:
 
 def encontrar() -> list[str] | None:
     """Comando para correr o Renode: `PCBSIM_RENODE`/`RENODE`, o PATH, a app no Mac
-    (ou dentro do PCBSim.app, em `Resources/ferramentas/renode`)."""
+    (ou dentro do NeoSim.app, em `Resources/ferramentas/renode`)."""
     for var in ("PCBSIM_RENODE", "RENODE"):
         if os.environ.get(var):
             c = os.environ[var]

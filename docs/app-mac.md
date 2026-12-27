@@ -1,6 +1,12 @@
-# PCBSim.app (macOS)
+# NeoSim.app (macOS)
 
 App para uso interno: abre-se com duplo clique, sem venv nem Terminal.
+
+A app chamava-se PCBSim até 27 dez 2026. O comando `pcbsim`, os ficheiros `.pcb_sim`, a pasta
+`~/.pcbsim`, `~/Documents/pcbsim-placas/` e o identificador `pt.pcbsim.app` ficam iguais: os
+projetos continuam a abrir. Quem tem a PCBSim.app instalada apaga-a depois de instalar a
+NeoSim.app e carrega outra vez em **Ligar ao Claude Desktop** no Início, porque a configuração
+aponta para a app antiga.
 
 ## Descarregar do GitHub
 
@@ -20,15 +26,15 @@ do QEMU da Espressif ou a imagem do runner mudam.
 Instalar a partir da Release (o `.dmg` fica em `~/Downloads`):
 
 ```sh
-hdiutil attach ~/Downloads/PCBSim-*.dmg
+hdiutil attach ~/Downloads/NeoSim-*.dmg
 ```
 
 ```sh
-rm -rf /Applications/PCBSim.app && ditto --noqtn "/Volumes/PCBSim "*/PCBSim.app /Applications/PCBSim.app && hdiutil detach "/Volumes/PCBSim "*
+rm -rf /Applications/NeoSim.app && ditto --noqtn "/Volumes/NeoSim "*/NeoSim.app /Applications/NeoSim.app && hdiutil detach "/Volumes/NeoSim "*
 ```
 
 ```sh
-xattr -dr com.apple.quarantine /Applications/PCBSim.app && open /Applications/PCBSim.app
+xattr -dr com.apple.quarantine /Applications/NeoSim.app && open /Applications/NeoSim.app
 ```
 
 O `--noqtn` e o `xattr` tiram a marca de quarentena que o Safari põe no .dmg. Sem
@@ -38,31 +44,31 @@ ad hoc): fica a saltar na Dock, não abre janela e não escreve nada em
 
 Se a app já foi aberta com a quarentena (por exemplo, arrastada no Finder e aberta
 com duplo clique), tirar a quarentena depois não chega. No macOS 27.2.1 o bloqueio
-ficou preso ao caminho `/Applications/PCBSim.app`: o processo ficava parado no
+ficou preso ao caminho da app (na altura, `/Applications/PCBSim.app`): o processo ficava parado no
 `_dyld_start`, a 0 % de CPU, mesmo com uma cópia nova e sem quarentena nesse sítio,
 e os mesmos ficheiros arrancavam noutra pasta, com o mesmo nome. Nesse caso,
 instala-a na pasta Aplicações do utilizador e apaga a de `/Applications`:
 
 ```sh
-pkill -x PCBSim
+pkill -x NeoSim
 ```
 
 ```sh
-mkdir -p ~/Applications && ditto --noqtn "/Volumes/PCBSim "*/PCBSim.app ~/Applications/PCBSim.app && open ~/Applications/PCBSim.app
+mkdir -p ~/Applications && ditto --noqtn "/Volumes/NeoSim "*/NeoSim.app ~/Applications/NeoSim.app && open ~/Applications/NeoSim.app
 ```
 
 ```sh
-rm -rf /Applications/PCBSim.app
+rm -rf /Applications/NeoSim.app
 ```
 
-Por confirmar: se reiniciar o Mac limpa o bloqueio de `/Applications/PCBSim.app`.
+Por confirmar: se reiniciar o Mac limpa o bloqueio de `/Applications/NeoSim.app`.
 
 Num .dmg anterior a 5 dez 2026, o `xattr` dá `Permission denied` no arduino-cli e
 nos modelos do ngspice (vinham só de leitura) e deixa-os em quarentena, bloqueados
 quando forem usados; aí tira-a com `sudo`:
 
 ```sh
-sudo xattr -dr com.apple.quarantine /Applications/PCBSim.app
+sudo xattr -dr com.apple.quarantine /Applications/NeoSim.app
 ```
 
 O .dmg traz estes passos no `LEIA-ME antes de abrir.txt`, ao lado da app.
@@ -75,7 +81,7 @@ Na pasta do repositório:
 empacotar/mac/construir.sh ~/Downloads/PCB_SIM
 ```
 
-Dá `PCBSim.app` e `PCBSim-<versão>.dmg` (Apple Silicon) nessa pasta. Sem pasta, a
+Dá `NeoSim.app` e `NeoSim-<versão>.dmg` (Apple Silicon) nessa pasta. Sem pasta, a
 saída vai para `dist/` dentro do repositório; fora de `~/Documents` é melhor, por
 causa do iCloud. Precisa de `uv`, das Xcode Command Line Tools, do `arduino-cli`, da `libngspice` (`brew install libngspice`) e
 do QEMU com o patch já compilado (`pcbsim instalar-qemu --compilar`). Demora cerca
@@ -88,7 +94,7 @@ Só depois de o `construir.sh` acabar em `Pronto: …` (substitui a versão que
 estiver em Aplicações):
 
 ```sh
-rm -rf /Applications/PCBSim.app && mv ~/Downloads/PCB_SIM/PCBSim.app /Applications/ && open /Applications/PCBSim.app
+rm -rf /Applications/NeoSim.app && mv ~/Downloads/PCB_SIM/NeoSim.app /Applications/ && open /Applications/NeoSim.app
 ```
 
 O `.dmg` serve para instalar noutro Mac: abre-se e arrasta-se a app para
@@ -102,7 +108,7 @@ A app traz o servidor MCP (`pcbsim mcp`) dentro, mas não mexe sozinha no Claude
 Desktop. No Início, em **IA (Claude Desktop)**, o botão **Ligar ao Claude Desktop**
 escreve a entrada `pcbsim` em
 `~/Library/Application Support/Claude/claude_desktop_config.json` com o Python da
-app (`…/PCBSim.app/Contents/Resources/python/bin/python3 -m pcbsim mcp`). O resto da
+app (`…/NeoSim.app/Contents/Resources/python/bin/python3 -m pcbsim mcp`). O resto da
 configuração fica igual, e antes de escrever guarda uma cópia ao lado
 (`….antes-do-pcbsim` da primeira vez e `….<data-hora>` de cada vez). Depois, fecha
 o Claude Desktop (⌘Q) e volta a abri-lo. O Início mostra se o Claude Desktop já usa
@@ -125,7 +131,7 @@ e o arduino-cli já a gerem sozinhos.
 
 ## Como funciona
 
-- `Contents/MacOS/PCBSim` é um lançador em C (`empacotar/mac/lancador.c`) que
+- `Contents/MacOS/NeoSim` é um lançador em C (`empacotar/mac/lancador.c`) que
   carrega o Python do .app e corre `pcbsim.app_mac`.
 - `src/pcbsim/app_mac.py`: recebe o `.pcb_sim` do Finder e abre a janela única
   (`src/pcbsim/janela.py`) no Preparar desse projeto; sem ficheiro, no Início (lista
@@ -141,4 +147,4 @@ e o arduino-cli já a gerem sozinhos.
 Só ad hoc (sem conta de programador da Apple). No Mac onde foi construída abre
 logo. Noutro Mac, depois de copiar do .dmg, o macOS bloqueia-a da primeira vez:
 Definições do Sistema → Privacidade e segurança → "Abrir mesmo assim", ou
-`xattr -dr com.apple.quarantine /Applications/PCBSim.app`.
+`xattr -dr com.apple.quarantine /Applications/NeoSim.app`.

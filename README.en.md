@@ -7,6 +7,8 @@
 
 **English** | [Português](README.md)
 
+The app is called **NeoSim**; the command and the Python package are called `pcbsim`.
+
 > **Currently macOS only (Apple Silicon).** Tests that do not require QEMU also
 > run on Linux (where CI runs), but the app and patched QEMU are prepared only
 > for Mac. Linux support is on the [ROADMAP](ROADMAP.md).
@@ -57,7 +59,7 @@ simulation runs without it.
 
 ## The app
 
-**PCBSim.app** opens with a double click and needs neither a venv nor Terminal
+**NeoSim.app** opens with a double click and needs neither a venv nor Terminal
 (the `.dmg` is on the [Releases](https://github.com/rafaelandresmaio2005-ui/pcb-tester/releases);
 build and installation instructions are in [docs/app-mac.md](docs/app-mac.md)).
 It is a single window with three tabs, like OrcaSlicer:
@@ -113,7 +115,7 @@ pcbsim projetos --remover ID                      # only removes it from the lis
 | Simulation project | `src/pcbsim/projeto_sim.py` | `.pcb_sim` file (see below) |
 | AI (MCP) | `src/pcbsim/servidor_mcp.py` | `pcbsim mcp`: the only path for AI (see below) |
 | Window | `src/pcbsim/janela.py`, `server.py`, `inicio.py`, `espaco.py`, `ui/` | Single native window (pywebview) with Início, Preparar, and Simular tabs; 3D PCB (three.js) and KiCad 3D models; external peripherals only in the side panel; workspace (`~/.pcbsim/espaco.json`). Does not open a browser |
-| macOS app | `src/pcbsim/app_mac.py`, `empacotar/mac/` | PCBSim.app and .dmg containing Python, patched QEMU, and arduino-cli |
+| macOS app | `src/pcbsim/app_mac.py`, `empacotar/mac/` | NeoSim.app and .dmg containing Python, patched QEMU, and arduino-cli |
 
 Examples:
 
@@ -149,7 +151,7 @@ pcbsim verificar
 - `pcbsim instalar-qemu --compilar`: QEMU with the pcbsim patch (inputs, ADC,
   I2C, SPI, CAN, etc.) in `~/.pcbsim/qemu-pcbsim`. It takes a few minutes.
 
-Build and install the app (PCBSim.app) next, as described in
+Build and install the app (NeoSim.app) next, as described in
 [docs/app-mac.md](docs/app-mac.md).
 
 The venv is intentionally kept outside the project folder: inside `~/Documents`

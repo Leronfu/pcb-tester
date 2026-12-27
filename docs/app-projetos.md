@@ -31,7 +31,7 @@ pcbsim projetos --importar FICHEIRO.pcb_sim
 pcbsim projetos --remover ID                    # só tira da lista
 ```
 
-O PCBSim.app aberto sem ficheiro mostra o Início; com um `.pcb_sim` (duplo clique),
+O NeoSim.app aberto sem ficheiro mostra o Início; com um `.pcb_sim` (duplo clique),
 o Preparar desse projeto. Uma pasta do KiCad arrastada para o ícone é importada para
 o espaço de trabalho primeiro.
 
@@ -99,11 +99,17 @@ A interface usa o código do **OrcaSlicer** (a pedido do Rafael), em `src/pcbsim
   em `ponte.js` (`ORCA_UI_STRINGS`, que o `i18n.js` do OrcaSlicer usa).
 - **Barra de separadores** (Início / Preparar / Simular, com os ícones do OrcaSlicer) e
   **cores das janelas**: `ui/barra.css`,
-  com os valores do C++ do OrcaSlicer (barra `#3B4446`, separador escolhido `#009688`,
+  com os valores do C++ do OrcaSlicer (barra `#353A40`, separador escolhido `#2F7FD8`,
   fundo da vista 3D `#E7E7E7` / `#54545A`, títulos do painel lateral).
 - **Janela da simulação**: painel lateral à esquerda como no OrcaSlicer, com as barras
   de título dele, os botões do `global.css` e os botões de vista (3D / Topo / Baixo) por
-  cima da vista 3D, como a barra de ferramentas do OrcaSlicer.
+  cima da vista 3D, como a barra de ferramentas do OrcaSlicer. As secções são Placa,
+  Verificação, Periféricos e Monitor série: no Preparar a Verificação está aberta e o
+  Monitor série fechado; ao compilar é ao contrário. O painel rola por inteiro.
+- **Instrumentos**: o multímetro, a câmara térmica e o osciloscópio usam o mesmo painel
+  (`.Instrumento` no `app.html`: título de 30 px, botão de fechar, cores do tema). Só os
+  ecrãs têm cores próprias. O osciloscópio e o editor dos periféricos ficam ao lado da
+  vista 3D, que encolhe; numa janela com menos de 1240 px o editor fica por cima dela.
 - **Tema escuro e claro** nas duas janelas: o botão na barra muda-o e fica guardado em
   `espaco.json` (`preferencias.tema`); o servidor põe o tema no `<html>` antes de a
   página aparecer.

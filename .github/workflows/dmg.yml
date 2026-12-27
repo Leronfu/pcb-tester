@@ -1,4 +1,4 @@
-# Constrói o PCBSim.app e o PCBSim-<versão>.dmg num Mac (Apple Silicon) do GitHub e
+# Constrói o NeoSim.app e o NeoSim-<versão>.dmg num Mac (Apple Silicon) do GitHub e
 # publica o .dmg numa Release (ver docs/app-mac.md, "Descarregar do GitHub").
 #
 # - tag v<versão> (a do pyproject.toml): Release com esse nome;
@@ -85,11 +85,11 @@ jobs:
 
       - name: Verificar o .dmg
         run: |
-          DMG="$RUNNER_TEMP/saida/PCBSim-${{ steps.versao.outputs.versao }}.dmg"
+          DMG="$RUNNER_TEMP/saida/NeoSim-${{ steps.versao.outputs.versao }}.dmg"
           hdiutil verify "$DMG"
           PONTO="$(mktemp -d)"
           hdiutil attach -quiet -nobrowse -readonly -mountpoint "$PONTO" "$DMG"
-          APP="$PONTO/PCBSim.app"
+          APP="$PONTO/NeoSim.app"
           codesign --verify --deep "$APP"
           grep -q "xattr -dr com.apple.quarantine" "$PONTO/LEIA-ME antes de abrir.txt"
           # o xattr do LEIA-ME só tira a quarentena (sem sudo) a ficheiros que o dono pode escrever
@@ -108,8 +108,8 @@ jobs:
       - name: Guardar o .dmg na corrida
         uses: actions/upload-artifact@v4
         with:
-          name: PCBSim-${{ steps.versao.outputs.versao }}-dmg
-          path: ${{ runner.temp }}/saida/PCBSim-${{ steps.versao.outputs.versao }}.dmg
+          name: NeoSim-${{ steps.versao.outputs.versao }}-dmg
+          path: ${{ runner.temp }}/saida/NeoSim-${{ steps.versao.outputs.versao }}.dmg
           compression-level: 0
           retention-days: 30
 
@@ -119,29 +119,29 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           VERSAO: ${{ steps.versao.outputs.versao }}
         run: |
-          DMG="$RUNNER_TEMP/saida/PCBSim-$VERSAO.dmg"
+          DMG="$RUNNER_TEMP/saida/NeoSim-$VERSAO.dmg"
           NOTAS="$RUNNER_TEMP/notas.md"
           cat > "$NOTAS" <<EOF
-          PCBSim $VERSAO para macOS (Apple Silicon), construído a partir de \`${GITHUB_SHA::7}\`.
+          NeoSim $VERSAO para macOS (Apple Silicon), construído a partir de \`${GITHUB_SHA::7}\`.
 
           A app só tem assinatura ad hoc. Depois de a arrastar do .dmg para Aplicações, tira a quarentena antes de a abrir:
 
           \`\`\`sh
-          xattr -dr com.apple.quarantine /Applications/PCBSim.app
+          xattr -dr com.apple.quarantine /Applications/NeoSim.app
           \`\`\`
 
           \`\`\`sh
-          open /Applications/PCBSim.app
+          open /Applications/NeoSim.app
           \`\`\`
 
           Sem isto, o macOS segura a app antes de ela arrancar: fica a saltar na Dock e não abre janela. Se já aconteceu, tirar a quarentena depois não chega, porque o macOS continua a bloquear esse sítio: fecha-a, apaga-a e instala-a em \`~/Applications\`:
 
           \`\`\`sh
-          pkill -x PCBSim && rm -rf /Applications/PCBSim.app
+          pkill -x NeoSim && rm -rf /Applications/NeoSim.app
           \`\`\`
 
           \`\`\`sh
-          mkdir -p ~/Applications && ditto --noqtn "/Volumes/PCBSim $VERSAO/PCBSim.app" ~/Applications/PCBSim.app && open ~/Applications/PCBSim.app
+          mkdir -p ~/Applications && ditto --noqtn "/Volumes/NeoSim $VERSAO/NeoSim.app" ~/Applications/NeoSim.app && open ~/Applications/NeoSim.app
           \`\`\`
 
           Os mesmos passos estão no \`LEIA-ME antes de abrir.txt\` dentro do .dmg.
@@ -149,9 +149,9 @@ jobs:
           A toolchain do PlatformIO, o core esp32 do arduino-cli e os modelos 3D descarregam-se na primeira compilação (ver docs/app-mac.md).
           EOF
           if [ "$GITHUB_REF_TYPE" = tag ]; then
-            gh release create "$GITHUB_REF_NAME" "$DMG" --title "PCBSim $VERSAO" --notes-file "$NOTAS" --verify-tag
+            gh release create "$GITHUB_REF_NAME" "$DMG" --title "NeoSim $VERSAO" --notes-file "$NOTAS" --verify-tag
           else
             gh release delete mais-recente --cleanup-tag --yes 2>/dev/null || true
             gh release create mais-recente "$DMG" --target "$GITHUB_SHA" --latest \
-              --title "PCBSim $VERSAO (mais recente, $GITHUB_REF_NAME)" --notes-file "$NOTAS"
+              --title "NeoSim $VERSAO (mais recente, $GITHUB_REF_NAME)" --notes-file "$NOTAS"
           fi

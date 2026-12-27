@@ -1,8 +1,8 @@
-/* Executável do PCBSim.app: o interpretador do Python que vem no .app.
+/* Executável do NeoSim.app: o interpretador do Python que vem no .app.
  *
  * Sem argumentos, ou só com ficheiros, corre `python -m pcbsim.app_mac`; com
  * opções do Python (-m, -c, ...) porta-se como o `python` (o pcbsim usa-o para recomeçar com outro
- * projeto). Está em Contents/MacOS para o macOS ver o processo como o PCBSim.app
+ * projeto). Está em Contents/MacOS para o macOS ver o processo como o NeoSim.app
  * (nome, ícone, ficheiros abertos no Finder).
  */
 #include <Python.h>
@@ -16,14 +16,14 @@ int main(int argc, char **argv) {
     char exe[PATH_MAX], real[PATH_MAX], casa[PATH_MAX + 32], casa_real[PATH_MAX];
     uint32_t n = sizeof exe;
     if (_NSGetExecutablePath(exe, &n) != 0 || realpath(exe, real) == NULL) {
-        fprintf(stderr, "PCBSim: não sei onde estou\n");
+        fprintf(stderr, "NeoSim: não sei onde estou\n");
         return 1;
     }
     char *barra = strrchr(real, '/');
     if (barra) *barra = '\0';
     snprintf(casa, sizeof casa, "%s/../Resources/python", real);
     if (realpath(casa, casa_real) == NULL) {
-        fprintf(stderr, "PCBSim: falta o Python em %s\n", casa);
+        fprintf(stderr, "NeoSim: falta o Python em %s\n", casa);
         return 1;
     }
     setenv("PYTHONHOME", casa_real, 1);
