@@ -119,3 +119,53 @@ def test_ponta_num_pad_como_no_multimetro():
         assert e.value.code == 400 and "massa" in json.loads(e.value.read())["erro"]
     finally:
         httpd.shutdown()
+
+
+# --- muitas amostras: a janela não pode parar a simulação ------------------------------------
+
+
+def _rampa(n):
+    return [(k * 5e-5, -73.0 + (k % 7) * 1e-3) for k in range(n)]
+
+
+def test_trigger_que_nao_dispara_nao_para_a_simulacao():
+    """Com 20 s de uma net guardados e um nível a que ela não chega, cada pedido da janela ficava mais de 1 s
+    com o cadeado do registo e a simulação andava um passo de cada vez."""
+    import time
+
+    reg = osciloscopio.Registo()
+    reg.amostras("V:HV", _rampa(400_000))
+    t = time.perf_counter()
+    for _ in range(5):
+        assert reg.trigger_analogico("V:HV", 400.0, "subida", antes_de=19.5) is None
+        assert len(reg.forma_analogica("V:HV", 19.0, 20.0)["pontos"]) <= osciloscopio.MAX_PONTOS
+    assert time.perf_counter() - t < 1.0  # levava ~7 s; agora ~0,03 s
+
+
+def test_amostras_guardam_so_as_ultimas(monkeypatch):
+    monkeypatch.setattr(osciloscopio, "MAX_AMOSTRAS", 1000)
+    reg = osciloscopio.Registo()
+    pts = _rampa(5000)
+    for k in range(0, 5000, 50):
+        reg.amostras("V:HV", pts[k:k + 50])
+        reg.amostras("V:HV", pts[k:k + 50])  # repetidas não contam
+    a = reg.analogicos["V:HV"]
+    assert 1000 <= len(a.t) <= 1100 and len(a.t) == len(a.v)
+    assert list(zip(a.t, a.v)) == pts[-len(a.t):]
+
+
+def test_picos_e_medidas_com_muitas_amostras():
+    """Um pico de uma amostra entre 50 mil vê-se no desenho e nas medidas; subida e descida 10-90 % de uma rampa."""
+    def v(k):
+        return 9.0 if k == 30_000 else min(max(k - 10_000, 0), 1000) / 1000 * 5 if k < 40_000 else max(41_000 - k, 0) / 1000 * 5
+
+    reg = osciloscopio.Registo()
+    reg.amostras("V:A", [(k * 1e-5, v(k)) for k in range(50_000)])
+    f = reg.forma_analogica("V:A", 0.0, 0.5)
+    assert [0.3, 9.0] in [[round(t, 9), x] for t, x in f["pontos"]]
+    assert f["pontos"] == sorted(f["pontos"]) and f["medidas"]["v_max"] == 9.0
+    m = reg.forma_analogica("V:A", 0.0, 0.29)["medidas"]
+    assert m["subida_s"] == pytest.approx(0.008, rel=1e-6) and "descida_s" not in m
+    m = reg.forma_analogica("V:A", 0.31, 0.5)["medidas"]
+    assert m["descida_s"] == pytest.approx(0.008, rel=1e-6) and "subida_s" not in m
+    assert reg.trigger_analogico("V:A", 2.5, "descida") == pytest.approx(0.405)
