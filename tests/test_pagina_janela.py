@@ -22,3 +22,9 @@ def test_instrumentos_usam_o_mesmo_painel():
     for i in ("multimetro", "termica", "osc"):
         m = re.search(rf'<\w+ class="Instrumento" id="{i}" hidden>\s*<div class="TituloInst"><b>[^<]+</b><button class="fechar"', html)
         assert m, f"#{i} sem o título e o botão de fechar comuns (.Instrumento)"
+
+
+def test_instrumentos_nao_acumulam_pedidos():
+    """Os pedidos repetidos dos instrumentos esperam pela resposta anterior (aCada), senão enchem o servidor."""
+    js = (UI / "app.js").read_text(encoding="utf-8")
+    assert all(re.search(rf"\b{x}\.t = aCada\(", js) for x in ("mm", "ter", "osc"))

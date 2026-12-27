@@ -1862,6 +1862,17 @@ window.addEventListener("pointerup", () => {
 });
 
 
+// Repete `ler` de tantos em tantos ms, sem pedir outra vez antes de a resposta anterior chegar: com o servidor
+// ocupado, os pedidos juntavam-se e paravam a simulação.
+function aCada(ms, ler) {
+  let aLer = false;
+  return setInterval(async () => {
+    if (aLer) return;
+    aLer = true;
+    try { await ler(); } finally { aLer = false; }
+  }, ms);
+}
+
 // ---------------------------------------------------------------------------
 // Multímetro: pontas nos pads da placa, leitura pelo servidor (POST /medir)
 
@@ -1974,7 +1985,7 @@ function mmAbrir(on) {
   $("multimetro").hidden = !on;
   $("mm-abrir").classList.toggle("sel", on);
   clearInterval(mm.t);
-  if (on) { mm.t = setInterval(() => { if (mm.modo === "v" || mm.modo === "a") mmLer(); }, 300); mmLer(); }
+  if (on) { mm.t = aCada(300, () => (mm.modo === "v" || mm.modo === "a") && mmLer()); mmLer(); }
   else { mmMarca("vermelha", null); mmMarca("preta", null); }
   if (on) { if (mm.vermelha) mmMarca("vermelha", mm.vermelha); if (mm.preta) mmMarca("preta", mm.preta); }
 }
@@ -2161,7 +2172,7 @@ function terAbrir(on) {
   $("termica").hidden = !on;
   $("ter-abrir").classList.toggle("sel", on);
   clearInterval(ter.t);
-  if (on) { ter.t = setInterval(terLer, 500); terLer(); }
+  if (on) { ter.t = aCada(500, terLer); terLer(); }
   else terRepor();
 }
 $("ter-abrir").addEventListener("click", () => terAbrir(!ter.aberto));
@@ -2423,7 +2434,7 @@ function oscAbrir(on) {
   if (on) {
     pontasPara = "osc";
     if (!osc.pontas.some(Boolean)) osc.alvo = 0; // sem pontas: o primeiro clique num pad põe a ponta 1
-    osc.t = setInterval(oscLer, 200); osc.dados = null; oscLer();
+    osc.t = aCada(200, oscLer); osc.dados = null; oscLer();
   }
   for (let i = 0; i < 4; i++) oscMarca(i);
   oscMostrarPontas();
