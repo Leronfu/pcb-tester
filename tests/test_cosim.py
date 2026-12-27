@@ -70,6 +70,46 @@ def test_rc_anda_com_o_firmware():
 
 
 @sem_ngspice
+def test_as_opcoes_de_recurso_dao_a_mesma_tensao():
+    """Quando a placa só liga com as opções seguintes, o circuito continua a ser o mesmo: até 2 % do degrau com o
+    condensador a carregar e 1 mV no fim."""
+    from pcbsim.cosim import TOLERANCIAS, CoSim
+
+    for opcoes in TOLERANCIAS:
+        cs = CoSim(_rc(), ["/C"], uic=True, tolerancias=opcoes)
+        try:
+            cs.pino(2, "1", 3.3)
+            cs.iniciar()
+            for k in range(1, 11):
+                assert cs.avancar(k * 1e-3)
+            pts = cs.ler_amostras()["/C"]
+            assert max(abs(v - 3.3 * (1 - math.exp(-t / 1e-3))) for t, v in pts) < 0.02 * 3.3, opcoes
+            assert pts[-1][1] == pytest.approx(3.3, abs=1e-3), opcoes
+        finally:
+            cs.parar()
+
+
+@sem_ngspice
+def test_as_opcoes_nao_ficam_para_o_circuito_seguinte():
+    from pcbsim.cosim import TOLERANCIAS, CoSim
+
+    def pontos(opcoes):
+        cs = CoSim(_rc(), ["/C"], uic=True, tolerancias=opcoes)
+        try:
+            cs.pino(2, "1", 3.3)
+            cs.iniciar()
+            assert cs.avancar(0.001)
+            return cs.ler_amostras()["/C"]
+        finally:
+            cs.parar()
+
+    antes = pontos("")
+    for opcoes in TOLERANCIAS[1:]:
+        pontos(opcoes)
+        assert pontos("") == antes, opcoes
+
+
+@sem_ngspice
 def test_ocupado_durante_a_cosimulacao():
     from pcbsim.cosim import CoSim
 

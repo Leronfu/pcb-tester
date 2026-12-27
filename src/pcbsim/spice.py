@@ -291,6 +291,7 @@ class Ngspice:
             self._coletor = None  # de uma corrida que falhou
             self._cmd("destroy all")  # os vetores da simulação anterior
             self._cmd("remcirc")  # e o circuito anterior (sem circuito, só avisa)
+            self._cmd("unset cshunt_value")  # e o `cshunt` de uma co-simulação (`cosim.TOLERANCIAS`)
             self._saida.clear()
             self._saiu = False
             arr = (ctypes.c_char_p * (len(linhas) + 1))(*[x.encode() for x in linhas], None)

@@ -279,7 +279,7 @@ def test_ci_acima_do_maximo_da_ficha(tmp_path):
 
 
 @pytest.mark.skipif(not spice.disponivel(), reason="sem a libngspice")
-@pytest.mark.parametrize("ate_onde, fica", [(1, True), (9, False)])
+@pytest.mark.parametrize("ate_onde, fica", [(1, True), (len(cosim.TOLERANCIAS) - 1, True), (9, False)])
 def test_o_ngspice_volta_a_tentar_ligar_a_placa(tmp_path, monkeypatch, ate_onde, fica):
     from placas import LED, SW, J, R, ambiente
     from pcbsim.sim import Simulacao
@@ -297,6 +297,6 @@ def test_o_ngspice_volta_a_tentar_ligar_a_placa(tmp_path, monkeypatch, ate_onde,
     sim._tempo_spice = True
     try:
         assert sim._iniciar_tempo(0.0) is fica
-        assert tentativas == list(cosim.TOLERANCIAS) and sim._tempo_spice is fica
+        assert tentativas == list(cosim.TOLERANCIAS[:ate_onde + 1]) and sim._tempo_spice is fica
     finally:
         sim._parar_cosim()
