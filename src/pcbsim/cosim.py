@@ -55,8 +55,11 @@ from .spice import ErroSpice, Ngspice
 PASSO_MAX_S = 10e-6  # passo máximo do transitório perto de uma mudança: 10 µs (100 pontos por ms)
 # Tolerâncias do ngspice com a placa a ligar, por ordem: as dele (0,1 % e 1 pA) e, se ele não converge num CI a passar
 # o limiar da alimentação, 0,3 % e 1 nA. Numa placa com ADC isolado e CAN, só com as segundas arrancava com qualquer
-# tensão nas entradas.
-TOLERANCIAS = ("", "abstol=1e-9 reltol=0.003")
+# tensão nas entradas. Um modelo que liga em degrau ("V(vcc) > 2.2 ? 3 : 0") deixa um nó sem capacidade saltar em tempo
+# zero e aí as tolerâncias só o salvam por sorte: na terceira cada nó leva 1 pF à massa (menos do que um pino tem). A
+# quarta (1 %) é o último recurso.
+TOLERANCIAS = ("", "abstol=1e-9 reltol=0.003", "abstol=1e-9 reltol=0.003 cshunt=1e-12",
+               "abstol=1e-9 reltol=0.01 cshunt=1e-12")
 PWM_MAX_HZ = 20e3  # até aqui um PWM entra no circuito com os flancos dele; acima, pela tensão média
 PASSO_GROSSO_S = 1e-3  # passo máximo quando nada mudou há JANELA_FINA_S (o ngspice escolhe, pelo erro)
 DEPOIS_S = 1e-7  # o primeiro ponto a seguir a uma fonte que muda no início de um passo do relógio
@@ -242,6 +245,7 @@ class CoSim:
             linhas += [f".option method=gear trtol=1 {self.tolerancias}".rstrip(), f".tran {p} 1e6 0 {max(PASSO_GROSSO_S, self.passo_max_s):g}{' uic' if self.uic else ''}", ".end"]
             sp._cmd("destroy all")
             sp._cmd("remcirc")
+            sp._cmd("unset cshunt_value")  # o `cshunt` de uma tentativa ficava na libngspice para os circuitos seguintes
             sp._saida.clear()
             import ctypes
 

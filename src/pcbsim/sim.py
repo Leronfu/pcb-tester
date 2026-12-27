@@ -2128,7 +2128,7 @@ class Simulacao:
 
     def _iniciar_tempo(self, agora: float) -> bool:
         """Arranca o ngspice com a placa inteira, do zero (`uic`: condensadores descarregados). Se ele desiste com a
-        placa a ligar ("Timestep too small": um CI a passar o limiar dele), recomeça com as tolerâncias seguintes."""
+        placa a ligar ("Timestep too small": um CI a passar o limiar dele), recomeça com as opções seguintes de `cosim.TOLERANCIAS`."""
         from . import cosim
 
         erro = ""
@@ -2142,7 +2142,7 @@ class Simulacao:
                 continue
             if tolerancias:
                 self._emit("sistema", {"estado": "circuito no tempo",
-                                       "motivo": f"o ngspice só conseguiu ligar a placa com tolerâncias mais largas ({tolerancias})"})
+                                       "motivo": f"o ngspice só conseguiu ligar a placa com outras opções de cálculo ({tolerancias})"})
             return True
         self._sem_tempo(erro)
         return False
