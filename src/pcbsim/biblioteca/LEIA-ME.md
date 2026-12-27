@@ -127,6 +127,11 @@ houver) ou um modelo feito com os números do `eletrico` (Vf, hFE, Vgs(th), Rds(
 CTR, bobina e contactos do relé). Os ficheiros dos fabricantes guardam-se com as
 fichas do projeto ou do utilizador; confirma a licença antes de os pôr no pcbsim.
 
+Para uma fonte de corrente contínua do KiCad (`Sim.Device=I`, `Sim.Type=DC` ou vazio),
+o pcbsim lê `dc=` em `Sim.Params` ou, na falta deste, o valor da peça em amperes.
+Por exemplo, `dc=2m` dá 2 mA do pino `+` para o `-` de `Sim.Pins`.
+As fontes de corrente com formas de onda como `PULSE` continuam a dar um aviso.
+
 Peças sem modelo nenhum (tipos `ci`, `protecao`, `cristal`, `jumper`...) ficam fora do
 ngspice, e as nets que só ligam a elas ficam sem sinal no osciloscópio analógico. O MCP
 `modelos_spice_em_falta` lista-as; a IA lê a datasheet e escreve uma ficha só para essa

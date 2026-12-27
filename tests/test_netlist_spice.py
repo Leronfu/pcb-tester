@@ -124,6 +124,40 @@ def test_valores_si_do_kicad(tmp_path):
     assert "CC2" not in ns.texto and "não consigo ler o valor" in ns.omitidos["C2"]
 
 
+def _fonte_de_corrente(tipo="DC", params="", pinos="1=+ 2=-"):
+    from pcbsim.board import Ambiente
+    from pcbsim.netlist import Component, Netlist, Pin
+
+    i = Component("I1", "2m", "Simulation_SPICE:IDC", pins={"1": Pin("1", "", "GND"), "2": Pin("2", "", "/A")},
+                  fields={"Sim.Device": "I", "Sim.Type": tipo, "Sim.Params": params, "Sim.Pins": pinos})
+    r = Component("R1", "1k", "Device:R", pins={"1": Pin("1", "", "/A"), "2": Pin("2", "", "GND")},
+                  fields={"Sim.Device": "R"})
+    return netlist_spice.gerar(Netlist({"I1": i, "R1": r}), biblioteca.Biblioteca.carregar(), Ambiente(None, [], []), {"GND": 0.0})
+
+
+def test_fonte_de_corrente_dc_do_kicad():
+    ns = _fonte_de_corrente()
+    assert "II1 0 A DC 0.002" in ns.texto.splitlines()
+    assert ns.origem["I1"] == "Sim.*" and not ns.avisos
+    # O parâmetro dc prevalece sobre o valor da peça e Sim.Pins inverte o sentido.
+    ns = _fonte_de_corrente("", "dc=250uA", "1=- 2=+")
+    assert "II1 A 0 DC 0.00025" in ns.texto.splitlines()
+    assert "II1 0 A DC -0.0025" in _fonte_de_corrente(params="dc=-2m5").texto.splitlines()
+    assert "II1 " not in _fonte_de_corrente(pinos="1=+").texto
+    ns = _fonte_de_corrente("PULSE", "dc=1m")
+    assert "II1 " not in ns.texto
+    assert any("Sim.Device I ainda não é lido" in aviso for aviso in ns.avisos)
+
+
+@needs_ngspice
+@pytest.mark.parametrize("pinos,volts", [("1=+ 2=-", 2.0), ("1=- 2=+", -2.0)])
+def test_fonte_de_corrente_no_ngspice(pinos, volts):
+    """2 mA numa resistência de 1 kΩ. Inverter os pinos da fonte troca o sinal da tensão."""
+    ns = _fonte_de_corrente(pinos=pinos)
+    resultado = spice.Ngspice.carregar().correr(ns.texto, "op")
+    assert resultado["A"][0] == pytest.approx(volts)
+
+
 @pytest.mark.skipif(not spice.disponivel(), reason="sem a libngspice")
 @pytest.mark.parametrize("fechados", [{}, {"SW1.1": True}, {"SW1.2": True}, {"SW2": True}, {"SW3": True}])
 def test_interruptores_de_varios_contactos_dao_o_mesmo(tmp_path, fechados):

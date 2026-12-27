@@ -489,12 +489,18 @@ class _Gerador:
             if not nome:
                 self.modelos.append(f".model {mod} {dev}({params or 'level=1'})")
             self.linhas.append(f"M{ref} {d} {g} {s} {s} {mod}")
-        elif dev == "V" and tipo.upper() in ("", "DC"):
+        elif dev in ("V", "I") and tipo.upper() in ("", "DC"):
+            if len(nets) < 2:
+                return False
             a, b = ordem(["+", "-"])
-            dc = re.search(r"(?i)dc=(\S+)", params)
+            dc = re.search(r"(?i)(?:^|\s)dc=(\S+)", params)
             v = dc.group(1) if dc else comp.value
-            si = valor_si(v, "V")
-            self.linhas.append(f"V{ref} {a} {b} DC {v if si is None else _num(si)}")
+            if a is None or b is None or not v:
+                return False
+            si = valor_si(v.lstrip("+-"), "A" if dev == "I" else "V")
+            if si is not None and v.startswith("-"):
+                si = -si
+            self.linhas.append(f"{dev}{ref} {a} {b} DC {v if si is None else _num(si)}")
         elif dev in ("SUBCKT", "SPICE") and nome and lib:
             portas = _subckt_portas(caminho, nome) or []
             nos = ordem(portas)
