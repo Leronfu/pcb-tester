@@ -31,7 +31,7 @@ pcbsim projetos --importar FICHEIRO.pcb_sim
 pcbsim projetos --remover ID                    # só tira da lista
 ```
 
-O PCBSim.app aberto sem ficheiro mostra o Início; com um `.pcb_sim` (duplo clique),
+O NeoSim.app aberto sem ficheiro mostra o Início; com um `.pcb_sim` (duplo clique),
 o Preparar desse projeto. Uma pasta do KiCad arrastada para o ícone é importada para
 o espaço de trabalho primeiro.
 

@@ -311,7 +311,7 @@ class Aplicacao:
     @staticmethod
     def _simulavel(p: Projeto) -> None:
         if p.editor.amb.mcu is None and not cli.so_circuito(p.editor.amb):
-            raise ErroJanela("a placa não tem um MCU que o pcbsim simule (ESP32, ESP32-S3 ou STM32) nem um circuito com entradas e saídas")
+            raise ErroJanela("a placa não tem um MCU que o NeoSim simule (ESP32, ESP32-S3 ou STM32) nem um circuito com entradas e saídas")
 
     def _reler(self, p: Projeto) -> Projeto:
         """(com o _ler) Lê o projeto outra vez e põe-no no lugar de `p`, com as entradas escolhidas no Preparar.
@@ -545,7 +545,7 @@ class Api(inicio.Api):
 
         p = self._app.projeto
         pasta = p.cfg.pasta if p is not None else (espaco.raiz() if espaco.raiz().exists() else Path.home())
-        r = self._win.create_file_dialog(webview.OPEN_DIALOG, directory=str(pasta), file_types=("Projeto pcbsim (*.pcb_sim)", "Todos os ficheiros (*.*)"))
+        r = self._win.create_file_dialog(webview.OPEN_DIALOG, directory=str(pasta), file_types=("Projeto NeoSim (*.pcb_sim)", "Todos os ficheiros (*.*)"))
         if not r:
             return {}
         try:
@@ -561,7 +561,7 @@ class Api(inicio.Api):
             return ""
         cfg = p.editor.cfg
         r = self._win.create_file_dialog(
-            webview.SAVE_DIALOG, directory=str(cfg.pasta), save_filename=f"{cfg.nome or 'projeto'}.pcb_sim", file_types=("Projeto pcbsim (*.pcb_sim)",)
+            webview.SAVE_DIALOG, directory=str(cfg.pasta), save_filename=f"{cfg.nome or 'projeto'}.pcb_sim", file_types=("Projeto NeoSim (*.pcb_sim)",)
         )
         if not r:
             return ""
@@ -625,7 +625,7 @@ def abrir_janela(url: str, api: Api, projeto: bool) -> bool:
         fundo = "#E7E7E7" if claro else "#54545A"
     else:  # --bg-color-sidebar do OrcaSlicer (página Início)
         fundo = "#FFFFFF" if claro else "#242428"
-    win = webview.create_window("pcbsim", url, width=1440, height=900, min_size=(960, 620), background_color=fundo, js_api=api)
+    win = webview.create_window("NeoSim", url, width=1440, height=900, min_size=(960, 620), background_color=fundo, js_api=api)
     api._win = win
     webview.start()  # bloqueia até a janela fechar (no macOS tem de correr na thread principal)
     return True

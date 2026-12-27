@@ -7,6 +7,8 @@
 
 **Português** | [English](README.en.md)
 
+A app chama-se **NeoSim**; o comando e o pacote Python chamam-se `pcbsim`.
+
 > **Atualmente só macOS (Apple Silicon).** Os testes que não precisam do QEMU
 > também correm em Linux (é onde corre o CI), mas a app e o QEMU com o patch só
 > estão preparados para o Mac. Suporte a Linux está no [ROADMAP](ROADMAP.md).
@@ -57,7 +59,7 @@ Em desenvolvimento, só macOS (Apple Silicon). Simula placas com **ESP32** e
 
 ## A app
 
-O **PCBSim.app** abre-se com duplo clique e não precisa de venv nem de Terminal
+O **NeoSim.app** abre-se com duplo clique e não precisa de venv nem de Terminal
 (o `.dmg` está nas [Releases](https://github.com/rafaelandresmaio2005-ui/pcb-tester/releases); construção e instalação em [docs/app-mac.md](docs/app-mac.md)).
 É uma janela só, com três separadores, como no OrcaSlicer:
 
@@ -113,7 +115,7 @@ pcbsim projetos --remover ID                      # só tira da lista, não apag
 | Projeto de simulação | `src/pcbsim/projeto_sim.py` | Ficheiro `.pcb_sim` (ver abaixo) |
 | IA (MCP) | `src/pcbsim/servidor_mcp.py` | `pcbsim mcp`: a única via da IA (ver abaixo) |
 | Janela | `src/pcbsim/janela.py`, `server.py`, `inicio.py`, `espaco.py`, `ui/` | Janela nativa única (pywebview) com os separadores Início, Preparar e Simular; PCB em 3D (three.js) e os modelos 3D do KiCad; periféricos externos só no painel lateral; espaço de trabalho (`~/.pcbsim/espaco.json`). Não abre o browser |
-| App do macOS | `src/pcbsim/app_mac.py`, `empacotar/mac/` | PCBSim.app e .dmg com Python, QEMU com o patch e arduino-cli lá dentro |
+| App do macOS | `src/pcbsim/app_mac.py`, `empacotar/mac/` | NeoSim.app e .dmg com Python, QEMU com o patch e arduino-cli lá dentro |
 
 Exemplos:
 
@@ -163,7 +165,7 @@ pcbsim verificar
 - `pcbsim instalar-qemu --compilar`: o QEMU com o patch do pcbsim (entradas, ADC,
   I2C, SPI, CAN…), em `~/.pcbsim/qemu-pcbsim`. Demora uns minutos.
 
-A app (PCBSim.app) constrói-se e instala-se a seguir, como em
+A app (NeoSim.app) constrói-se e instala-se a seguir, como em
 [docs/app-mac.md](docs/app-mac.md).
 
 O venv fica fora da pasta do projeto de propósito: dentro de `~/Documents` (com

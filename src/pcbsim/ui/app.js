@@ -969,7 +969,7 @@ function renderExternal(card) {
     desenharEcra(cv, card);
     v.querySelector(".nota")?.remove();
     const nota = card.avaria ? "não responde: " + card.avaria
-      : !card.firmware ? "o firmware não vê o ecrã: falta o QEMU do pcbsim (pcbsim instalar-qemu --compilar)"
+      : !card.firmware ? "o firmware não vê o ecrã: falta o QEMU do NeoSim (pcbsim instalar-qemu --compilar)"
       : `0x${(card.detalhes.endereco ?? 0x3c).toString(16).toUpperCase()} · SDA GPIO${card.detalhes.sda_gpio} · SCL GPIO${card.detalhes.scl_gpio}` + (card.estado && card.estado.ligado === 0 ? " · desligado pelo firmware" : "");
     const n = document.createElement("div");
     n.className = "nota";
@@ -1004,7 +1004,7 @@ function renderExternal(card) {
     const n = document.createElement("div");
     n.className = "nota";
     n.textContent = card.avaria ? "não responde: " + card.avaria
-      : !card.firmware ? "o firmware não vê o sensor: falta o QEMU do pcbsim (pcbsim instalar-qemu --compilar)"
+      : !card.firmware ? "o firmware não vê o sensor: falta o QEMU do NeoSim (pcbsim instalar-qemu --compilar)"
       : `SHT3x em 0x${(d.endereco ?? 0x44).toString(16).toUpperCase()} · SDA GPIO${d.sda_gpio} · SCL GPIO${d.scl_gpio}`;
     v.appendChild(n);
   } else if (card.tipo === "pino") {
@@ -1138,7 +1138,7 @@ function renderExternal(card) {
     const rx = card.recebidas || {};
     v.querySelector(".can-rx").textContent = Object.keys(rx).length
       ? "recebe " + Object.entries(rx).map(([id, r]) => `${id}#${r.dados}`).join(" · ")
-      : (card.firmware ? "ainda não recebeu nada" : "o firmware não vê o CAN: falta o QEMU do pcbsim");
+      : (card.firmware ? "ainda não recebeu nada" : "o firmware não vê o CAN: falta o QEMU do NeoSim");
   } else if (card.tipo === "pre_carga") {
     ico.innerHTML = icone("pre_carga");
     el.title = "";
@@ -1573,10 +1573,10 @@ async function guardarEditor(caminho) {
 }
 
 function cabecalho(s) {
-  $("nome").textContent = s.nome || "pcbsim";
+  $("nome").textContent = s.nome || "NeoSim";
   $("mcu").textContent = s.mcu ? `${s.mcu_ref} · ${s.mcu}` : "sem MCU";
   nomesGpio = s.nomes_gpio || {};
-  document.title = s.nome ? `${s.nome} — pcbsim` : "pcbsim";
+  document.title = s.nome ? `${s.nome} — NeoSim` : "NeoSim";
 }
 
 async function recarregarEstado() {

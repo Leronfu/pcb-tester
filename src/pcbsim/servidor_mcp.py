@@ -1229,10 +1229,10 @@ def estado_claude_desktop(caminho: Path | None = None) -> dict:
     atual = doc.get("mcpServers", {}).get("pcbsim")
     out.update(ligado=atual is not None, atual=atual, igual=atual == este)
     if _translocada():
-        out["problema"] = ("A app está a correr numa cópia temporária do macOS (App Translocation). Move o PCBSim.app "
+        out["problema"] = ("A app está a correr numa cópia temporária do macOS (App Translocation). Move o NeoSim.app "
                            "para a pasta Aplicações e abre-o de lá antes de o ligar ao Claude Desktop.")
     elif isinstance(atual, dict) and atual.get("command") and not Path(str(atual["command"])).exists():
-        out["problema"] = f"O Claude Desktop arranca o pcbsim com {atual['command']}, que já não existe."
+        out["problema"] = f"O Claude Desktop arranca o NeoSim com {atual['command']}, que já não existe."
     return out
 
 
@@ -1245,7 +1245,7 @@ def instalar_com_copia(caminho: Path | None = None) -> tuple[Path, Path | None]:
     from datetime import datetime
 
     if _translocada():
-        raise ErroFerramenta("a app está a correr numa cópia temporária do macOS (App Translocation): move o PCBSim.app "
+        raise ErroFerramenta("a app está a correr numa cópia temporária do macOS (App Translocation): move o NeoSim.app "
                              "para Aplicações e abre-o de lá; senão o Claude Desktop fica a apontar para um caminho que desaparece")
     caminho = caminho or config_claude_desktop()
     doc, texto = _ler_config(caminho)

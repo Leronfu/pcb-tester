@@ -29,7 +29,7 @@ window.ORCA_UI_STRINGS = {
   show_in_folder: "Mostrar no Finder",
   remove: "Tirar da lista",
   import_kicad: "Importar projeto KiCad",
-  import_kicad_desc: "O pcbsim lê o esquemático e o cobre da PCB e cria o projeto de simulação (.pcb_sim) no espaço de trabalho.",
+  import_kicad_desc: "O NeoSim lê o esquemático e o cobre da PCB e cria o projeto de simulação (.pcb_sim) no espaço de trabalho.",
   kicad_folder: "Pasta do projeto KiCad (ou o .kicad_pro)",
   firmware_folder: "Pasta do firmware (opcional, se não estiver dentro da do KiCad)",
   project_name: "Nome do projeto (opcional)",
@@ -144,9 +144,9 @@ function PcbsimClaudeMostrar(e) {
   Pcbsim.claude = e;
   const t = document.getElementById("ClaudeEstado"), b = document.getElementById("ClaudeLigar");
   let texto;
-  if (!e.ligado) texto = "As ferramentas do pcbsim ainda não estão no Claude Desktop.";
-  else if (e.igual) texto = "Ligado a esta versão do pcbsim.";
-  else texto = `Ligado a outro pcbsim (${(e.atual && e.atual.command) || "?"}).`;
+  if (!e.ligado) texto = "As ferramentas do NeoSim ainda não estão no Claude Desktop.";
+  else if (e.igual) texto = "Ligado a esta versão do NeoSim.";
+  else texto = `Ligado a outro NeoSim (${(e.atual && e.atual.command) || "?"}).`;
   if (e.problema) texto += " " + e.problema;
   t.textContent = texto;
   t.classList.toggle("Problema", !!e.problema);
@@ -170,7 +170,7 @@ function PcbsimClaudeLigar() {
         const j = await PcbsimPedir("/claude-desktop", {});
         PcbsimClaudeMostrar(j.estado);
         PcbsimAviso("Ligado ao Claude Desktop",
-          `Fecha o Claude Desktop (⌘Q) e volta a abri-lo para ver as ferramentas do pcbsim.` +
+          `Fecha o Claude Desktop (⌘Q) e volta a abri-lo para ver as ferramentas do NeoSim.` +
           (j.copia ? ` A configuração anterior ficou em ${j.copia}.` : ""));
       } catch (err) {
         PcbsimAviso(T("failed", "Failed"), err.message);
@@ -239,7 +239,7 @@ document.addEventListener("DOMContentLoaded", () => {
 });
 window.addEventListener("pywebviewready", () => {
   const api = pcbsimApi();
-  if (api && typeof api.titulo === "function") api.titulo("pcbsim");
+  if (api && typeof api.titulo === "function") api.titulo("NeoSim");
 });
 
 async function PcbsimAbrirPcbSim() {

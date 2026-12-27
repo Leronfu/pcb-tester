@@ -1,6 +1,6 @@
 """ngspice dentro do pcbsim: a biblioteca partilhada (libngspice) no mesmo processo.
 
-Sem programa externo (decisão do dono): o PCBSim.app traz a libngspice em
+Sem programa externo (decisão do dono): o NeoSim.app traz a libngspice em
 `Resources/ferramentas/ngspice/` e carrega-a com `ctypes`. Fora da app procura-se em
 `PCBSIM_NGSPICE` (caminho da biblioteca), `~/.pcbsim/ngspice/lib`, no Homebrew
 (`brew install libngspice`) e nas pastas do sistema.
