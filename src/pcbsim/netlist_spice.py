@@ -305,6 +305,8 @@ def _portas_sem_uso(ficheiros: list[Path], nome: str) -> set[int]:
             if dentro and (corpo or not linha.startswith("+")):  # as `+` antes do corpo são a lista das portas
                 corpo.append(linha.lower())
         texto = "\n".join(corpo)
+        if ".inc" in texto:
+            return set()  # o resto do corpo está noutro ficheiro
         # Na dúvida ("in" e "in+") conta como usada.
         return {k for k, x in enumerate(portas) if not re.search(rf"(?<!\w){re.escape(x.lower())}(?!\w)", texto)}
     return set()
@@ -1178,7 +1180,8 @@ def gerar(nl: Netlist, bib: Biblioteca, amb, rails: dict[str, float] | None = No
 
 def _so_pull(g: _Gerador, pinos: dict[str, str], rails: dict[str, float]) -> set[int]:
     """Os GPIO (fonte do pino -> nó) em cuja net só há resistências a uma alimentação ou à massa, como o chip select
-    de um CI sem modelo, ou cujo modelo não usa esse pino: quando mudam, a tensão da net vai atrás e no resto da placa não se mexe nada."""
+    de um CI sem modelo, ou cujo modelo não usa esse pino: quando mudam, a tensão da net vai atrás e no resto da
+    placa não se mexe nada."""
     fixos = {"0"} | {g.no(n).lower() for n in rails} | {x.lower() for n in rails for a, b, _ in g.pistas.get(n, ()) for x in (a, b)}
     ficheiros = [Path(x.split('"')[1]) for x in g.includes]
     sem_uso: dict[str, set[int]] = {}

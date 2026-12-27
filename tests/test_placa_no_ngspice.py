@@ -477,3 +477,26 @@ def test_um_pino_so_com_um_pull_nao_pede_pontos_ao_ngspice(tmp_path):
     r.tracker.feed_line(_escrita(1.7e-3, GPIO_OUT, 0))
     sim._cosim_entradas(cs)
     assert {g: fl for g, _, fl in flancos} == {4: [(1.7e-3, "0")], 5: [(1.7e-3, "0")], 6: []}
+
+
+def test_portas_que_o_corpo_do_subckt_nao_usa(tmp_path):
+    lib = tmp_path / "m.lib"
+    lib.write_text("* cs não conta aqui\n.subckt OUTRO cs x\nR1 cs x 1k\n.ends\n"
+                   ".SUBCKT ADC VDD GND CS\n+ SYNC IN DENTRO\n* cs e sync: só digitais\nRQ vdd gnd 10k\nBX y 0 V=V(in+)\n"
+                   ".subckt SUB a b\nR1 a dentro 1k\n.ends\n.ends\nRF cs 0 1\n"
+                   ".subckt FORA p q\n.include \"resto.lib\"\n.ends\n")
+    sem_uso = netlist_spice._portas_sem_uso
+    assert sem_uso([lib], "adc") == {2, 3}  # IN e DENTRO: na dúvida contam como usadas
+    assert sem_uso([lib], "OUTRO") == set() and sem_uso([lib], "FORA") == set() and sem_uso([lib], "NADA") == set()
+
+
+@pytest.mark.parametrize("corpo, esperado", [("RQ VDD GND 10k", {4}), ("RQ VDD GND 10k\nRCS CS GND 100k", set())])
+def test_so_pull_com_um_ci_cujo_modelo_nao_usa_o_pino(tmp_path, corpo, esperado):
+    """O chip select de um CI com modelo só sai dos flancos do ngspice se o modelo não ligar nada a esse pino."""
+    (tmp_path / "adc.lib").write_text(f".subckt MEUADC VDD GND CS\n{corpo}\n.ends\n")
+    adc = peca("U5", "MEUADC", "Device:X", {"1": ("VDD", "+3V3"), "2": ("GND", "GND"), "3": ("CS", "/CS")},
+               **{"Sim.Device": "SUBCKT", "Sim.Library": "adc.lib", "Sim.Name": "MEUADC", "Sim.Pins": "1=VDD 2=GND 3=CS"})
+    amb = ambiente(tmp_path, *placa(R("R2", "10k", "/CS", "+3V3"), adc, io={4: "/CS"}))
+    ns = netlist_spice.gerar(amb.dc.nl, amb.bib, amb, amb.dc.rails, externo=True, pasta=tmp_path)
+    assert "MEUADC" in ns.texto and 4 in ns.gpios
+    assert ns.so_pull == esperado
