@@ -145,6 +145,8 @@ e o arduino-cli já a gerem sozinhos.
 ## Assinatura
 
 Só ad hoc (sem conta de programador da Apple). No Mac onde foi construída abre
-logo. Noutro Mac, depois de copiar do .dmg, o macOS bloqueia-a da primeira vez:
-Definições do Sistema → Privacidade e segurança → "Abrir mesmo assim", ou
-`xattr -dr com.apple.quarantine /Applications/NeoSim.app`.
+logo. Descarregada, o macOS bloqueia-a: antes de a abrir pela primeira vez, tira a
+quarentena com `xattr -dr com.apple.quarantine /Applications/NeoSim.app` (ver
+"Descarregar do GitHub" acima). O caminho da Apple (tentar abrir e depois Definições
+do Sistema → Privacidade e segurança → "Abrir mesmo assim") não está confirmado com
+esta app e começa por a abrir com a quarentena, o que no macOS 27.2.1 a deixou presa.
