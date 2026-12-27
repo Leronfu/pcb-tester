@@ -59,8 +59,8 @@ simulation runs without it.
 
 ## The app
 
-**NeoSim.app** opens with a double click and needs neither a venv nor Terminal
-(the `.dmg` is on the [Releases](https://github.com/rafaelandresmaio2005-ui/pcb-tester/releases);
+**NeoSim.app** opens with a double click and needs no venv; Terminal is only needed
+[the first time](#opening-the-app-for-the-first-time) (the `.dmg` is on the [Releases](https://github.com/rafaelandresmaio2005-ui/pcb-tester/releases);
 build and installation instructions are in [docs/app-mac.md](docs/app-mac.md)).
 It is a single window with three tabs, like OrcaSlicer:
 
@@ -96,6 +96,28 @@ pcbsim projetos --importar-kicad PASTA [--firmware PASTA_FW] [--nome NOME]
 pcbsim projetos --importar FICHEIRO.pcb_sim
 pcbsim projetos --remover ID                      # only removes it from the list, not from disk
 ```
+
+### Opening the app for the first time
+
+The app only has an ad hoc signature, with no Apple developer account, so macOS
+cannot verify it and blocks it when it comes from the Internet. Before opening it:
+
+1. Open the `.dmg` and drag NeoSim to the Applications folder. **Do not open it yet.**
+2. In Terminal, remove the quarantine mark that macOS puts on downloads:
+
+   ```sh
+   xattr -dr com.apple.quarantine /Applications/NeoSim.app
+   ```
+
+3. Open NeoSim with a double click. From then on it opens like any other app; after
+   installing a new version, repeat step 2.
+
+This command skips the macOS check for this app only: use it only with the `.dmg`
+from this repository's Releases.
+
+If you already opened it before step 2 and it kept bouncing in the Dock without
+opening a window, step 2 is no longer enough: follow
+[these steps](docs/app-mac.md#descarregar-do-github) (in Portuguese).
 
 ## Architecture
 

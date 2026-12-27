@@ -59,8 +59,8 @@ Em desenvolvimento, só macOS (Apple Silicon). Simula placas com **ESP32** e
 
 ## A app
 
-O **NeoSim.app** abre-se com duplo clique e não precisa de venv nem de Terminal
-(o `.dmg` está nas [Releases](https://github.com/rafaelandresmaio2005-ui/pcb-tester/releases); construção e instalação em [docs/app-mac.md](docs/app-mac.md)).
+O **NeoSim.app** abre-se com duplo clique e não precisa de venv; o Terminal só faz
+falta [na primeira vez](#abrir-a-app-na-primeira-vez) (o `.dmg` está nas [Releases](https://github.com/rafaelandresmaio2005-ui/pcb-tester/releases); construção e instalação em [docs/app-mac.md](docs/app-mac.md)).
 É uma janela só, com três separadores, como no OrcaSlicer:
 
 ![A vista 3D da placa com os modelos do KiCad e o painel dos periféricos](docs/imagens/vista-3d.png)
@@ -96,6 +96,27 @@ pcbsim projetos --importar-kicad PASTA [--firmware PASTA_FW] [--nome NOME]
 pcbsim projetos --importar FICHEIRO.pcb_sim
 pcbsim projetos --remover ID                      # só tira da lista, não apaga ficheiros
 ```
+
+### Abrir a app na primeira vez
+
+A app só tem assinatura ad hoc, sem conta de programador da Apple, por isso o macOS
+não a consegue verificar e bloqueia-a quando vem da Internet. Antes de a abrires:
+
+1. Abre o `.dmg` e arrasta o NeoSim para a pasta Aplicações. **Não o abras ainda.**
+2. No Terminal, tira a marca de quarentena, que o macOS põe no que se descarrega:
+
+   ```sh
+   xattr -dr com.apple.quarantine /Applications/NeoSim.app
+   ```
+
+3. Abre o NeoSim com duplo clique. Daí em diante abre-se como qualquer outra app;
+   ao instalar uma versão nova, repete o passo 2.
+
+Este comando dispensa a verificação do macOS só para esta app: usa-o apenas com o
+`.dmg` das Releases deste repositório.
+
+Se já a abriste antes do passo 2 e ficou a saltar na Dock sem abrir janela, o passo 2
+já não chega: segue [estes passos](docs/app-mac.md#descarregar-do-github).
 
 ## Arquitetura
 
