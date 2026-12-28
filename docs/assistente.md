@@ -19,6 +19,9 @@ painel (assistente.js) → /assistente/enviar → assistente.py → motor (ia_cl
 - Cada mensagem é um processo `claude -p` com a saída em JSON por linhas; `--resume` continua a mesma conversa.
 - A pasta de trabalho é `~/.pcbsim/assistente/`, vazia, e nunca a da placa.
 - Com cada mensagem vai um resumo do estado da janela (`resumo_do_estado`, até 12 000 caracteres).
+- Se o `.pcb_sim` aberto estiver na pasta do KiCad ou do firmware, o resumo diz que é só de leitura (`so_leitura`) e a
+  IA propõe uma cópia no espaço de trabalho. Se mesmo assim tentar gravar lá, o painel não pede autorização
+  (`servidor_mcp.recusa_certa`): diz porque não dá, e a IA fica a sabê-lo na mensagem seguinte.
 
 ## O que a IA pode fazer
 

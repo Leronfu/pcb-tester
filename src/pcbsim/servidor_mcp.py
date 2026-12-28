@@ -135,6 +135,37 @@ def _fora_das_origens(destino: Path, *origens) -> None:
                 f"Escreve no espaço de trabalho ({espaco.raiz()}/<id>/) ou noutra pasta fora dessas.")
 
 
+def recusa_certa(nome: str, a: dict) -> str:
+    """Porque é que esta escrita nunca pode acontecer (cai na pasta do KiCad ou na do firmware), ou "".
+
+    Não escreve nada: serve para não pedir ao utilizador autorização para o que a ferramenta recusa sempre."""
+    from . import modelos3d
+
+    try:
+        if nome == "escrever_pcb_sim" and not a.get("apenas_validar"):
+            destino = Path(os.path.expanduser(a.get("caminho") or "")).resolve()
+            cfg = projeto_sim.de_dict(tomllib.loads(a.get("conteudo") or ""), destino)
+            sch, pcb, fw = cfg.esquematico_path, cfg.pcb_path if cfg.pcb else None, cfg.firmware_path
+        elif nome == "criar_pcb_sim" and a.get("destino"):
+            destino = Path(os.path.expanduser(a["destino"])).resolve()
+            pasta = _caminho(a.get("projeto") or "")
+            sch, pcb, fw = pasta, None, None
+        elif nome == "escrever_cenarios" or (nome == "associar_modelo3d" and (a.get("ref") or a.get("biblioteca") == "projeto")):
+            cfg, sch, pcb, fw, _ = _projeto(_caminho(a.get("projeto") or ""))
+            if not cfg.caminho:
+                return ""
+            destino = Path(cfg.caminho).resolve() if nome == "escrever_cenarios" else modelos3d.dir_projeto(cfg.pasta)
+        else:
+            return ""
+    except (ErroFerramenta, projeto_sim.ErroPcbSim, tomllib.TOMLDecodeError, TypeError, ValueError, OSError):
+        return ""  # outro problema: di-lo a ferramenta, quando correr
+    try:
+        _fora_das_origens(destino, *(p.parent if p is not None and p.is_file() else p for p in (sch, pcb)), fw)
+    except ErroFerramenta as e:
+        return str(e)
+    return ""
+
+
 def _ambiente(cfg, sch, pcb, usar_cobre):
     from .cli import _build
 

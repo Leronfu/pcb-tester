@@ -127,8 +127,9 @@ function mensagem(m) {
 function mostrar(d) {
   S = d;
   const c = S.ia, pronto = !!(c && c.instalado && !c.antigo && !c.problema && c.sessao);
-  conta.textContent = c && c.instalado ? [`${c.programa} ${c.versao}`, c.conta && c.paga_a_parte ? c.conta + " (paga à parte)" : c.conta].filter(Boolean).join(" · ") : "";
-  conta.title = conta.textContent;
+  const programa = c && c.instalado ? `${c.programa} ${c.versao}` : "", paga = c && c.conta ? c.conta + (c.paga_a_parte ? " (paga à parte)" : "") : "";
+  conta.textContent = programa && (paga || programa); // o programa e a versão só no título: com «Conversa nova» não cabia tudo
+  conta.title = [programa, programa && paga].filter(Boolean).join(" · ");
   nova.hidden = !S.mensagens.length;
   texto.disabled = !pronto;
   enviar.textContent = S.ocupado ? "Parar" : "Enviar";
