@@ -179,6 +179,7 @@ class Estado:
     avisos: list[str] = field(default_factory=list)
     totais: dict[str, float] = field(default_factory=dict)  # rail -> A, com o que os rails a jusante tiram
     passagens: dict[str, float] = field(default_factory=dict)  # chave da peça em série na alimentação ("SW1", "K1:no") -> A
+    ligacoes: list[Ligacao] = field(default_factory=list)  # por onde a alimentação passa agora, das fontes para as folhas
 
     def para_dict(self) -> dict:
         return {
@@ -428,7 +429,8 @@ class Energia:
             fontes[f.ref] = info
         reguladores: dict[str, dict] = {}
         passagens: dict[str, float] = {}
-        for lig in self._ordem():
+        ordem = self._ordem()
+        for lig in ordem:
             vin = tensoes.get(lig.entrada)
             if vin is None:
                 continue
@@ -459,7 +461,7 @@ class Energia:
             n = lambda x: f"{x:.2f}".replace(".", ",")  # noqa: E731
             avisos.append(f"{self.mcu_ref or 'MCU'} com {n(mcu_v)} V, abaixo do mínimo ({n(self.mcu_v_min)} V): o chip reinicia (brownout)."
                           if mcu_v > 0.5 else f"{self.mcu_ref or 'MCU'} sem tensão na alimentação: o chip está desligado.")
-        return Estado(cargas, tensoes, fontes, reguladores, mcu_v, brown, avisos, total, passagens)
+        return Estado(cargas, tensoes, fontes, reguladores, mcu_v, brown, avisos, total, passagens, ordem)
 
     def resumo(self, circuito_base: dict[str, float] | None = None, circuito_max: dict[str, float] | None = None,
                maximo: str = "com as saídas ligadas") -> str:

@@ -245,13 +245,17 @@ def serve(sim, host: str = "127.0.0.1", port: int = 0, editor=None) -> Threading
                     return
                 ta = body.get("ambiente_c")
                 ta = float(ta) if isinstance(ta, (int, float)) and not isinstance(ta, bool) and -60 <= ta <= 200 else None
-                temps = atual.temperaturas(ta) or {}
+                temps = atual.temperaturas(ta, tudo=bool(body.get("tudo"))) or {}
                 ta = ta if ta is not None else amb.termica.t_ambiente
                 r = {**termica.resumo(temps), "ambiente_c": ta}
                 ult = amb.termica.ultima
                 if body.get("mapa") and ult is not None:
                     r["mapa"] = ult.mapa(ta)
                 self._json(200, r)
+            elif path == "/energia":
+                atual = ctx.atual()
+                r = atual.fluxo(bool(body.get("tudo"))) if getattr(atual, "ambiente", None) is not None else None
+                self._json(200 if r is not None else 404, r if r is not None else {"erro": "sem placa"})
             elif path == "/fase" and ctx.fases:
                 r = ctx.mudar_fase(str(body.get("fase") or ""))
                 self._json(400 if r.get("erro") else 200, r)
