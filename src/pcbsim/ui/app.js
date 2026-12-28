@@ -3,6 +3,8 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/OrbitControls.js";
 import { VRMLLoader } from "three/addons/VRMLLoader.js";
+import { comecarAbas, emPagina, mostrarAba, quandoMudar, registarAba } from "/abas.js";
+import { desenhar as desenharEnergia, watts } from "/energia.js";
 
 const $ = (id) => document.getElementById(id);
 const LED_COLORS = {
@@ -49,7 +51,9 @@ const root = new THREE.Group(); // tudo o que é da placa
 scene.add(root);
 
 function resize() {
-  const w = view.clientWidth, h = view.clientHeight;
+  const caixa = emPagina() ? $("mini-placa") : view; // numa aba de página, a placa fica em miniatura
+  const w = caixa.clientWidth, h = caixa.clientHeight;
+  if (!w || !h) return; // miniatura escondida numa janela estreita
   renderer.setSize(w, h, false);
   camera.aspect = w / Math.max(h, 1);
   camera.updateProjectionMatrix();
@@ -714,6 +718,17 @@ function focarComponente(ref) {
   const to = { t: target, p: target.clone().add(new THREE.Vector3(dist * 0.25, dist, dist * 0.55)) };
   camera.up.set(0, 1, 0);
   focusAnim = { from, to, t0: performance.now(), ms: 450 };
+}
+
+// Mostra uma peça na placa (de uma lista ou de um diagrama): vai para a vista 3D e assinala-a um momento.
+function verPeca(ref) {
+  if (emPagina()) mostrarAba("placa");
+  focarComponente(ref);
+  highlight(ref, true);
+  clearTimeout(verPeca.t);
+  if (verPeca.ref && verPeca.ref !== ref) highlight(verPeca.ref, false);
+  verPeca.ref = ref;
+  verPeca.t = setTimeout(() => highlight(ref, false), 2500);
 }
 
 // ---------------------------------------------------------------------------
@@ -1990,7 +2005,11 @@ function mmAbrir(on) {
   if (on) { if (mm.vermelha) mmMarca("vermelha", mm.vermelha); if (mm.preta) mmMarca("preta", mm.preta); }
 }
 
-$("mm-abrir").addEventListener("click", () => mmAbrir(!mm.aberto));
+$("mm-abrir").addEventListener("click", () => {
+  if (!emPagina()) { mmAbrir(!mm.aberto); return; }
+  mostrarAba("placa"); // as pontas põem-se nos pads da placa
+  mmAbrir(true);
+});
 $("mm-fechar").addEventListener("click", () => mmAbrir(false));
 document.querySelectorAll("#mm-modos button").forEach((b) => b.addEventListener("click", () => mmModo(b.dataset.m)));
 $("mm-vermelha").addEventListener("click", () => { pontasPara = "mm"; mm.alvo = "vermelha"; mmMostrarPonta("vermelha"); });
@@ -2038,9 +2057,9 @@ renderer.domElement.addEventListener("pointerup", (ev) => {
 
 
 // ---------------------------------------------------------------------------
-// Câmara térmica: cor de cada peça pela temperatura (POST /termica)
+// Aba Calor (câmara térmica): cor de cada peça pela temperatura (POST /termica)
 
-const ter = { aberto: false, t: null, pecas: {} };
+const ter = { aberto: false, tudo: false, t: null, pecas: {}, rotulos: [] };
 const TER_CORES = [[0, 0, 16], [59, 15, 112], [140, 41, 129], [222, 73, 104], [254, 159, 109], [252, 253, 191]]; // "inferno"
 
 function terCor(k) {
@@ -2140,10 +2159,11 @@ function terMapa(m, lo, hi) {
 async function terLer() {
   if (!ter.aberto) return;
   try {
-    const amb = parseFloat($("ter-amb").value);
-    const r = await fetch("/termica", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ambiente_c: isNaN(amb) ? null : amb, mapa: true }) });
+    const amb = parseFloat($("ter-amb").value), tudo = ter.tudo;
+    const r = await fetch("/termica", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ambiente_c: isNaN(amb) ? null : amb, mapa: true, tudo }) });
     if (!r.ok) return;
     const d = await r.json();
+    if (!ter.aberto || tudo !== ter.tudo) return; // saiu da aba (ou trocou de estado) enquanto o servidor respondia
     const lo = d.ambiente_c, hi = Math.max(d.max_c ?? lo, d.mapa ? d.mapa.max_c : lo, lo + 10);
     const fmt = (x) => x.toFixed(1).replace(".", ",") + " °C";
     $("ter-min").textContent = fmt(lo);
@@ -2159,26 +2179,113 @@ async function terLer() {
       pintar(terMat(ref), terCor(0.08 + 0.92 * (t - lo) / (hi - lo)));
     }
     terPintar();
-    const top = Object.entries(d.pecas).filter(([, p]) => p.t_c != null).sort((a, b) => b[1].t_c - a[1].t_c).slice(0, 6);
-    $("ter-lista").innerHTML = top.map(([ref, p]) =>
-      `<li class="${p.estado}">${ref} ${fmt(p.t_c)} · ${(p.p_w * 1000).toFixed(0)} mW</li>`).join("");
+    const top = Object.entries(d.pecas).filter(([, p]) => p.t_c != null).sort((a, b) => b[1].t_c - a[1].t_c).slice(0, 8);
+    const foco = document.activeElement && document.activeElement.dataset.ref;
+    $("ter-quando").textContent = ter.tudo ? "Tudo ligado" : "Agora";
+    $("calor-lista").innerHTML = top.map(([ref, p]) => {
+      const uso = p.t_max_c > lo ? Math.max(0, Math.min(100, (100 * (p.t_c - lo)) / (p.t_max_c - lo))) : 100;
+      return `<tr class="${p.estado}" data-ref="${esc(ref)}" tabindex="0" title="Dissipa ${watts(p.p_w)}. Carrega para a ver na placa."><td>${esc(ref)}</td><td>${fmt(p.t_c)}</td>` +
+        `<td><span class="Folga"><i style="width:${uso.toFixed(0)}%"></i></span></td><td>${p.t_max_c.toFixed(0)} °C</td></tr>`;
+    }).join("");
+    if (foco) { const l = [...$("calor-lista").children].find((x) => x.dataset.ref === foco); if (l) l.focus({ preventScroll: true }); }
+    terRotulos(top.filter(([, p], i) => i < 3 || p.estado !== "ok").map(([ref, p]) => ({ ref, texto: `${ref} ${fmt(p.t_c)}`, classe: p.estado })));
     const sem = Object.entries(d.pecas).filter(([, p]) => p.t_c == null && p.p_w > 0.001).sort((a, b) => b[1].p_w - a[1].p_w);
     $("ter-sem").textContent = sem.length ? `A cinzento, sem ficha térmica: ${sem.slice(0, 5).map(([ref, p]) => `${ref} ${(p.p_w * 1000).toFixed(0)} mW`).join(", ")}${sem.length > 5 ? "…" : ""}` : "";
   } catch (e) { /* a janela pode estar a mudar de fase */ }
 }
 
+// O nome e a temperatura das peças mais quentes, por cima delas (seguem a câmara, ver o ciclo do desenho).
+function terRotulos(lista) {
+  $("calor-rotulos").innerHTML = lista.map((r) => `<div class="${r.classe}">${esc(r.texto)}</div>`).join("");
+  ter.rotulos = lista.map((r, i) => ({ e: byRef.get(r.ref), el: $("calor-rotulos").children[i] }));
+  for (const r of ter.rotulos) { r.w = r.el.offsetWidth; r.h = r.el.offsetHeight; }
+  terPorRotulos();
+}
+const terPonto = new THREE.Vector3();
+function terPorRotulos() {
+  const w = view.clientWidth, h = view.clientHeight, postos = [];
+  for (const r of ter.rotulos) {
+    if (!r.e) { r.el.style.visibility = "hidden"; continue; }
+    const [x1, y1, x2, y2] = r.e.fp.caixa;
+    r.e.group.localToWorld(terPonto.set((x1 + x2) / 2, r.e.topo || r.e.fp.altura, (y1 + y2) / 2)).project(camera);
+    const x = ((terPonto.x + 1) / 2) * w - r.w / 2;
+    let y = ((1 - terPonto.y) / 2) * h - r.h - 16;
+    for (const p of postos) if (Math.abs(p.x + p.w / 2 - x - r.w / 2) < (p.w + r.w) / 2 && Math.abs(p.y - y) < r.h + 2) y = p.y - r.h - 3;
+    postos.push({ x, y, w: r.w });
+    r.el.style.visibility = terPonto.z < 1 ? "" : "hidden";
+    r.el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
+  }
+}
+
 function terAbrir(on) {
   ter.aberto = on;
-  $("termica").hidden = !on;
-  $("ter-abrir").classList.toggle("sel", on);
   clearInterval(ter.t);
   if (on) { ter.t = aCada(500, terLer); terLer(); }
-  else terRepor();
+  else { terRepor(); terRotulos([]); }
 }
-$("ter-abrir").addEventListener("click", () => terAbrir(!ter.aberto));
-$("ter-fechar").addEventListener("click", () => terAbrir(false));
+
+// Um par de botões "Agora" / "Tudo ligado".
+function modoTudo(id, mudar) {
+  $(id).addEventListener("click", (ev) => {
+    const b = ev.target.closest("button");
+    if (!b) return;
+    $(id).querySelectorAll("button").forEach((x) => { x.classList.toggle("sel", x === b); x.setAttribute("aria-pressed", String(x === b)); });
+    mudar(!!b.dataset.tudo);
+  });
+}
+modoTudo("ter-modo", (tudo) => { ter.tudo = tudo; terLer(); });
+function terVer(ev) {
+  const l = ev.target.closest("tr");
+  if (l && (ev.type === "click" || ev.key === "Enter")) verPeca(l.dataset.ref);
+}
+$("calor-lista").addEventListener("click", terVer);
+$("calor-lista").addEventListener("keydown", terVer);
 $("ter-amb").addEventListener("change", terLer);
 
+
+// ---------------------------------------------------------------------------
+// Aba Energia: o diagrama da potência (POST /energia, energia.js)
+
+const en = { aberto: false, tudo: false, t: null, texto: "" };
+
+async function enLer() {
+  if (!en.aberto) return;
+  try {
+    const tudo = en.tudo;
+    const r = await fetch("/energia", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ tudo }) });
+    const texto = r.ok ? await r.text() : "null";
+    if (!en.aberto || tudo !== en.tudo || texto === en.texto) return; // nada mudou: não refazer o desenho
+    en.texto = texto;
+    enMostrar();
+  } catch (e) { /* a janela pode estar a mudar de fase */ }
+}
+
+function enMostrar() {
+  const d = JSON.parse(en.texto || "null"), vazio = !d || !d.nos.some((n) => n.de == null) || !(d.entra_w > 0);
+  $("en-vazio").hidden = !vazio;
+  $("en-diagrama").hidden = vazio;
+  $("en-modo").hidden = !!d && !d.mcu; // sem MCU não há saídas para ligar
+  $("en-titulo").textContent = vazio ? "Energia" : `${watts(d.entra_w)} ${en.tudo ? "com tudo ligado" : "entram na placa"}`;
+  $("en-sub").textContent = vazio ? "" : en.tudo ? "Cada saída do MCU no nível que mais gasta. A largura de cada faixa é a potência."
+    : "A largura de cada faixa é a potência. Carrega numa peça para a ver na placa.";
+  $("en-aviso").textContent = d ? [...(d.convergiu ? [] : ["A solução do circuito não convergiu: estes valores podem estar errados."]), ...d.avisos].join(" ") : "";
+  $("en-legenda").innerHTML = "";
+  if (vazio) return;
+  const l = desenharEnergia($("en-diagrama"), d, $("mini-placa").offsetWidth ? { w: 250, h: 180 } : { w: 0, h: 0 });
+  $("en-legenda").innerHTML = l.niveis.map((n) => `<span><i style="background:var(${n.cor})"></i>${n.v} V</span>`).join("") + (l.desligadas ? '<span><i class="off"></i>desligado</span>' : "");
+}
+
+function enAbrir(on) {
+  en.aberto = on;
+  clearInterval(en.t);
+  if (on) { en.texto = ""; en.t = aCada(500, enLer); enLer(); }
+}
+modoTudo("en-modo", (tudo) => { en.tudo = tudo; enLer(); });
+new ResizeObserver(() => { if (en.aberto && en.texto) enMostrar(); }).observe($("aba-energia"));
+$("en-diagrama").addEventListener("click", (ev) => {
+  const b = ev.target.closest("[data-ref]");
+  if (b) verPeca(b.dataset.ref);
+});
 
 // ---------------------------------------------------------------------------
 // Osciloscópio (POST /osciloscopio): 4 canais lógicos (GPIO, UART) ou analógicos (V:<net>,
@@ -2442,7 +2549,10 @@ function oscAbrir(on) {
 new ResizeObserver(() => { if (osc.aberto && osc.dados) oscDesenhar(); }).observe($("osc-ecra").parentElement);
 $("osc-base").innerHTML = OSC_BASES.map((b) => `<option value="${b}">${oscTempo(b)}/div</option>`).join("");
 $("osc-base").value = "0.1";
-$("osc-abrir").addEventListener("click", () => oscAbrir(!osc.aberto));
+$("osc-abrir").addEventListener("click", () => {
+  if (!osc.aberto && emPagina() && !osc.pontas.some(Boolean)) mostrarAba("placa"); // sem pontas: vão-se pôr nos pads
+  oscAbrir(!osc.aberto);
+});
 $("osc-fechar").addEventListener("click", () => oscAbrir(false));
 $("osc-run").addEventListener("click", () => { osc.run = !osc.run; osc.single = false; oscEstado(); oscLer(); });
 $("osc-single").addEventListener("click", () => { osc.single = true; osc.run = true; oscEstado(); });
@@ -2732,6 +2842,18 @@ async function init() {
 }
 
 resize();
+// ---------------------------------------------------------------------------
+// Abas (abas.js). Uma aba nova: um registarAba aqui e, se for de página, a <section class="Pagina"> no app.html.
+
+registarAba({ id: "placa", nome: "Placa", dica: "A placa em 3D, como vai ser fabricada", icone: '<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5l8 4.5 8-4.5M12 12v9"/>' });
+registarAba({ id: "energia", nome: "Energia", dica: "Por onde passa a potência, das fontes às peças", pagina: true, icone: '<path d="M13 2 5 13.5h6L10 22l9-12h-6.5z"/>',
+  abrir: () => enAbrir(true), fechar: () => enAbrir(false) });
+registarAba({ id: "calor", nome: "Calor", dica: "A temperatura da placa e de cada peça (regime permanente)", icone: '<path d="M14 14.5V5a2.5 2.5 0 0 0-5 0v9.5a4.5 4.5 0 1 0 5 0z"/><path d="M11.5 9v8.5"/>',
+  abrir: () => terAbrir(true), fechar: () => terAbrir(false) });
+quandoMudar(resize);
+$("mini-placa").addEventListener("click", () => mostrarAba("placa"));
+comecarAbas();
+
 renderer.setAnimationLoop((now) => {
   if (focusAnim) {
     const k = Math.min(1, (now - focusAnim.t0) / focusAnim.ms), e = k * k * (3 - 2 * k);
@@ -2742,6 +2864,7 @@ renderer.setAnimationLoop((now) => {
   const pulse = 1 + 0.18 * Math.sin((now || 0) / 180);
   for (const o of markers.children) if (o.userData.pulse) o.scale.setScalar(pulse);
   controls.update();
+  if (ter.aberto) terPorRotulos();
   renderer.render(scene, camera);
 });
 init().catch((e) => { $("loading").textContent = "Erro ao carregar a placa: " + e; console.error(e); });

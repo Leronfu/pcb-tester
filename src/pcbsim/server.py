@@ -22,6 +22,8 @@ STATIC = {  # mais os de estaticos.COMUNS e os de ui/orca/
     "/": "ui/app.html",
     "/app.html": "ui/app.html",
     "/app.js": "ui/app.js",
+    "/abas.js": "ui/abas.js",
+    "/energia.js": "ui/energia.js",
     "/occt-worker.js": "ui/occt-worker.js",
     "/vendor/three.module.min.js": "ui/vendor/three.module.min.js",
     "/vendor/OrbitControls.js": "ui/vendor/OrbitControls.js",
