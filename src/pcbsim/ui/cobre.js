@@ -25,10 +25,10 @@ export function cor(k) {
 }
 export const css = (k) => `rgb(${cor(k).join(",")})`;
 
-// O fim da escala: 1, 2 ou 5 vezes uma potência de 10, acima do maior valor.
+// O fim da escala: um número redondo logo acima do maior valor.
 export function fimDaEscala(maior, minimo) {
   const x = Math.max(maior, minimo), p = 10 ** Math.floor(Math.log10(x));
-  return [1, 2, 5, 10].map((m) => m * p).find((m) => m >= x * 0.9999);
+  return [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10].map((m) => m * p).find((m) => m >= x * 0.9999);
 }
 
 export const amperes = (a) => (a >= 1 ? `${virgula(a, 2)} A` : a >= 0.01 ? `${virgula(a * 1e3, 0)} mA` : a >= 1e-4 ? `${virgula(a * 1e3, 1)} mA` : `${virgula(a * 1e6, 0)} µA`);

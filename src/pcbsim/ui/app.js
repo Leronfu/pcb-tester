@@ -2400,7 +2400,7 @@ function cobMostrar() {
   const foco = document.activeElement, noCam = foco && foco.closest("#cb-camadas") ? foco.dataset.c : null, naNet = foco && foco.dataset.net;
   $("cb-camadas").innerHTML = ["", ...cams].map((c) => `<button type="button" data-c="${esc(c)}" class="${c === cob.camada ? "sel" : ""}" aria-pressed="${c === cob.camada}">${esc(c || "Todas")}</button>`).join("");
   const fim = cobre.fimDaEscala(Math.max(...d.trocos.map((t) => t[g.campo] * g.k), 0), g.minimo);
-  $("cb-max").textContent = `${fim} ${g.unidade}`;
+  $("cb-max").textContent = `${String(+fim.toPrecision(3)).replace(".", ",")} ${g.unidade}`;
   $("cobre-lista").innerHTML = cobre.linhas(d, cob.grandeza, fim, cob.net);
   $("cb-nota").textContent = cobre.nota(d);
   if (noCam != null) { const b = [...$("cb-camadas").children].find((x) => x.dataset.c === noCam); if (b) b.focus(); }
