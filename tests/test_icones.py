@@ -24,7 +24,7 @@ RAIZ_SVG = {
     "stroke-linecap": "round",
     "stroke-linejoin": "round",
 }
-FERRAMENTAS = {"inicio", "preparar", "simular", "osciloscopio", "multimetro", "pcbsim", "placa", "energia", "calor"}
+FERRAMENTAS = {"inicio", "preparar", "simular", "osciloscopio", "multimetro", "pcbsim", "placa", "energia", "calor", "cobre", "firmware", "testes"}
 
 
 def _categorias_app_js() -> dict[str, str]:

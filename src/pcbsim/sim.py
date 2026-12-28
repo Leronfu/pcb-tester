@@ -939,6 +939,7 @@ class Simulacao:
         self._iniciada = False
         self._parar = False
         self._circuito_sujo = True  # uma entrada do circuito mudou: resolver no fim do passo
+        self._placa_cobre: tuple | None = None  # (ambiente, quedas._Placa): ver `cobre`
         self._tudo_ligado: tuple | None = None  # (chave, (Estado, dc.Solucao)): ver `tudo_ligado`
         self._i_circuito: dict[str, float] | None = None  # corrente de cada rail pela solução DC (None: ainda não se sabe)
         self._nivel_circ: dict[int, int] = {}  # GPIO de entrada -> nível que o circuito impõe
@@ -1706,11 +1707,15 @@ class Simulacao:
 
     def externas(self) -> dict[str, tuple[float, float]]:
         """O que os conectores impõem ao circuito: net -> (V, resistência da fonte)."""
+        return {net: (v, r) for net, (v, r, _) in self._externas_no_conector().items()}
+
+    def _externas_no_conector(self) -> dict[str, tuple[float, float, str]]:
+        """O mesmo, com o pino do conector ("J1.2") por onde entra."""
         placa = getattr(self.ambiente, "dc", None)
         if placa is None:
             return {}
         vdd = placa.drive.get("v", 3.3)
-        out: dict[str, tuple[float, float]] = {}
+        out: dict[str, tuple[float, float, str]] = {}
         for m in self.models:
             if not isinstance(m, InputModel) or m.p.local != "externo" or not m.p.conector or "." not in m.p.conector:
                 continue
@@ -1719,11 +1724,11 @@ class Simulacao:
             if pino is None or not pino.net:
                 continue
             if m.analogico:
-                out[pino.net] = (m.tensao, self._r_externa(pino.net))
+                out[pino.net] = (m.tensao, self._r_externa(pino.net), m.p.conector)
             elif m.p.tipo == "entrada":
-                out[pino.net] = (float(m.p.detalhes.get("tensao_v") or vdd) if m.ativo else 0.0, R_FONTE_EXTERNA_OHM)
+                out[pino.net] = (float(m.p.detalhes.get("tensao_v") or vdd) if m.ativo else 0.0, R_FONTE_EXTERNA_OHM, m.p.conector)
             elif m.ativo:  # botão/interruptor externo fechado: puxa ao nível ativo
-                out[pino.net] = (vdd if m.p.ativo == "alto" else 0.0, R_BOTAO_EXTERNO_OHM)
+                out[pino.net] = (vdd if m.p.ativo == "alto" else 0.0, R_BOTAO_EXTERNO_OHM, m.p.conector)
         return out
 
     def _enviar_niveis(self) -> None:
@@ -2650,6 +2655,26 @@ class Simulacao:
         sol = self.solucao_dc() if est is not None else None
         return fluxo.calcular(self.ambiente, est, sol, maximo) if sol is not None else None
 
+    def cobre(self, tudo: bool = False) -> dict | None:
+        """A corrente em cada pista e via agora, ou com tudo ligado (`corrente_cobre.calcular`), ou None sem o
+        cobre da placa (sem .kicad_pcb)."""
+        from . import corrente_cobre, quedas
+
+        amb = self.ambiente
+        redes = getattr(getattr(amb, "quedas", None), "redes", None)
+        if not redes or getattr(amb, "dc", None) is None or getattr(amb, "energia", None) is None:
+            return None
+        if self._placa_cobre is None or self._placa_cobre[0] is not amb:
+            self._placa_cobre = (amb, quedas._Placa(amb, redes))
+        placa = self._placa_cobre[1]
+        if tudo:
+            maximo = self.tudo_ligado()
+            return corrente_cobre.calcular(placa, *maximo) if maximo else None
+        sol = self.solucao_dc()
+        # Os rails dados por uma fonte já entram pelo conector dela.
+        externas = {n: x for n, x in self._externas_no_conector().items() if n not in amb.dc.rails}
+        return corrente_cobre.calcular(placa, self.energia, sol, self.fechados(), externas) if sol is not None else None
+
     def passo_energia(self, dt: float) -> None:
         """Atualiza correntes, tensões e baterias; brownout se o MCU ficar sem tensão."""
         en = getattr(self.ambiente, "energia", None)
@@ -2821,6 +2846,39 @@ class Simulacao:
 
     def _apos_reconfigurar(self) -> None:
         """Gancho para a Preparacao: repor o estado de arranque nos modelos novos."""
+
+    def reiniciar(self) -> str:
+        """Reinicia o MCU como um toque no EN; devolve porque é que não pode ("" se pôde)."""
+        if self.sem_firmware or self.ambiente.mcu is None:
+            return "não há firmware a correr"
+        if not self.runner.running() or (motivo := self.mcu_parado()):
+            return motivo if self.runner.running() else "a simulação não está a correr"
+        self._no_fim_do_passo(self._reiniciar)
+        return ""
+
+    def _reiniciar(self) -> None:
+        if self.runner.running() and not self._brownout and not self._en_baixo:
+            self.runner.reset()
+            self._circuito_sujo = True
+            self._emit("sistema", {"estado": "MCU a arrancar", "motivo": "reiniciado na janela", "aviso": True})
+
+    def escrever_serie(self, texto: str) -> str:
+        """Manda uma linha ao firmware pela porta série; devolve porque é que não pode ("" se pôde)."""
+        enviar = getattr(self.runner, "send_serial", None)
+        if self.sem_firmware or not self.runner.running():
+            return "não há firmware a correr"
+        if enviar is None:
+            return "ainda não se escreve na porta série de um STM32"
+        self._no_fim_do_passo(lambda: enviar(texto.encode("utf-8") + b"\n"))
+        return ""
+
+    def _no_fim_do_passo(self, fn: Callable[[], object]) -> None:
+        """Um pedido da janela: no modo por passos espera pelo fim do passo em curso, com o QEMU parado."""
+        if self._no_ciclo():
+            fn()
+        else:
+            with self._lock:
+                self._pendentes.append(fn)
 
     def entrada(self, ref: str, valor) -> bool:
         """Carregar num botão / mudar um interruptor na janela.

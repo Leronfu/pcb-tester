@@ -45,7 +45,7 @@
   #Abas .Aba.Sel svg { color: var(--main-color-fixed); }
   #Abas .Aba .Conta { min-width: 18px; padding: 0 5px; border-radius: 9px; background: var(--warn); color: #17171A; font: 600 11px/18px system-ui, sans-serif; text-align: center; }
   #Abas .Aba .Conta[hidden] { display: none; }
-  #Abas .Aba:focus-visible, #Abas .Inst:focus-visible, .Seg button:focus-visible, .Pagina button:focus-visible, #mini-placa:focus-visible, #calor-lista tr:focus-visible { outline: 2px solid var(--main-color-hover); outline-offset: -2px; }
+  #Abas .Aba:focus-visible, #Abas .Inst:focus-visible, .Seg button:focus-visible, .Pagina button:focus-visible, #mini-placa:focus-visible, :is(#calor-lista, #cobre-lista) tr:focus-visible, #testes button:focus-visible, #testes summary:focus-visible { outline: 2px solid var(--main-color-hover); outline-offset: -2px; }
   #Abas .Instrumentos { margin-left: auto; display: flex; align-items: center; gap: 6px; padding: 0 12px; }
   #Abas .Inst { display: flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel2); color: var(--ink);
     font: 12px system-ui, -apple-system, sans-serif; white-space: nowrap; cursor: pointer; }
@@ -283,9 +283,9 @@
      de fechar, nas cores do tema. Só os ecrãs (visor e osciloscópio) têm cores próprias. */
   .Instrumento { background: var(--panel); color: var(--ink); border: 1px solid var(--line); font-size: 12px; }
   .Instrumento[hidden] { display: none; }
-  #multimetro, #calor-pecas { position: absolute; top: 10px; right: 12px; z-index: 4; border-radius: 8px; box-shadow: 0 4px 16px rgba(0,0,0,.28); overflow: hidden; }
+  #multimetro, #calor-pecas, #cobre-nets { position: absolute; top: 10px; right: 12px; z-index: 4; border-radius: 8px; box-shadow: 0 4px 16px rgba(0,0,0,.28); overflow: hidden; }
   #multimetro { width: 240px; }
-  #view[data-aba="calor"] #multimetro { right: auto; left: 12px; top: 60px; } /* à direita estão as peças mais quentes */
+  #view:is([data-aba="calor"], [data-aba="cobre"]) #multimetro { right: auto; left: 12px; top: 100px; } /* à direita estão as peças mais quentes */
   .Instrumento > .TituloInst { display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 4px 0 10px; font-size: 13px; background: var(--titulo-bg);
     border-bottom: 1px solid var(--separador); }
   .Instrumento > .TituloInst b { flex: 1; }
@@ -330,34 +330,120 @@
   #osc .ctl #osc-flanco { flex: 0 0 48px; }
 
   /* Aba Calor: o mapa e as peças pintadas na placa, com o nome das mais quentes por cima */
-  #view:not([data-aba="calor"]) > :is(#calor-ctl, #calor-pecas, #calor-escala, #calor-rotulos) { display: none; }
-  #view[data-aba="calor"] #hint { display: none; }
-  #calor-ctl { position: absolute; left: 132px; top: 11px; z-index: 3; display: flex; flex-wrap: wrap; gap: 8px; max-width: calc(100% - 500px); }
-  #calor-ctl .Seg, #calor-ctl label { box-shadow: 0 1px 6px rgba(0,0,0,.22); }
+  #view:not([data-aba="calor"]) > :is(#calor-ctl, #calor-pecas, #calor-escala) { display: none; }
+  #view:not([data-aba="cobre"]) > :is(#cobre-ctl, #cobre-nets, #cobre-escala) { display: none; }
+  #view:not([data-aba="testes"]) > #testes { display: none; }
+  #view:is([data-aba="calor"], [data-aba="cobre"], [data-aba="testes"]) #hint { display: none; }
+  #calor-ctl, #cobre-ctl { position: absolute; left: 132px; top: 11px; z-index: 3; display: flex; flex-wrap: wrap; gap: 8px; max-width: calc(100% - 500px); }
+  :is(#calor-ctl, #cobre-ctl) .Seg, #calor-ctl label { box-shadow: 0 1px 6px rgba(0,0,0,.22); }
   #calor-ctl label { display: flex; align-items: center; gap: 7px; height: 32px; padding: 0 10px; border-radius: 8px; background: var(--ferramentas-bg); font-size: 12px; white-space: nowrap; }
   #calor-ctl input { width: 48px; height: 22px; padding: 0 4px; border: 1px solid var(--line); border-radius: 4px; background: var(--bg-color); color: var(--ink); font: 12px var(--mono); }
-  #calor-pecas { width: 336px; max-height: calc(100% - 70px); display: flex; flex-direction: column; }
-  #calor-pecas .TituloInst { flex: none; padding-right: 10px; }
-  #calor-pecas .TituloInst span { color: var(--muted); font-size: 12px; }
-  #calor-pecas > .Corpo { overflow: auto; padding: 4px 10px 10px; }
-  #calor-pecas table { width: 100%; border-collapse: collapse; }
-  #calor-pecas th { padding: 5px 0; font-weight: 400; color: var(--muted); text-align: right; }
-  #calor-pecas td { padding: 5px 0; border-top: 1px solid var(--line); font: 12px var(--mono); text-align: right; white-space: nowrap; }
-  #calor-pecas :is(th, td):first-child { text-align: left; }
-  #calor-lista tr { cursor: pointer; }
-  #calor-lista tr:hover td { background: var(--focus-bg-box); }
+  #calor-pecas, #cobre-nets { width: 336px; max-height: calc(100% - 70px); display: flex; flex-direction: column; }
+  :is(#calor-pecas, #cobre-nets) .TituloInst { flex: none; padding-right: 10px; }
+  :is(#calor-pecas, #cobre-nets) .TituloInst span { color: var(--muted); font-size: 12px; }
+  :is(#calor-pecas, #cobre-nets) > .Corpo { overflow: auto; padding: 4px 10px 10px; }
+  :is(#calor-pecas, #cobre-nets) table { width: 100%; border-collapse: collapse; }
+  :is(#calor-pecas, #cobre-nets) th { padding: 5px 0; font-weight: 400; color: var(--muted); text-align: right; }
+  :is(#calor-pecas, #cobre-nets) td { padding: 5px 0; border-top: 1px solid var(--line); font: 12px var(--mono); text-align: right; white-space: nowrap; }
+  :is(#calor-pecas, #cobre-nets) :is(th, td):first-child { text-align: left; }
+  :is(#calor-lista, #cobre-lista) tr { cursor: pointer; }
+  :is(#calor-lista, #cobre-lista) tr:hover td { background: var(--focus-bg-box); }
   #calor-lista .Folga { display: inline-block; width: 64px; height: 6px; border-radius: 3px; background: var(--button-bg-normal); vertical-align: middle; overflow: hidden; }
   #calor-lista .Folga i { display: block; height: 100%; background: var(--icone-saida); }
   #calor-lista tr.quente td:nth-child(2) { color: var(--warn); } #calor-lista tr.quente .Folga i { background: var(--warn); }
   #calor-lista tr.excesso td:nth-child(2) { color: var(--err); font-weight: 700; } #calor-lista tr.excesso .Folga i { background: var(--err); }
-  #calor-pecas .nota-inst { margin-top: 8px; }
-  #calor-pecas .nota-inst:empty { display: none; }
-  #calor-escala { position: absolute; left: 12px; bottom: 12px; z-index: 3; display: flex; align-items: center; gap: 10px; padding: 7px 12px; border-radius: 8px; background: var(--panel); border: 1px solid var(--line); font: 12px var(--mono); }
-  #calor-escala i { width: 150px; height: 9px; border-radius: 3px; background: linear-gradient(90deg, #000010, #3b0f70, #8c2981, #de4968, #fe9f6d, #fcfdbf); }
-  #calor-rotulos { position: absolute; inset: 0; z-index: 2; overflow: hidden; pointer-events: none; }
-  #calor-rotulos div { position: absolute; left: 0; top: 0; padding: 2px 8px; border-radius: 6px; background: var(--panel); color: var(--ink); border: 1px solid var(--line); font: 12px var(--mono); white-space: nowrap; }
-  #calor-rotulos div::after { content: ""; position: absolute; left: 50%; top: 100%; width: 1px; height: 16px; background: var(--ink); }
-  #calor-rotulos div.quente { border-color: var(--warn); } #calor-rotulos div.excesso { border-color: var(--err); color: var(--err); }
+  :is(#calor-pecas, #cobre-nets) .nota-inst { margin-top: 8px; }
+  :is(#calor-pecas, #cobre-nets) .nota-inst:empty { display: none; }
+  #calor-escala, #cobre-escala { position: absolute; left: 12px; bottom: 12px; z-index: 3; display: flex; align-items: center; gap: 10px; padding: 7px 12px; border-radius: 8px; background: var(--panel); border: 1px solid var(--line); font: 12px var(--mono); }
+  #calor-escala i, #cobre-escala i { width: 150px; height: 9px; border-radius: 3px; background: linear-gradient(90deg, #000010, #3b0f70, #8c2981, #de4968, #fe9f6d, #fcfdbf); }
+  #rotulos { position: absolute; inset: 0; z-index: 2; overflow: hidden; pointer-events: none; }
+  #rotulos div { position: absolute; left: 0; top: 0; padding: 2px 8px; border-radius: 6px; background: var(--panel); color: var(--ink); border: 1px solid var(--line); font: 12px var(--mono); white-space: nowrap; }
+  #rotulos div::after { content: ""; position: absolute; left: 50%; top: 100%; width: 1px; height: 16px; background: var(--ink); }
+  #rotulos div { border-color: var(--cor, var(--line)); }
+  #rotulos div.falhou { border-color: var(--err); } #rotulos div.ver { border-color: var(--warn); } #rotulos div.nao_testado { border-style: dashed; border-color: var(--fg-color-label); }
+  #rotulos div.quente { border-color: var(--warn); } #rotulos div.excesso { border-color: var(--err); color: var(--err); }
+
+  /* Aba Cobre: as pistas com a cor da corrente, com as peças transparentes por cima */
+  #cobre-escala i { background: linear-gradient(90deg, rgb(107,139,214), rgb(139,92,240) 35%, rgb(224,85,154) 65%, rgb(255,122,69)); }
+  #cobre-escala small { color: var(--muted); font: 12px system-ui, -apple-system, sans-serif; }
+  #cobre-lista td:first-child span { display: inline-block; vertical-align: bottom; overflow: hidden; text-overflow: ellipsis; max-width: 116px; }
+  #cobre-lista td i { display: inline-block; width: 9px; height: 9px; margin-right: 7px; border-radius: 2px; }
+  #cobre-lista tr.sel td { background: var(--focus-bg-box); font-weight: 700; }
+
+  @media (max-width: 1130px) { #cobre-ctl { max-width: calc(100% - 144px); } #cobre-nets { top: auto; bottom: 54px; max-height: 210px; } }
+
+  /* Aba Testes: a placa à esquerda e o resultado numa coluna à direita */
+  #view { --testes: min(440px, 46%); }
+  #view[data-aba="testes"] > canvas, #view[data-aba="testes"] > #rotulos { width: calc(100% - var(--testes)) !important; right: auto; }
+  #view[data-aba="testes"] > #multimetro { right: calc(var(--testes) + 12px); }
+  #testes { position: absolute; top: 0; right: 0; bottom: 0; width: var(--testes); z-index: 3; display: flex; flex-direction: column; background: var(--panel); border-left: 1px solid var(--line); color: var(--ink); }
+  #testes > header { padding: 14px 16px 12px; }
+  #testes h3 { margin: 0; font-size: 15px; line-height: 1.35; }
+  #ts-contas { display: grid; grid-template-columns: repeat(4, 1fr); border-block: 1px solid var(--line); }
+  #ts-contas button { padding: 8px 12px; border: 0; border-left: 1px solid var(--line); background: transparent; color: var(--ink); text-align: left; font: inherit; cursor: pointer; }
+  #ts-contas button:first-child { border-left: 0; }
+  #ts-contas button:hover:enabled { background: var(--panel2); }
+  #ts-contas button:disabled { cursor: default; }
+  #ts-contas b { display: block; font-size: 20px; line-height: 1.2; }
+  #ts-contas span { font-size: 12px; color: var(--muted); white-space: nowrap; }
+  #ts-contas .falhou:not(.zero) b { color: var(--err); } #ts-contas .ver:not(.zero) b { color: var(--warn); } #ts-contas .passou:not(.zero) b { color: var(--ok); }
+  #ts-listas { flex: 1; overflow: auto; padding: 0 16px 16px; }
+  #ts-listas h4 { display: flex; justify-content: space-between; margin: 16px 0 0; padding-bottom: 6px; border-bottom: 1px solid var(--line); font-size: 13px; }
+  #ts-listas h4 span, #ts-listas summary small { color: var(--muted); font: 12px var(--mono); }
+  #ts-listas .falhou h4 { color: var(--err); } #ts-listas .ver h4 { color: var(--warn); } #ts-listas .passou h4 { color: var(--ok); }
+  #ts-listas ul { list-style: none; margin: 0; padding: 0; }
+  #ts-listas li { border-bottom: 1px solid var(--line); }
+  #ts-listas li > button { display: grid; grid-template-columns: 20px 1fr; gap: 1px 10px; width: 100%; padding: 8px 4px 8px 0; border: 0; background: transparent; color: var(--ink); text-align: left; font: 13px/1.4 system-ui, -apple-system, sans-serif; cursor: pointer; }
+  #ts-listas li > button:hover, #ts-listas li > button[aria-expanded="true"] { background: var(--panel2); }
+  #ts-listas svg { width: 18px; height: 18px; flex: none; }
+  #ts-listas li svg { grid-row: span 2; margin-top: 1px; }
+  #ts-listas .falhou svg { color: var(--err); } #ts-listas .ver svg { color: var(--warn); } #ts-listas .nao_testado svg { color: var(--fg-color-label); } #ts-listas .passou svg { color: var(--ok); }
+  #ts-listas .t { font-weight: 600; }
+  #ts-listas .m { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+  #ts-listas .Mais { padding: 0 4px 9px 30px; font-size: 12px; color: var(--fg-color-label); overflow-wrap: anywhere; }
+  #ts-listas .Mais p { margin: 0 0 4px; }
+  #ts-listas summary { display: flex; align-items: center; gap: 10px; padding: 7px 4px 7px 0; border-bottom: 1px solid var(--line); cursor: pointer; list-style: none; }
+  #ts-listas summary::-webkit-details-marker { display: none; }
+  #ts-listas summary:hover { background: var(--panel2); }
+  #ts-listas summary span { flex: 1; }
+  #ts-listas details ul { padding-left: 14px; }
+  #ts-listas .Notas { margin-top: 14px; font-size: 12px; color: var(--muted); }
+  #testes > footer { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 10px 16px; border-top: 1px solid var(--line); }
+  #testes > footer span { flex: 1; min-width: 120px; font-size: 12px; color: var(--muted); }
+
+  /* Aba Firmware: pinos, o que o chip precisa para correr e a porta série */
+  #fw-grelha { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 330px; grid-template-rows: minmax(120px, 1.1fr) minmax(150px, 1fr); gap: 14px; padding: 14px 24px 20px; }
+  #fw-grelha .Quadro { display: flex; flex-direction: column; min-height: 0; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); overflow: hidden; }
+  #fw-grelha .Quadro[hidden] { display: none; }
+  #fw-grelha h4 { flex: none; display: flex; justify-content: space-between; margin: 0; padding: 8px 12px; border-bottom: 1px solid var(--separador); background: var(--titulo-bg); font-size: 13px; }
+  #fw-grelha h4 span { font-weight: 400; font-size: 12px; color: var(--muted); }
+  #fw-grelha .Rola { flex: 1; min-height: 0; overflow: auto; padding: 0 12px 8px; }
+  #fw-grelha table { width: 100%; border-collapse: collapse; }
+  #fw-grelha th { position: sticky; top: 0; padding: 7px 10px 7px 0; background: var(--panel); font-weight: 400; color: var(--muted); text-align: left; }
+  #fw-grelha td { padding: 5px 10px 5px 0; border-top: 1px solid var(--line); font: 12px var(--mono); }
+  #fw-grelha td.Fraco, #fw-grelha .Rola > p { color: var(--muted); }
+  #fw-grelha .Rola > p { margin: 8px 0 0; font-size: 12px; }
+  #fw-grelha .Rola > p:empty { display: none; }
+  #fw-grelha .Pecas button { padding: 0; margin-right: 10px; border: 0; background: transparent; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+  #fw-grelha .Pecas button:hover { text-decoration: underline; }
+  #fw-grelha .Mau { color: var(--warn); }
+  .Nivel { display: inline-block; min-width: 24px; padding: 0 6px; border-radius: 4px; text-align: center; background: var(--button-bg-normal); color: var(--ink); }
+  .Nivel.n1 { background: var(--ok); color: #111; } .Nivel.pwm { background: var(--icone-saida); color: #fff; } .Nivel.solto { background: transparent; box-shadow: inset 0 0 0 1px var(--line); color: var(--muted); }
+  #fw-provas { list-style: none; margin: 0; padding: 4px 12px 10px; overflow: auto; }
+  #fw-provas li { display: grid; grid-template-columns: 18px 1fr; gap: 0 9px; padding: 7px 0; border-top: 1px solid var(--line); }
+  #fw-provas li:first-child { border-top: 0; }
+  #fw-provas svg { width: 17px; height: 17px; grid-row: span 2; }
+  #fw-provas .ok svg { color: var(--ok); } #fw-provas .mau svg { color: var(--err); }
+  #fw-provas small { color: var(--muted); font: 11px var(--mono); }
+  #fw-grelha pre { flex: 1; min-height: 0; margin: 10px 10px 0; padding: 10px; overflow: auto; background: #0c0d0f; color: #cfe3c8; border-radius: 6px; font: 12px/1.5 var(--mono); white-space: pre-wrap; word-break: break-word; -webkit-user-select: text; user-select: text; }
+  #fw-grelha pre:empty::before { content: "Ainda não saiu nada pela porta série."; color: #8a9184; }
+  #fw-envia { flex: none; display: flex; gap: 8px; align-items: center; padding: 8px 10px 10px; }
+  #fw-envia input { flex: 1; min-width: 0; height: 26px; padding: 0 9px; border: 1px solid var(--line); border-radius: 5px; background: var(--bg-color); color: var(--ink); font: 12px var(--mono); }
+  #fw-envia input:focus { outline: none; border-color: var(--accent); }
+  #fw-envia-erro { flex: none; padding: 0 12px 9px; font-size: 12px; color: var(--err); }
+  #fw-envia-erro:empty { display: none; }
+  #view[data-aba="firmware"] > canvas, #view[data-aba="firmware"] > #mini-placa { width: 330px; height: calc((100% - 110px) * .44); }
+  @media (max-width: 1130px) { #fw-grelha { grid-template-columns: minmax(0, 1fr) 250px; } #fw-serie-quadro { grid-column: 1 / -1; } }
 
   #mm-visor { background: #a9b8a0; color: #10180d; border-radius: 6px; padding: 6px 8px 4px; box-shadow: inset 0 1px 4px rgba(0,0,0,.35);
     font: 600 26px/1.1 var(--mono); text-align: right; font-variant-numeric: tabular-nums; min-height: 44px; }
@@ -423,12 +509,44 @@
       <div id="en-vazio" hidden><b>A placa não recebe energia</b><span>Liga uma fonte ou uma bateria a um conector em Periféricos.</span></div>
       <div id="en-legenda"></div>
     </section>
+    <section class="Pagina" id="aba-firmware" hidden>
+      <header>
+        <div class="txt"><h3 id="fw-titulo">Firmware</h3><p id="fw-sub"></p></div>
+        <button class="mini" type="button" id="fw-reiniciar" title="Como um toque no botão de reset (EN)" hidden>Reiniciar</button>
+      </header>
+      <div id="fw-grelha">
+        <div class="Quadro" id="fw-pinos-quadro"><h4>Pinos usados <span id="fw-conta"></span></h4>
+          <div class="Rola"><table><thead><tr><th scope="col">Pino</th><th scope="col">No código</th><th scope="col">Nível</th><th scope="col">Tensão</th><th scope="col">Na placa</th></tr></thead><tbody id="fw-pinos"></tbody></table><p id="fw-nota"></p></div></div>
+        <div class="Quadro" id="fw-provas-quadro"><h4 id="fw-provas-titulo">O que o chip precisa</h4><ul id="fw-provas"></ul></div>
+        <div class="Quadro" id="fw-serie-quadro"><h4>Porta série</h4><pre id="fw-serie"></pre>
+          <form id="fw-envia"><input id="fw-linha" type="text" maxlength="500" autocomplete="off" spellcheck="false" aria-label="Linha para o firmware" placeholder="Escreve uma linha para o firmware"><button class="mini prim" id="fw-enviar">Enviar</button></form><div id="fw-envia-erro" role="alert"></div></div>
+      </div>
+    </section>
     <button id="mini-placa" type="button" title="Voltar à placa em 3D"><span>Ver a placa em 3D</span></button>
     <div id="calor-ctl">
       <div class="Seg" id="ter-modo" role="group" aria-label="Estado da placa"><button type="button" class="sel" data-tudo="" title="Como a placa está agora">Agora</button><button type="button" data-tudo="1" title="Cada saída do MCU no nível que mais gasta">Tudo ligado</button></div>
       <label>Ambiente <input id="ter-amb" type="number" value="25" step="1"> °C</label>
     </div>
-    <div id="calor-rotulos"></div>
+    <div id="cobre-ctl">
+      <div class="Seg" id="cb-camadas" role="group" aria-label="Camada"></div>
+      <div class="Seg" id="cb-grandeza" role="group" aria-label="O que a cor mostra"><button type="button" class="sel" data-g="corrente" title="A corrente por secção de cada pista">Corrente</button><button type="button" data-g="queda" title="A tensão que se perde desde a fonte da net">Queda</button><button type="button" data-g="aquecimento" title="Quanto cada pista aquece acima da placa (IPC-2221)">Aquecimento</button></div>
+      <div class="Seg" id="cb-modo" role="group" aria-label="Estado da placa"><button type="button" class="sel" data-tudo="" title="Como a placa está agora">Agora</button><button type="button" data-tudo="1" title="Cada saída do MCU no nível que mais gasta">Tudo ligado</button></div>
+    </div>
+    <div class="Instrumento" id="cobre-nets">
+      <div class="TituloInst"><b>Nets com mais corrente</b><span id="cb-quando">agora</span></div>
+      <div class="Corpo">
+        <table><thead><tr><th scope="col">Net</th><th scope="col">Corrente</th><th scope="col" title="No pedaço de pista ou via mais apertado">A/mm²</th><th scope="col" title="A maior queda de tensão no cobre desta net">Queda</th></tr></thead><tbody id="cobre-lista"></tbody></table>
+        <div class="nota-inst" id="cb-nota"></div>
+      </div>
+    </div>
+    <div id="cobre-escala"><span>0</span><i></i><span id="cb-max">—</span><small id="cb-unidade"></small></div>
+    <aside id="testes" aria-label="Resultado dos testes">
+      <header><h3 id="ts-titulo" role="status">A testar a placa…</h3></header>
+      <div id="ts-contas"></div>
+      <div id="ts-listas"></div>
+      <footer><span id="ts-cenarios" role="status"></span><button class="mini" type="button" id="ts-correr" hidden>Correr os cenários</button><button class="mini prim" type="button" id="ts-testar">Testar outra vez</button></footer>
+    </aside>
+    <div id="rotulos"></div>
     <div class="Instrumento" id="calor-pecas">
       <div class="TituloInst"><b>Peças mais quentes</b><span title="A temperatura a que cada peça estabiliza, se a placa ficar assim">regime permanente</span></div>
       <div class="Corpo">
