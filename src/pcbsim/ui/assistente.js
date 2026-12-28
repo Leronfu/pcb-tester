@@ -8,6 +8,8 @@ const FERRAMENTAS = { // o que cada ferramenta do pcbsim faz, dito a quem está 
   medir: "Medir na placa", netlist_spice: "Gerar a netlist SPICE", temperaturas: "Calcular as temperaturas", inspecionar_placa: "Inspecionar a placa",
   pinos_firmware: "Ver os pinos no firmware", criar_pcb_sim: "Criar um ficheiro .pcb_sim", ler_pcb_sim: "Ler o ficheiro .pcb_sim",
   validar_pcb_sim: "Validar o ficheiro .pcb_sim", escrever_pcb_sim: "Gravar o ficheiro .pcb_sim",
+  testar_placa: "Testar a placa", simular: "Compilar e correr o firmware", correr_cenarios: "Compilar o firmware e correr os cenários",
+  escrever_cenarios: "Gravar os cenários do projeto",
 };
 const IDEIAS = ["Explica-me os avisos desta placa, do mais grave para o menos grave.", "O que falta configurar para simular esta placa?",
   "Que peças aquecem mais e com que margem?"];

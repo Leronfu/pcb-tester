@@ -219,8 +219,8 @@ class _Placa:
                 tira(lig.ref, lig.entrada, i, *_PAPEIS_SERIE)
                 tira(lig.ref, lig.saida, -i, *_PAPEIS_SERIE)
         for ref, d in (est.reguladores if est is not None else {}).items():
-            lig, i = self.passa.get(ref), d["corrente_ma"] / 1e3
-            i_ent = (d["vout"] * i + d["potencia_w"]) / d["vin"] + (lig.iq if lig is not None else 0.0) if d["vin"] > 0 else 0.0
+            i = d["corrente_ma"] / 1e3
+            i_ent = (d["vout"] * i + d["potencia_w"]) / d["vin"] if d["vin"] > 0 else 0.0  # o calor já traz o consumo próprio
             tira(ref, d["entrada"], i_ent, "entrada")
             tira(ref, d["saida"], -i, "saida")
             if (m := self.massa_de(ref)) is not None:
@@ -259,6 +259,19 @@ class _Placa:
 _PAPEIS_SERIE = ("a", "b", "anodo", "catodo", "d", "s", "c", "e", "com", "com2", "no", "nc", "no2", "nc2")
 
 
+def nivel_que_mais_gasta(amb: Ambiente, placa=None) -> dict[int, str]:
+    """GPIO -> o nível com que a placa gasta mais, sem as entradas. O dos que não comandam um LED, um relé nem uma
+    saída (um transístor com uma carga na placa) vê-se na solução DC."""
+    placa = placa or amb.dc
+    entradas = {p.gpio for p in amb.perifericos if p.tipo in ENTRADAS}
+    gasta = lambda d: sum(max(v, 0.0) for v in d.values())  # noqa: E731
+    pior = {}
+    for g in sorted(set(placa.gpio_net) - entradas):
+        por_nivel = {n: d for n, d in amb.energia.consumo_gpio.get(g, {}).items()} or {n: placa.resolver({g: n}).i_rails for n in ("0", "1")}
+        pior[g] = max(por_nivel, key=lambda n, d=por_nivel: gasta(d[n]))
+    return pior
+
+
 def _estados(amb: Ambiente) -> list[tuple[str, dict[int, str], dict[str, bool], dict[str, tuple[float, float, str]]]]:
     """(como se diz, nível de cada GPIO, botões fechados, o que está nos conectores) das situações a ver."""
     from .dc import R_EXTERNA_OHM
@@ -276,14 +289,7 @@ def _estados(amb: Ambiente) -> list[tuple[str, dict[int, str], dict[str, bool], 
             cargas[net] = (SAIDAS[p.detalhes["saida"]], R_CARGA_EXT, p.conector)
         elif p.tipo == "analogico" and pino is not None and pino.net:
             sinais[pino.net] = (float(p.detalhes.get("tensao_max_v", 0.0)), R_EXTERNA_OHM, p.conector)
-    # O nível que mais gasta em cada GPIO que não é uma entrada: o que não comanda um LED, um relé nem uma saída (um
-    # transístor com uma carga na placa) vê-se na solução DC.
-    entradas = {p.gpio for p in amb.perifericos if p.tipo in ENTRADAS}
-    gasta = lambda d: sum(max(v, 0.0) for v in d.values())  # noqa: E731
-    pior = {}
-    for g in sorted(set(placa.gpio_net) - entradas):
-        por_nivel = {n: d for n, d in amb.energia.consumo_gpio.get(g, {}).items()} or {n: placa.resolver({g: n}).i_rails for n in ("0", "1")}
-        pior[g] = max(por_nivel, key=lambda n, d=por_nivel: gasta(d[n]))
+    pior = nivel_que_mais_gasta(amb, placa)
     out = [("", {}, {}, cargas), (" com as saídas do MCU a 0", dict.fromkeys(pior, "0"), {}, cargas),
            (" com as saídas do MCU a 1", dict.fromkeys(pior, "1"), {}, cargas),
            (" com tudo o que gasta ligado", pior, {}, {**sinais, **cargas})]

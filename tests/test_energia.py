@@ -44,7 +44,8 @@ def test_regulador_dos_reles(tmp_path):
     assert ligados.fontes["USB1"]["corrente_ma"] > soltos.fontes["USB1"]["corrente_ma"] + 4 * 60  # bobinas de ~70 mA
     u1 = ligados.reguladores["U1"]
     assert u1["vin"] == pytest.approx(5.0) and u1["vout"] == pytest.approx(3.3) and not u1["fora_de_regulacao"]
-    assert u1["potencia_w"] == pytest.approx((5.0 - 3.3) * u1["corrente_ma"] / 1000, rel=0.01)
+    # O calor: a queda vezes a corrente, mais o consumo próprio (5 mA da ficha, tirados aos 5 V).
+    assert u1["potencia_w"] == pytest.approx((5.0 - 3.3) * u1["corrente_ma"] / 1000 + 5.0 * 0.005, rel=0.01)
     assert "U1" in en.resumo() and "USB1" in en.resumo()
 
 
@@ -96,6 +97,19 @@ def test_buck_passa_a_potencia_e_nao_a_corrente():
     e = en.passo({})
     assert e.fontes["J1"]["corrente_ma"] == pytest.approx(110, abs=1)  # 0,36 A · 3,3 / (12 · 0,9)
     assert e.reguladores["U1"]["potencia_w"] == pytest.approx(0.132, abs=0.002)
+
+
+def test_calor_do_regulador_fecha_o_balanco():
+    """Potência que entra = potência que sai + calor, com o consumo próprio, no linear e no comutado."""
+    from pcbsim.energia import Energia, Fonte, Ligacao
+
+    for ef in (0.0, 0.8):
+        for carga in (0.0, 0.1):
+            lig = Ligacao("U1", "regulador", "5V", "3V3", vout=3.3, dropout=0.5, i_max=1.0, iq=0.005, eficiencia=ef, vin_nominal=5.0)
+            e = Energia([Fonte("J1", "fonte", "5V", 5.0)], [lig], {}, {"3V3": carga}, "3V3", 3.0).passo({})
+            entra, r = 5.0 * e.fontes["J1"]["corrente_ma"] / 1000, e.reguladores["U1"]
+            assert entra == pytest.approx(r["vout"] * r["corrente_ma"] / 1000 + r["potencia_w"], abs=1e-3)
+            assert r["potencia_w"] >= 0.025 - 1e-9
 
 
 def test_dois_caminhos_por_diodos_fica_o_de_tensao_mais_alta():

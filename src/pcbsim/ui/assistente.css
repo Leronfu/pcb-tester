@@ -53,3 +53,15 @@ body.com-assistente #Barra { margin-right: calc(-1 * var(--assistente-l)); }
 #ass-escrever textarea { flex: 1; min-width: 0; height: 56px; max-height: 160px; resize: none; padding: 7px 9px; border: 1px solid var(--line); border-radius: 6px;
   background: var(--bg-color); color: var(--ink); font: 13px/1.4 -apple-system, BlinkMacSystemFont, sans-serif; -webkit-user-select: text; user-select: text; }
 #ass-escrever textarea:disabled { opacity: .5; }
+
+/* As regras de largura do app.html contam a janela toda: com o painel aberto, a placa tem menos
+   380 px, por isso as mesmas regras entram 380 px mais cedo. */
+@media (max-width: 1510px) {
+  body.com-assistente #Abas .Inst span { display: none; }
+  body.com-assistente #Abas .Inst { padding: 0 6px; }
+  body.com-assistente #view.EmPagina > canvas, body.com-assistente #view.EmPagina #mini-placa { display: none !important; }
+}
+@media (max-width: 1240px) {
+  body.com-assistente #Abas .Aba:not(.Sel) .Nome { display: none; }
+  body.com-assistente #Abas .Aba { padding: 2px 11px 0; }
+}

@@ -871,6 +871,7 @@ class Simulacao:
         self._iniciada = False
         self._parar = False
         self._circuito_sujo = True  # uma entrada do circuito mudou: resolver no fim do passo
+        self._tudo_ligado: tuple | None = None  # (chave, (Estado, dc.Solucao)): ver `tudo_ligado`
         self._i_circuito: dict[str, float] | None = None  # corrente de cada rail pela solução DC (None: ainda não se sabe)
         self._nivel_circ: dict[int, int] = {}  # GPIO de entrada -> nível que o circuito impõe
         self._v_circ: dict[int, float] = {}  # GPIO com ADC -> tensão que o circuito põe no pino
@@ -2445,12 +2446,33 @@ class Simulacao:
             self._en_baixo = True
             if self.runner.running() and not self._brownout:
                 self.runner.hold_reset()
+                self._emit("sistema", {"estado": "MCU parado", "motivo": self.mcu_parado(), "aviso": True})
         if self._en_baixo and v >= VIH_FRACAO * vdd:
             self._en_baixo = False
             if self._brownout:
                 self.passo_energia(0)
             elif self.runner.running():
                 self.runner.reset()
+                self._emit("sistema", {"estado": "MCU a arrancar", "motivo": f"o EN voltou a subir ({v:.2f} V)".replace(".", ","), "aviso": True})
+
+    def mcu_parado(self) -> str:
+        """Porque é que o MCU não está a correr o firmware, com os valores que o dizem ("" se está a correr ou se não há MCU)."""
+        mcu = self.ambiente.mcu
+        if mcu is None:
+            return ""
+        nome, n = f"{mcu.ref} parado: ", lambda x: f"{x:.2f} V".replace(".", ",")
+        if self.ambiente.alimentacao:
+            return nome + self.ambiente.alimentacao
+        if self._brownout:
+            return nome + (self._motivo_reset or self.ambiente.em_reset or "sem tensão na alimentação.")
+        if self._en_baixo and self.cosim is not None:
+            cs, net = self.cosim, self._net_en()
+            vdd = cs.ultimo.get(cs.ns.mcu_net) if cs.ns.mcu_net else None
+            vdd = self.ambiente.dc.drive.get("v", 3.3) if vdd is None else vdd
+            return f"{nome}o EN ({net.lstrip('/')}) está a {n(cs.ultimo.get(net, 0.0))} e só arranca acima de {n(VIH_FRACAO * vdd)}."
+        if any(m.p.tipo == "reset" and m.ativo for m in self.models):
+            return nome + "o botão de reset está premido (EN à massa)."
+        return ""
 
     def _parar_cosim(self) -> None:
         cs, self.cosim = self.cosim, None
@@ -2461,11 +2483,38 @@ class Simulacao:
             except Exception:  # noqa: BLE001
                 pass
 
-    def temperaturas(self, t_ambiente: float | None = None) -> dict | None:
-        """Temperatura de cada peça agora (termica.Termica.calcular), ou None sem placa."""
+    def temperaturas(self, t_ambiente: float | None = None, tudo: bool = False) -> dict | None:
+        """Temperatura de cada peça agora, ou com tudo ligado (termica.Termica.calcular), ou None sem placa."""
         ter = getattr(self.ambiente, "termica", None)
+        if tudo and ter is not None:
+            maximo = self.tudo_ligado()
+            return ter.calcular(maximo[1], t_ambiente) if maximo else None
         sol = self.solucao_dc() if ter is not None else None
         return ter.calcular(sol, t_ambiente) if sol is not None else None
+
+    def tudo_ligado(self):
+        """(Estado da energia, dc.Solucao) com tudo ligado (`fluxo.tudo_ligado`), ou None sem placa. Fica guardado
+        até mudar a placa ou uma fonte."""
+        from . import fluxo
+
+        amb = self.ambiente
+        en = getattr(amb, "energia", None)
+        if en is None or getattr(amb, "dc", None) is None or amb.alimentacao:
+            return None
+        chave = (id(amb), tuple((f.ref, round(f.tensao_vazio(), 2), f.r_interna) for f in en.fontes))
+        if self._tudo_ligado is None or self._tudo_ligado[0] != chave:
+            self._tudo_ligado = (chave, fluxo.tudo_ligado(amb))
+        return self._tudo_ligado[1]
+
+    def fluxo(self, tudo: bool = False) -> dict | None:
+        """O fluxo de potência agora, ou com tudo ligado (`fluxo.calcular`), ou None sem placa."""
+        from . import fluxo
+
+        est, maximo = self.energia, self.tudo_ligado()
+        if tudo:
+            return fluxo.calcular(self.ambiente, *maximo) if maximo else None
+        sol = self.solucao_dc() if est is not None else None
+        return fluxo.calcular(self.ambiente, est, sol, maximo) if sol is not None else None
 
     def passo_energia(self, dt: float) -> None:
         """Atualiza correntes, tensões e baterias; brownout se o MCU ficar sem tensão."""
@@ -2564,6 +2613,7 @@ class Simulacao:
             "alimentacao": self.ambiente.alimentacao,
             "em_reset": self.ambiente.em_reset,
             "brownout": self._brownout,
+            "mcu_parado": self.mcu_parado(),
             "origem": self.ambiente.origem,
             "avisos_cobre": sum(a.gravidade in ("erro", "aviso") and a.tipo in TIPOS_COBRE for a in self.ambiente.avisos),
             "entradas_firmware": self.runner.entradas,

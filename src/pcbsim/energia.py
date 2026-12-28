@@ -179,6 +179,7 @@ class Estado:
     avisos: list[str] = field(default_factory=list)
     totais: dict[str, float] = field(default_factory=dict)  # rail -> A, com o que os rails a jusante tiram
     passagens: dict[str, float] = field(default_factory=dict)  # chave da peça em série na alimentação ("SW1", "K1:no") -> A
+    ligacoes: list[Ligacao] = field(default_factory=list)  # por onde a alimentação passa agora, das fontes para as folhas
 
     def para_dict(self) -> dict:
         return {
@@ -428,7 +429,8 @@ class Energia:
             fontes[f.ref] = info
         reguladores: dict[str, dict] = {}
         passagens: dict[str, float] = {}
-        for lig in self._ordem():
+        ordem = self._ordem()
+        for lig in ordem:
             vin = tensoes.get(lig.entrada)
             if vin is None:
                 continue
@@ -437,9 +439,11 @@ class Energia:
             if lig.tipo != "regulador":
                 passagens[lig.chave] = i
             else:
+                # O calor é a perda a passar a corrente mais o consumo próprio (`iq`), que `_subir` já tira à entrada.
+                perda = vout * i * (1 / lig.eficiencia - 1) if lig.eficiencia > 0 else max(vin - vout, 0) * i
                 reguladores[lig.ref] = {
                     "entrada": lig.entrada, "saida": lig.saida, "vin": round(vin, 3), "vout": round(vout, 3),
-                    "corrente_ma": round(i * 1000, 2), "potencia_w": round(vout * i * (1 / lig.eficiencia - 1) if lig.eficiencia > 0 else max(vin - vout, 0) * i, 3),
+                    "corrente_ma": round(i * 1000, 2), "potencia_w": round(perda + max(vin, 0.0) * lig.iq, 4),
                     "fora_de_regulacao": vout < lig.vout - 0.02,
                 }
                 if lig.i_max and i > lig.i_max:
@@ -457,7 +461,7 @@ class Energia:
             n = lambda x: f"{x:.2f}".replace(".", ",")  # noqa: E731
             avisos.append(f"{self.mcu_ref or 'MCU'} com {n(mcu_v)} V, abaixo do mínimo ({n(self.mcu_v_min)} V): o chip reinicia (brownout)."
                           if mcu_v > 0.5 else f"{self.mcu_ref or 'MCU'} sem tensão na alimentação: o chip está desligado.")
-        return Estado(cargas, tensoes, fontes, reguladores, mcu_v, brown, avisos, total, passagens)
+        return Estado(cargas, tensoes, fontes, reguladores, mcu_v, brown, avisos, total, passagens, ordem)
 
     def resumo(self, circuito_base: dict[str, float] | None = None, circuito_max: dict[str, float] | None = None,
                maximo: str = "com as saídas ligadas") -> str:
@@ -538,16 +542,21 @@ def juntar_circuito(en: Energia, placa) -> None:
             en.fixo_circuito[net] = en.fixo_circuito.get(net, 0.0) + a_mais
 
 
-def avisos_estaticos(en: Energia) -> list[Aviso]:
-    """Avisos do consumo máximo: fonte ou regulador que não aguentam todas as saídas ligadas."""
+def pior_caso(en: Energia, circuito: dict[str, float] | None = None) -> Estado:
+    """A energia com cada GPIO no nível que mais consome e com tudo o que se liga e desliga ligado.
+    `circuito`: a corrente de cada rail pela solução DC (placa sem MCU, em que as tabelas por GPIO estão vazias)."""
     gpios = list(en.consumo_gpio)
     pior = {}
     for g in gpios:
         pior[g] = max(("0", "1", "z"), key=lambda n, g=g: sum(max(v, 0) for v in en.consumo_gpio[g].get(n, {}).values()))
     with en.tudo_ligado():
-        est = en.passo(pior)
+        return en.passo(pior, circuito=circuito)
+
+
+def avisos_estaticos(en: Energia) -> list[Aviso]:
+    """Avisos do consumo máximo: fonte ou regulador que não aguentam todas as saídas ligadas."""
     out = []
-    for txt in est.avisos:
+    for txt in pior_caso(en).avisos:
         ref = txt.split(":")[0]
         out.append(Aviso("aviso", txt + " (com todas as saídas ligadas)", [ref], "energia"))
     return out

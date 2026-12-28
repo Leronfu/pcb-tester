@@ -27,7 +27,7 @@ painel (assistente.js) → /assistente/enviar → assistente.py → motor (ia_cl
 | Terminal, ficheiros, internet | Não tem (`--tools ""`, `--restricted`) |
 | Outros servidores MCP e ganchos do utilizador | Não se carregam (`--strict-mcp-config`, `--restricted`) |
 | Ferramentas do pcbsim que só leem ou calculam | Correm sem perguntar (`SEM_PERGUNTAR`) |
-| Gravar o `.pcb_sim`, uma ficha ou um modelo 3D, ler uma datasheet (pode descarregá-la) | Recusado até se carregar em **Autorizar nesta resposta** |
+| Gravar o `.pcb_sim`, os cenários, uma ficha ou um modelo 3D, compilar e correr o firmware, ler uma datasheet (pode descarregá-la) | Recusado até se carregar em **Autorizar nesta resposta** |
 | Pastas do KiCad e do firmware | Só leitura, mesmo com autorização: o servidor MCP recusa escrever lá |
 
 A autorização é por ferramenta e vale para uma resposta. O painel mostra os argumentos pedidos; a IA pode repetir

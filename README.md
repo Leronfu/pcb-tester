@@ -322,6 +322,15 @@ resultado. É mais lento: na cloud, com a ROM do S3 a escrever na porta série s
 parar, 0,5 s de tempo virtual levaram 9 s reais; sem `--deterministico`, 0,59 s
 levaram 0,9 s. Com firmware real a diferença ainda está por medir.
 
+### Testar a placa
+
+O `pcbsim testar-placa` diz o que passou, o que falhou e o que ficou por testar, com a conta de cada valor
+(`docs/testar-placa.md`):
+
+```sh
+pcbsim testar-placa examples/reles-4-canais
+```
+
 ### Cenários e avarias
 
 O `pcbsim testar` corre cenários com o firmware real e diz quais passam: como a placa arranca, o que muda a meio e o
@@ -424,7 +433,7 @@ de temperatura e humidade. Os dois são modelos do patch do pcbsim ao QEMU, no I
 do ESP32 clássico e do ESP32-S3. Sem janela: `--entrada SHT1=30/70@4` (°C/%) e, no fim, o ecrã é escrito no
 terminal.
 
-## A IA a preparar a simulação (MCP)
+## A IA a preparar e a correr a simulação (MCP)
 
 O `pcbsim mcp` é um servidor MCP: a app do Claude usa-o para ver a placa e escrever
 o `.pcb_sim`, e a simulação continua a correr sem IA. Ferramentas: `inspecionar_placa`
@@ -434,6 +443,8 @@ descrever), `formato`, `listar_perifericos` (o catálogo de periféricos),
 `modelos3d_em_falta` e `associar_modelo3d` (peças sem modelo 3D e importar um STEP),
 `guardar_ficha` (guarda na biblioteca uma ficha `[[peca]]` ou `[[termico]]` escrita
 pela IA, para servir nas próximas placas),
+`testar_placa`, `simular`, `escrever_cenarios` e `correr_cenarios` (testar a placa e
+correr o firmware, sem a janela),
 `criar_pcb_sim`, `ler_pcb_sim`, `validar_pcb_sim` e `escrever_pcb_sim` (valida
 antes de escrever e devolve os erros para a IA corrigir; com erros não grava, a não
 ser com `forcar = true`). Nenhuma ferramenta escreve dentro da pasta do KiCad nem na
