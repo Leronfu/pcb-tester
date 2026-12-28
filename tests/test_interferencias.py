@@ -137,6 +137,30 @@ def test_o_ramal_do_tvs_mede_se_no_cobre(tmp_path):
     assert _com_tvs(tmp_path, 10, "22").valor > 1.5 * _com_tvs(tmp_path, 0, "22").valor
 
 
+def test_linha_que_atravessa_o_tvs_nao_tem_ramal(tmp_path):
+    """USBLC6: a linha entra no pino 1 e sai no 6, noutra net."""
+    d1 = peca("D1", "USBLC6-2SC6", "Power_Protection:USBLC6-2SC6", {
+        "1": ("I/O1", "FORA"), "2": ("GND", "GND"), "3": ("I/O2", ""), "4": ("I/O2", ""), "5": ("VBUS", ""), "6": ("I/O1", "DENTRO")})
+    amb = com_pcb(tmp_path, [J("J1", "+3V3"), ESP({4: "DENTRO"}), CON("J2", a="FORA", b="GND"), d1],
+                  {"J1": {"1": (40, 10), "2": (50, 10)}, "U1": {"1": (50, 5), "2": (40, 5), "10": (40, 0)}, "J2": {"1": (0, 0), "2": (0, 10)},
+                   "D1": {"1": (10, 0), "6": (13, 0), "2": (10, 3)}},
+                  pista("+3V3", 0.5, (40, 10), (40, 5)), plano(), pista("FORA", 0.25, (0, 0), (10, 0)), pista("DENTRO", 0.25, (13, 0), (40, 0)),
+                  *(via("GND", *p) for p in ((50, 10), (50, 5), (0, 10), (10, 3))))
+    (p,) = provas(amb, "Descarga no J2.1")
+    assert p.refs == ["J2", "D1", "U1"] and "D1: 6,0 V" in p.como
+    assert float(p.como.split("com ")[1].split()[0].replace(",", ".")) < 2  # só o TVS e a via
+
+
+def test_tvs_depois_da_resistencia(tmp_path):
+    onde = {"J1": {"1": (40, 10), "2": (50, 10)}, "U1": {"1": (50, 5), "2": (40, 5), "10": (40, 0)}, "J2": {"1": (0, 0), "2": (0, 10)},
+            "R1": {"1": (5, 0), "2": (7, 0)}, "D1": {"1": (10, 0), "2": (10, 3)}}
+    amb = com_pcb(tmp_path, [J("J1", "+3V3"), ESP({4: "CI"}), CON("J2", a="FORA", b="GND"), R("R1", "330", "FORA", "CI"), TVS("D1", "CI")], onde,
+                  pista("+3V3", 0.5, (40, 10), (40, 5)), plano(), pista("FORA", 0.25, (0, 0), (5, 0)), pista("CI", 0.25, (7, 0), (10, 0), (40, 0)),
+                  *(via("GND", *p) for p in ((50, 10), (50, 5), (0, 10), (10, 3))))
+    (p,) = provas(amb, "Descarga no J2.1")
+    assert "antes do TVS" in p.como and p.valor <= 15.1
+
+
 @pytest.mark.parametrize("valor, estado", [("100n", "ver"), ("10u", "passou")])
 def test_a_capacidade_do_rail_segura_a_descarga(tmp_path, valor, estado):
     amb = ambiente(tmp_path, J("J1", "+3V3"), ESP({}), peca("C1", valor, "Device:C", {"1": ("", "+3V3"), "2": ("", "GND")}))
