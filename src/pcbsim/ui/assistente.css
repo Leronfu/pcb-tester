@@ -1,0 +1,67 @@
+/* Painel do assistente (assistente.js): uma coluna à direita da janela, por baixo da barra.
+   A .app encolhe para lhe dar lugar; as cores são as do tema (barra.css, orca/global.css). */
+:root { --assistente-l: 380px; }
+.app { transition: margin-right .15s; }
+body.com-assistente .app { margin-right: var(--assistente-l); }
+body.com-assistente #Barra { margin-right: calc(-1 * var(--assistente-l)); }
+#Barra #assistente-abrir[aria-expanded="true"] { background: var(--barra-sel); border-color: transparent; }
+@media (prefers-reduced-motion: reduce) { .app { transition: none; } }
+
+#assistente { position: fixed; top: 36px; right: 0; bottom: 0; width: var(--assistente-l); z-index: 6; display: flex; flex-direction: column;
+  background: var(--panel); color: var(--ink); border-left: 1px solid var(--line); font-size: 13px; }
+#assistente[hidden] { display: none; }
+#assistente .TopoAss { flex: none; display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 4px 0 12px; background: var(--titulo-bg);
+  border-bottom: 1px solid var(--separador); }
+#assistente .TopoAss b { font-size: 14px; }
+#assistente .TopoAss span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 11px; }
+#assistente .fechar { width: 24px; height: 24px; padding: 0; border: 0; border-radius: 4px; background: transparent; color: var(--fg-color-label); font: 12px/24px system-ui, sans-serif; cursor: pointer; }
+#assistente .fechar:hover { background: var(--button-bg-normal); color: var(--ink); }
+#assistente button:focus-visible, #assistente textarea:focus-visible { outline: 2px solid var(--main-color-hover); outline-offset: 1px; }
+
+#ass-conversa { flex: 1; min-height: 0; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 12px; -webkit-user-select: text; user-select: text; }
+#ass-conversa .eu { align-self: flex-end; max-width: 88%; padding: 7px 10px; border-radius: 8px; background: var(--focus-bg-item); white-space: pre-wrap; overflow-wrap: anywhere; }
+#ass-conversa .ia { display: flex; flex-direction: column; gap: 8px; overflow-wrap: anywhere; line-height: 1.5; }
+#ass-conversa .ia p, #ass-conversa .ia ul, #ass-conversa .ia ol { margin: 0 0 8px; }
+#ass-conversa .ia div > :last-child { margin-bottom: 0; }
+#ass-conversa .ia ul, #ass-conversa .ia ol { padding-left: 20px; }
+#ass-conversa .ia li + li { margin-top: 3px; }
+#ass-conversa code { font: 12px var(--mono); background: var(--panel2); border-radius: 3px; padding: 1px 4px; }
+#ass-conversa pre { margin: 0 0 8px; padding: 8px 10px; background: var(--panel2); border: 1px solid var(--line); border-radius: 6px; font: 11px/1.5 var(--mono); overflow-x: auto; }
+#ass-conversa pre code { background: none; padding: 0; font: inherit; }
+#ass-conversa .nota { color: var(--muted); font-size: 12px; }
+#ass-conversa .erro { color: var(--err); font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
+#ass-conversa .passo { display: flex; gap: 6px; color: var(--muted); font-size: 12px; }
+#ass-conversa .passo.mau { color: var(--warn); }
+#ass-conversa .pensar { color: var(--muted); font-size: 12px; }
+
+#ass-conversa .vazio { display: flex; flex-direction: column; gap: 10px; color: var(--muted); }
+#ass-conversa .vazio p { margin: 0; }
+#ass-conversa .vazio b { color: var(--ink); }
+#ass-conversa .vazio button.ideia { text-align: left; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel2); color: var(--ink); font: inherit; cursor: pointer; }
+#ass-conversa .vazio button.ideia:hover { border-color: var(--accent); }
+#ass-conversa .linha { display: flex; gap: 8px; flex-wrap: wrap; }
+
+#ass-pedido { flex: none; margin: 0 12px 10px; padding: 10px; border: 1px solid var(--warn); border-radius: 8px; font-size: 12px; max-height: 45%; overflow-y: auto; }
+#ass-pedido[hidden] { display: none; }
+#ass-pedido details { margin: 6px 0; }
+#ass-pedido summary { cursor: pointer; }
+#ass-pedido pre { margin: 4px 0 0; padding: 6px 8px; max-height: 180px; overflow: auto; background: var(--panel2); border-radius: 4px; font: 11px/1.45 var(--mono); white-space: pre-wrap;
+  overflow-wrap: anywhere; -webkit-user-select: text; user-select: text; }
+#ass-pedido .linha { display: flex; gap: 8px; margin-top: 8px; }
+
+#ass-escrever { flex: none; display: flex; gap: 8px; align-items: flex-end; padding: 10px 12px; border-top: 1px solid var(--line); }
+#ass-escrever textarea { flex: 1; min-width: 0; height: 56px; max-height: 160px; resize: none; padding: 7px 9px; border: 1px solid var(--line); border-radius: 6px;
+  background: var(--bg-color); color: var(--ink); font: 13px/1.4 -apple-system, BlinkMacSystemFont, sans-serif; -webkit-user-select: text; user-select: text; }
+#ass-escrever textarea:disabled { opacity: .5; }
+
+/* As regras de largura do app.html contam a janela toda: com o painel aberto, a placa tem menos
+   380 px, por isso as mesmas regras entram 380 px mais cedo. */
+@media (max-width: 1510px) {
+  body.com-assistente #Abas .Inst span { display: none; }
+  body.com-assistente #Abas .Inst { padding: 0 6px; }
+  body.com-assistente #view.EmPagina > canvas, body.com-assistente #view.EmPagina #mini-placa { display: none !important; }
+}
+@media (max-width: 1240px) {
+  body.com-assistente #Abas .Aba:not(.Sel) .Nome { display: none; }
+  body.com-assistente #Abas .Aba { padding: 2px 11px 0; }
+}
