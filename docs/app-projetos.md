@@ -102,14 +102,26 @@ A interface usa o código do **OrcaSlicer** (a pedido do Rafael), em `src/pcbsim
   com os valores do C++ do OrcaSlicer (barra `#353A40`, separador escolhido `#2F7FD8`,
   fundo da vista 3D `#E7E7E7` / `#54545A`, títulos do painel lateral).
 - **Janela da simulação**: painel lateral à esquerda como no OrcaSlicer, com as barras
-  de título dele, os botões do `global.css` e os botões de vista (3D / Topo / Baixo) por
-  cima da vista 3D, como a barra de ferramentas do OrcaSlicer. As secções são Placa,
-  Verificação, Periféricos e Monitor série: no Preparar a Verificação está aberta e o
-  Monitor série fechado; ao compilar é ao contrário. O painel rola por inteiro.
-- **Instrumentos**: o multímetro, a câmara térmica e o osciloscópio usam o mesmo painel
-  (`.Instrumento` no `app.html`: título de 30 px, botão de fechar, cores do tema). Só os
-  ecrãs têm cores próprias. O osciloscópio e o editor dos periféricos ficam ao lado da
-  vista 3D, que encolhe; numa janela com menos de 1240 px o editor fica por cima dela.
+  de título dele e os botões do `global.css`. As secções são Placa, Verificação,
+  Periféricos e Monitor série: no Preparar a Verificação está aberta e o Monitor série
+  fechado; ao compilar é ao contrário. O painel rola por inteiro. Os botões de vista
+  (3D / Topo / Baixo) ficam no canto da vista 3D.
+- **Abas da placa** (`ui/abas.js`), por cima da vista, no Preparar e no Simular. A ordem
+  é Placa, Energia, Cobre, Calor, Firmware, Testes; só aparecem as que estão registadas
+  (hoje Placa, Energia e Calor). Uma aba nova é um `registarAba` no fim do `app.js` e, se
+  ocupar a vista toda (`pagina: true`), uma `<section class="Pagina" id="aba-<id>">` no
+  `app.html`; a placa em 3D passa então para uma miniatura no canto. `contaAba(id, n)`
+  põe um número na aba.
+  - **Energia** (`POST /energia`, `fluxo.py`, desenho em `ui/energia.js`): a potência das
+    fontes até às peças; a largura de cada faixa é a potência. **Tudo ligado** é cada
+    saída do MCU no nível que mais gasta, calculado numa cópia da placa.
+  - **Calor** (`POST /termica`): o mapa de temperaturas pintado na placa, as peças mais
+    quentes e quanto falta a cada uma para o máximo da ficha.
+- **Instrumentos**: o multímetro e o osciloscópio abrem-se à direita das abas e usam o
+  mesmo painel (`.Instrumento` no `app.html`: título de 30 px, botão de fechar, cores do
+  tema). Só os ecrãs têm cores próprias. O osciloscópio e o editor dos periféricos ficam
+  ao lado da vista 3D, que encolhe; numa janela com menos de 1240 px o editor fica por
+  cima dela.
 - **Tema escuro e claro** nas duas janelas: o botão na barra muda-o e fica guardado em
   `espaco.json` (`preferencias.tema`); o servidor põe o tema no `<html>` antes de a
   página aparecer.

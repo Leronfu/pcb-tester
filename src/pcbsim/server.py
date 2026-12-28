@@ -22,6 +22,8 @@ STATIC = {  # mais os de estaticos.COMUNS e os de ui/orca/
     "/": "ui/app.html",
     "/app.html": "ui/app.html",
     "/app.js": "ui/app.js",
+    "/abas.js": "ui/abas.js",
+    "/energia.js": "ui/energia.js",
     "/occt-worker.js": "ui/occt-worker.js",
     "/vendor/three.module.min.js": "ui/vendor/three.module.min.js",
     "/vendor/OrbitControls.js": "ui/vendor/OrbitControls.js",
@@ -236,6 +238,10 @@ def serve(sim, host: str = "127.0.0.1", port: int = 0, editor=None) -> Threading
                     self._json(404, {"erro": "sem simulação"})
                     return
                 self._json(200, osciloscopio.pedido(atual, body))
+            elif path == "/energia":
+                atual = ctx.atual()
+                r = atual.fluxo(bool(body.get("tudo"))) if getattr(atual, "ambiente", None) is not None else None
+                self._json(200 if r is not None else 404, r if r is not None else {"erro": "sem placa"})
             elif path == "/termica":
                 from . import termica
 
@@ -246,7 +252,7 @@ def serve(sim, host: str = "127.0.0.1", port: int = 0, editor=None) -> Threading
                     return
                 ta = body.get("ambiente_c")
                 ta = float(ta) if isinstance(ta, (int, float)) and not isinstance(ta, bool) and -60 <= ta <= 200 else None
-                temps = atual.temperaturas(ta) or {}
+                temps = atual.temperaturas(ta, tudo=bool(body.get("tudo"))) or {}
                 ta = ta if ta is not None else amb.termica.t_ambiente
                 r = {**termica.resumo(temps), "ambiente_c": ta}
                 ult = amb.termica.ultima

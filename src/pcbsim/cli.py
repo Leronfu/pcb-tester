@@ -266,15 +266,10 @@ def build_environment(nl, sch: Path, usar_cobre: bool = True, cfg=None, pcb: Pat
 
 
 def _temperaturas_pior(amb) -> dict:
-    """Temperaturas com cada GPIO no nível que mais consome (como os avisos da energia)."""
-    en = amb.energia
-    pior = {}
-    for g, por_nivel in en.consumo_gpio.items():
-        pior[g] = max(("0", "1", "z"), key=lambda n, d=por_nivel: sum(max(v, 0) for v in d.get(n, {}).values()))
-    with en.tudo_ligado():
-        est = en.passo(pior)
-    sol = amb.dc.resolver(pior, est.tensoes, est)
-    return amb.termica.calcular(sol)
+    """Temperaturas com cada saída no nível que mais consome (como os avisos da energia)."""
+    from . import fluxo
+
+    return amb.termica.calcular(fluxo.tudo_ligado(amb)[1])
 
 
 def _pastas_biblioteca(cfg, sch: Path) -> list[Path]:

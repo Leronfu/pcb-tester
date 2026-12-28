@@ -23,8 +23,8 @@
   body { margin: 0; background: var(--bg); color: var(--ink); overflow: hidden;
     font: 13px/1.45 -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif; -webkit-user-select: none; user-select: none; }
   /* Disposição do OrcaSlicer: barra de separadores em cima, painel lateral à esquerda, vista 3D */
-  .app { display: grid; grid-template-rows: 36px minmax(0, 1fr) auto; grid-template-columns: 340px minmax(0, 1fr) auto;
-    grid-template-areas: "barra barra barra" "lado vista editor" "lado osc editor"; height: 100vh; position: relative; }
+  .app { display: grid; grid-template-rows: 36px 40px minmax(0, 1fr) auto; grid-template-columns: 340px minmax(0, 1fr) auto;
+    grid-template-areas: "barra barra barra" "lado abas editor" "lado vista editor" "lado osc editor"; height: 100vh; position: relative; }
   #Barra { grid-area: barra; }
   .pill { font: 11px var(--mono); padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); white-space: nowrap; }
   #Barra .pill { line-height: 16px; color: #C9CBCC; border-color: rgba(255,255,255,.22); }
@@ -33,11 +33,86 @@
   .pill.ocupado, #Barra .pill.ocupado { color: #F2C66D; border-color: color-mix(in srgb, #F2C66D 50%, transparent); }
   #Barra .pill.preparar { color: #C9CBCC; }
   .spacer { flex: 1; }
+  /* Abas da placa (abas.js): por cima da vista, com os instrumentos à direita */
+  #Abas { grid-area: abas; display: flex; align-items: stretch; min-width: 0; background: var(--panel); border-bottom: 1px solid var(--line); }
+  #abas-lista { display: flex; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+  #Abas .Aba { display: flex; align-items: center; gap: 7px; padding: 2px 14px 0; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--fg-color-label);
+    font: 13px system-ui, -apple-system, sans-serif; white-space: nowrap; cursor: pointer; }
+  #Abas .Aba svg { width: 17px; height: 17px; flex: none; }
+  #Abas .Aba:hover { color: var(--ink); background: var(--panel2); }
+  #Abas .Aba.Sel { color: var(--ink); font-weight: 600; border-bottom-color: var(--main-color-fixed); background: var(--panel2); }
+  #Abas .Aba.Sel svg { color: var(--main-color-fixed); }
+  #Abas .Aba .Conta { min-width: 18px; padding: 0 5px; border-radius: 9px; background: var(--warn); color: #17171A; font: 600 11px/18px system-ui, sans-serif; text-align: center; }
+  #Abas .Aba .Conta[hidden] { display: none; }
+  #Abas .Aba:focus-visible, #Abas .Inst:focus-visible, .Seg button:focus-visible, .Pagina button:focus-visible, #mini-placa:focus-visible, #calor-lista tr:focus-visible { outline: 2px solid var(--main-color-hover); outline-offset: -2px; }
+  #Abas .Instrumentos { margin-left: auto; display: flex; align-items: center; gap: 6px; padding: 0 12px; }
+  #Abas .Inst { display: flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel2); color: var(--ink);
+    font: 12px system-ui, -apple-system, sans-serif; white-space: nowrap; cursor: pointer; }
+  #Abas .Inst svg { width: 16px; height: 16px; flex: none; }
+  #Abas .Inst:hover { background: var(--button-bg-hover); }
+  #Abas .Inst.sel { border-color: var(--main-color-fixed); color: var(--main-color-fixed); }
+  @media (max-width: 1130px) { #Abas .Inst span { display: none; } #Abas .Inst { padding: 0 6px; } }
+  @media (max-width: 860px) { #Abas .Aba:not(.Sel) .Nome { display: none; } #Abas .Aba { padding: 2px 11px 0; } }
+  .Seg { display: flex; padding: 3px; gap: 2px; border-radius: 8px; background: var(--ferramentas-bg); }
+  .Seg button { height: 26px; padding: 0 11px; border: 0; border-radius: 6px; background: transparent; color: var(--ink); font: 12px system-ui, -apple-system, sans-serif; white-space: nowrap; cursor: pointer; }
+  .Seg button:hover { background: var(--button-bg-normal); }
+  .Seg button.sel { background: var(--main-color); color: #FEFEFE; }
+  .Seg[hidden] { display: none; }
+
+  /* Uma aba que ocupa a vista toda: a placa em 3D passa para o canto, viva (o mesmo canvas) */
+  .Pagina { position: absolute; inset: 0; z-index: 1; display: flex; flex-direction: column; background: var(--bg-color); color: var(--ink); }
+  .Pagina[hidden] { display: none; }
+  .Pagina > header { flex: none; display: flex; align-items: flex-start; gap: 16px; padding: 16px 24px 0; }
+  .Pagina > header h3 { margin: 0; font-size: 18px; line-height: 1.3; }
+  .Pagina > header p { margin: 2px 0 0; color: var(--muted); }
+  .Pagina > header .err { color: var(--err); }
+  .Pagina > header .txt { flex: 1; min-width: 0; }
+  .Pagina > header .Seg { background: var(--panel2); border: 1px solid var(--line); }
+  #mini-placa { display: none; }
+  #view.EmPagina #mini-placa { display: block; }
+  #view.EmPagina > canvas, #mini-placa { position: absolute; right: 24px; bottom: 20px; width: 226px; height: 160px; box-sizing: border-box; border-radius: 8px; }
+  #view.EmPagina > canvas { z-index: 2; background: var(--vista-bg); }
+  #mini-placa { z-index: 3; border: 1px solid var(--line); background: transparent; padding: 0; cursor: pointer; }
+  #mini-placa span { position: absolute; left: 7px; bottom: 6px; padding: 2px 8px; border-radius: 5px; background: var(--panel); color: var(--ink); font: 12px system-ui, -apple-system, sans-serif; }
+  #mini-placa:hover { border-color: var(--main-color-fixed); }
+  #view.EmPagina > :is(#ferramentas, #hint, #modelos, #sem-modelo, #multimetro, #tip) { display: none !important; }
+  @media (max-width: 1130px) { #view.EmPagina > canvas, #view.EmPagina #mini-placa { display: none !important; } } /* sem espaço para a miniatura */
+  #en-diagrama { position: relative; flex: 1; min-height: 0; overflow: auto; }
+  #en-diagrama .Folha { position: relative; }
+  #en-diagrama svg { position: absolute; left: 0; top: 0; display: block; }
+  #en-diagrama .No { position: absolute; box-sizing: border-box; padding: 6px 12px; display: flex; flex-direction: column; justify-content: center; gap: 2px; text-align: left; overflow: hidden;
+    background: var(--panel2); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; font: 12px/1.35 system-ui, -apple-system, sans-serif; }
+  #en-diagrama button.No { cursor: pointer; }
+  #en-diagrama button.No:hover { border-color: var(--main-color-fixed); }
+  #en-diagrama .No > span { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: none; }
+  #en-diagrama .No .topo { display: flex; justify-content: space-between; gap: 8px; color: var(--ink); font-size: 14px; }
+  #en-diagrama .No .topo b { overflow: hidden; text-overflow: ellipsis; }
+  #en-diagrama .No .topo .val { flex: none; font: 600 13px/19px var(--mono); }
+  #en-diagrama .No .num { font-family: var(--mono); font-size: 11px; }
+  #en-diagrama .No.desligada { border-style: dashed; }
+  #en-diagrama .No .uso { height: 5px; margin: 2px 0 1px; border-radius: 3px; background: var(--button-bg-normal); }
+  #en-diagrama .No .uso i { display: block; height: 100%; border-radius: 3px; background: var(--icone-saida); }
+  #en-diagrama .No .uso.mau i { background: var(--err); }
+  #en-diagrama .No .refs { display: flex; gap: 4px; }
+  #en-diagrama .No .refs button { padding: 0 6px; border: 1px solid var(--line); border-radius: 4px; background: var(--bg-color); color: var(--ink); font: 11px/17px var(--mono); cursor: pointer; }
+  #en-diagrama .No .refs button:hover { border-color: var(--main-color-fixed); }
+  #en-diagrama .Rail { position: absolute; transform: translate(-50%, -100%); max-width: 130px; padding: 1px 6px; border-radius: 5px; background: color-mix(in srgb, var(--bg-color) 85%, transparent);
+    text-align: center; font: 600 11px/1.3 var(--mono); white-space: nowrap; pointer-events: none; }
+  #en-diagrama .Rail.lado { transform: translate(-88%, -100%); }
+  #en-diagrama .Rail b, #en-diagrama .Rail span { display: block; overflow: hidden; text-overflow: ellipsis; }
+  #en-vazio { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 4px; text-align: center; color: var(--muted); padding: 24px; }
+  #en-vazio[hidden] { display: none; }
+  #en-vazio b { font-size: 15px; color: var(--ink); }
+  #en-legenda { position: absolute; left: 24px; bottom: 14px; display: flex; gap: 16px; padding: 3px 8px; border-radius: 6px; background: var(--bg-color); font-size: 12px; color: var(--muted); }
+  #en-legenda:empty { display: none; }
+  #en-legenda span { display: flex; align-items: center; gap: 6px; }
+  #en-legenda i { width: 18px; height: 10px; border-radius: 2px; }
+  #en-legenda i.off { height: 0; border-radius: 0; border-top: 2px dashed var(--muted); }
+
   /* Barra de ferramentas por cima da vista 3D, como a do OrcaSlicer (GLToolbar): ícones de
      32 px num fundo claro/escuro arredondado, grupos separados por um traço, dica ao passar. */
-  .Ferramentas { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); z-index: 3; display: flex; align-items: center; gap: 2px;
+  .Ferramentas { position: absolute; top: 10px; left: 12px; z-index: 3; display: flex; align-items: center; gap: 2px;
     padding: 4px; background: var(--ferramentas-bg); border-radius: 8px; box-shadow: 0 1px 6px rgba(0,0,0,.22); }
-  .Ferramentas .Traco { width: 1px; height: 22px; margin: 0 5px; background: var(--border-color); }
   .Ferramentas .seg { display: flex; gap: 2px; }
   .Ferramentas button { width: 32px; height: 32px; padding: 0; display: grid; place-items: center; border: 0; border-radius: 6px; background: transparent;
     color: var(--fg-color-text); opacity: .82; cursor: pointer; }
@@ -203,14 +278,13 @@
     border-radius: 8px; padding: 10px; overflow: auto; white-space: pre-wrap; word-break: break-word; -webkit-user-select: text; user-select: text; }
   pre#serie:empty::before { content: attr(data-vazio); color: #8a9184; font-family: -apple-system, BlinkMacSystemFont, sans-serif; }
   #banner.info { background: color-mix(in srgb, var(--bg-color) 94%, transparent); border-color: var(--line); color: var(--fg-color-text); }
-  /* Instrumentos (multímetro, câmara térmica, osciloscópio): o mesmo painel, com título e botão
+  /* Instrumentos (multímetro, osciloscópio) e o painel da aba Calor: o mesmo painel, com título e botão
      de fechar, nas cores do tema. Só os ecrãs (visor e osciloscópio) têm cores próprias. */
   .Instrumento { background: var(--panel); color: var(--ink); border: 1px solid var(--line); font-size: 12px; }
   .Instrumento[hidden] { display: none; }
-  #multimetro, #termica { position: absolute; top: 10px; width: 240px; z-index: 4; border-radius: 8px; box-shadow: 0 4px 16px rgba(0,0,0,.28); overflow: hidden; }
-  #multimetro { right: 12px; }
-  #termica { left: 12px; }
-  @media (max-width: 1130px) { #multimetro, #termica { top: 58px; } } /* por baixo da barra de ferramentas */
+  #multimetro, #calor-pecas { position: absolute; top: 10px; right: 12px; z-index: 4; border-radius: 8px; box-shadow: 0 4px 16px rgba(0,0,0,.28); overflow: hidden; }
+  #multimetro { width: 240px; }
+  #view[data-aba="calor"] #multimetro { right: auto; left: 12px; top: 60px; } /* à direita estão as peças mais quentes */
   .Instrumento > .TituloInst { display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 4px 0 10px; font-size: 13px; background: var(--titulo-bg);
     border-bottom: 1px solid var(--separador); }
   .Instrumento > .TituloInst b { flex: 1; }
@@ -254,15 +328,35 @@
   #osc .ctl .linha > * { flex: 1; } #osc .ctl .linha > span { flex: none; color: var(--muted); }
   #osc .ctl #osc-flanco { flex: 0 0 48px; }
 
-  #termica .barra { height: 10px; border-radius: 3px; margin: 8px 0 2px;
-    background: linear-gradient(90deg, #000010, #3b0f70, #8c2981, #de4968, #fe9f6d, #fcfdbf); }
-  #termica .esc { display: flex; justify-content: space-between; font: 11px var(--mono); color: var(--muted); }
-  #termica label { display: flex; align-items: center; gap: 6px; color: var(--muted); }
-  #termica input { width: 60px; }
-  #ter-sem { margin-top: 6px; }
-  #ter-sem:empty { display: none; }
-  #termica ol { margin: 8px 0 0; padding-left: 20px; font: 11px/1.6 var(--mono); }
-  #termica li.quente { color: var(--warn); } #termica li.excesso { color: var(--err); font-weight: 700; }
+  /* Aba Calor: o mapa e as peças pintadas na placa, com o nome das mais quentes por cima */
+  #view:not([data-aba="calor"]) > :is(#calor-ctl, #calor-pecas, #calor-escala, #calor-rotulos) { display: none; }
+  #view[data-aba="calor"] #hint { display: none; }
+  #calor-ctl { position: absolute; left: 132px; top: 11px; z-index: 3; display: flex; flex-wrap: wrap; gap: 8px; max-width: calc(100% - 500px); }
+  #calor-ctl .Seg, #calor-ctl label { box-shadow: 0 1px 6px rgba(0,0,0,.22); }
+  #calor-ctl label { display: flex; align-items: center; gap: 7px; height: 32px; padding: 0 10px; border-radius: 8px; background: var(--ferramentas-bg); font-size: 12px; white-space: nowrap; }
+  #calor-ctl input { width: 48px; height: 22px; padding: 0 4px; border: 1px solid var(--line); border-radius: 4px; background: var(--bg-color); color: var(--ink); font: 12px var(--mono); }
+  #calor-pecas { width: 336px; max-height: calc(100% - 70px); display: flex; flex-direction: column; }
+  #calor-pecas .TituloInst { flex: none; padding-right: 10px; }
+  #calor-pecas .TituloInst span { color: var(--muted); font-size: 12px; }
+  #calor-pecas > .Corpo { overflow: auto; padding: 4px 10px 10px; }
+  #calor-pecas table { width: 100%; border-collapse: collapse; }
+  #calor-pecas th { padding: 5px 0; font-weight: 400; color: var(--muted); text-align: right; }
+  #calor-pecas td { padding: 5px 0; border-top: 1px solid var(--line); font: 12px var(--mono); text-align: right; white-space: nowrap; }
+  #calor-pecas :is(th, td):first-child { text-align: left; }
+  #calor-lista tr { cursor: pointer; }
+  #calor-lista tr:hover td { background: var(--focus-bg-box); }
+  #calor-lista .Folga { display: inline-block; width: 64px; height: 6px; border-radius: 3px; background: var(--button-bg-normal); vertical-align: middle; overflow: hidden; }
+  #calor-lista .Folga i { display: block; height: 100%; background: var(--icone-saida); }
+  #calor-lista tr.quente td:nth-child(2) { color: var(--warn); } #calor-lista tr.quente .Folga i { background: var(--warn); }
+  #calor-lista tr.excesso td:nth-child(2) { color: var(--err); font-weight: 700; } #calor-lista tr.excesso .Folga i { background: var(--err); }
+  #calor-pecas .nota-inst { margin-top: 8px; }
+  #calor-pecas .nota-inst:empty { display: none; }
+  #calor-escala { position: absolute; left: 12px; bottom: 12px; z-index: 3; display: flex; align-items: center; gap: 10px; padding: 7px 12px; border-radius: 8px; background: var(--panel); border: 1px solid var(--line); font: 12px var(--mono); }
+  #calor-escala i { width: 150px; height: 9px; border-radius: 3px; background: linear-gradient(90deg, #000010, #3b0f70, #8c2981, #de4968, #fe9f6d, #fcfdbf); }
+  #calor-rotulos { position: absolute; inset: 0; z-index: 2; overflow: hidden; pointer-events: none; }
+  #calor-rotulos div { position: absolute; left: 0; top: 0; padding: 2px 8px; border-radius: 6px; background: var(--panel); color: var(--ink); border: 1px solid var(--line); font: 12px var(--mono); white-space: nowrap; }
+  #calor-rotulos div::after { content: ""; position: absolute; left: 50%; top: 100%; width: 1px; height: 16px; background: var(--ink); }
+  #calor-rotulos div.quente { border-color: var(--warn); } #calor-rotulos div.excesso { border-color: var(--err); color: var(--err); }
 
   #mm-visor { background: #a9b8a0; color: #10180d; border-radius: 6px; padding: 6px 8px 4px; box-shadow: inset 0 1px 4px rgba(0,0,0,.35);
     font: 600 26px/1.1 var(--mono); text-align: right; font-variant-numeric: tabular-nums; min-height: 44px; }
@@ -293,6 +387,13 @@
       <button class="BotaoAcao" id="acao-simular" title="Compila o firmware e corre-o no QEMU"><svg viewBox="0 0 12 12"><path d="M3 1.5v9l7.5-4.5z" fill="currentColor"/></svg><span>Simular placa</span></button>
     </div>
   </div>
+  <div id="Abas">
+    <div id="abas-lista" role="tablist" aria-label="Vistas da placa"></div>
+    <div class="Instrumentos">
+      <button class="Inst" type="button" id="mm-abrir" title="Multímetro: V, A, Ω, continuidade e díodo nos pads da placa"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2" width="14" height="20" rx="2"/><rect x="8" y="5" width="8" height="5" rx="1"/><circle cx="12" cy="16" r="3"/><path d="m12 16 1.5-1.5"/></svg><span>Multímetro</span></button>
+      <button class="Inst" type="button" id="osc-abrir" title="Osciloscópio: GPIOs e UART (lógico) e a tensão de qualquer net (analógico, com o ngspice)"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M5 14h3l2-6 3 8 2-4h4"/></svg><span>Osciloscópio</span></button>
+    </div>
+  </div>
   <main id="view">
     <div class="Ferramentas" id="ferramentas">
       <div class="seg" id="vistas">
@@ -300,10 +401,6 @@
         <button data-v="topo" title="Vista de cima"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"><rect x="4" y="12" width="16" height="8" rx="1.5"/><path d="M12 2.5v7M9 6.5l3 3 3-3"/></svg></button>
         <button data-v="baixo" title="Vista de baixo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"><rect x="4" y="4" width="16" height="8" rx="1.5"/><path d="M12 21.5v-7M9 17.5l3-3 3 3"/></svg></button>
       </div>
-      <span class="Traco"></span>
-      <button id="mm-abrir" title="Multímetro: V, A, Ω, continuidade e díodo nos pads da placa"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2" width="14" height="20" rx="2"/><rect x="8" y="5" width="8" height="5" rx="1"/><circle cx="12" cy="16" r="3"/><path d="m12 16 1.5-1.5"/></svg></button>
-      <button id="ter-abrir" title="Câmara térmica: temperatura de cada peça (regime permanente)"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="13" rx="2"/><path d="m8 7 2-3h4l2 3"/><circle cx="12" cy="13.5" r="3.5"/></svg></button>
-      <button id="osc-abrir" title="Osciloscópio: GPIOs e UART (lógico) e a tensão de qualquer net (analógico, com o ngspice)"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M5 14h3l2-6 3 8 2-4h4"/></svg></button>
     </div>
     <div id="loading">A carregar a placa…</div>
     <div id="tip"></div>
@@ -315,15 +412,29 @@
       <ul id="sm-lista"></ul>
       <div class="erro" id="sm-erro"></div>
     </div>
-    <div class="Instrumento" id="termica" hidden>
-      <div class="TituloInst"><b>Câmara térmica</b><button class="fechar" id="ter-fechar" title="Fechar" aria-label="Fechar">✕</button></div>
+    <section class="Pagina" id="aba-energia" hidden>
+      <header>
+        <div class="txt"><h3 id="en-titulo">Energia</h3><p id="en-sub"></p><p class="err" id="en-aviso"></p></div>
+        <div class="Seg" id="en-modo" role="group" aria-label="Estado da placa"><button type="button" class="sel" data-tudo="" title="Como a placa está agora">Agora</button><button type="button" data-tudo="1" title="Cada saída do MCU no nível que mais gasta">Tudo ligado</button></div>
+      </header>
+      <div id="en-diagrama"></div>
+      <div id="en-vazio" hidden><b>A placa não recebe energia</b><span>Liga uma fonte ou uma bateria a um conector em Periféricos.</span></div>
+      <div id="en-legenda"></div>
+    </section>
+    <button id="mini-placa" type="button" title="Voltar à placa em 3D"><span>Ver a placa em 3D</span></button>
+    <div id="calor-ctl">
+      <div class="Seg" id="ter-modo" role="group" aria-label="Estado da placa"><button type="button" class="sel" data-tudo="" title="Como a placa está agora">Agora</button><button type="button" data-tudo="1" title="Cada saída do MCU no nível que mais gasta">Tudo ligado</button></div>
+      <label>Ambiente <input id="ter-amb" type="number" value="25" step="1"> °C</label>
+    </div>
+    <div id="calor-rotulos"></div>
+    <div class="Instrumento" id="calor-pecas">
+      <div class="TituloInst"><b>Peças mais quentes</b><span title="A temperatura a que cada peça estabiliza, se a placa ficar assim">regime permanente</span></div>
       <div class="Corpo">
-        <label>Temperatura ambiente <input id="ter-amb" type="number" value="25" step="1"> °C</label>
-        <div class="barra"></div><div class="esc"><span id="ter-min">—</span><span id="ter-max">—</span></div>
-        <ol id="ter-lista"></ol>
+        <table><thead><tr><th scope="col">Peça</th><th scope="col" id="ter-quando">Agora</th><th scope="col">Até ao máximo</th><th scope="col">Máximo</th></tr></thead><tbody id="calor-lista"></tbody></table>
         <div class="nota-inst" id="ter-sem"></div>
       </div>
     </div>
+    <div id="calor-escala"><span id="ter-min">—</span><i></i><span id="ter-max">—</span></div>
     <div class="Instrumento" id="multimetro" hidden>
       <div class="TituloInst"><b>Multímetro</b><button class="fechar" id="mm-fechar" title="Fechar" aria-label="Fechar">✕</button></div>
       <div class="Corpo">
