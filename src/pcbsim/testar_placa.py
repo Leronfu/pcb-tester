@@ -22,6 +22,7 @@ import re
 import threading
 import time
 from dataclasses import asdict, dataclass, field
+from functools import lru_cache
 from pathlib import Path
 
 from .biblioteca import _natural, nao_montado
@@ -31,7 +32,7 @@ ESTADOS = ("falhou", "ver", "nao_testado", "passou")  # do que interessa mais pa
 NOMES = {"falhou": "Falhou", "ver": "A ver", "nao_testado": "Não testado", "passou": "Passou"}
 AREAS = {
     "cobre": "Cobre", "alimentacao": "Alimentação", "tensao": "Tensões", "corrente": "Correntes", "calor": "Calor",
-    "circuito": "Circuito", "firmware": "Firmware", "modelo": "Peças e ficheiros",
+    "circuito": "Circuito", "emc": "Interferências", "firmware": "Firmware", "modelo": "Peças e ficheiros",
 }
 # Tipo do aviso -> (área, título da prova quando não é de nenhuma medida)
 _DO_AVISO = {
@@ -39,7 +40,7 @@ _DO_AVISO = {
     "falta": ("cobre", "Peça ou pino em falta"), "ponte": ("cobre", "Ponte de cobre"), "zona": ("cobre", "Zonas de cobre"),
     "avaria": ("cobre", "Não vai funcionar"), "diferente": ("cobre", "PCB diferente do esquemático"), "cobre": ("cobre", "Pistas"),
     "alimentacao": ("alimentacao", "Alimentação"), "energia": ("corrente", "Consumo"), "sobretensao": ("tensao", "Sobretensão"),
-    "tolerancias": ("tensao", "Tolerâncias"), "termica": ("calor", "Temperatura"), "eletrico": ("circuito", "Circuito"),
+    "condensador": ("tensao", "Tensão dos condensadores"), "tolerancias": ("tensao", "Tolerâncias"), "termica": ("calor", "Temperatura"), "eletrico": ("circuito", "Circuito"),
     "strapping": ("firmware", "Pino de arranque"), "firmware": ("firmware", "Firmware"), "qemu": ("firmware", "QEMU"),
     "biblioteca": ("modelo", "Ficha da peça"), "config": ("modelo", "Ficheiro do projeto"),
 }
@@ -149,6 +150,19 @@ def _lista(refs: list[str], n: int = 8) -> str:
     return ", ".join(refs[:n]) + (f" e mais {len(refs) - n}" if len(refs) > n else "")
 
 
+@lru_cache(maxsize=4)
+def _ler_pcb(caminho: str, _mudou: int):
+    """O cobre da placa e a profundidade de cada camada (guardados até o ficheiro mudar)."""
+    from . import cobre, pistas
+    from . import sexpr as sx
+
+    cb = cobre.load_copper(caminho)
+    # As camadas que o ficheiro declara: uma sem cobre também conta para saber quais são vizinhas.
+    camadas = [c[1] for c in sx.child(sx.ler(caminho), "layers")[1:] if str(c[1]).endswith(".Cu")]
+    ordem = sorted(camadas, key=lambda c: (c != "F.Cu", c == "B.Cu", int("".join(x for x in c if x.isdigit()) or 0)))
+    return cb, pistas.empilhamento(sx.ler(caminho), ordem).z
+
+
 class _Provas:
     def __init__(self, amb: Ambiente, corridos: list[dict] | None = None):
         self.amb = amb
@@ -238,10 +252,27 @@ class _Provas:
             self.junta("tensao", f"{m.ref} {m.onde}", "falhou" if m.passa else "passou",
                        m.mensagem + " Na placa real fica destruído; a simulação continua como se aguentasse." if m.passa else f"{_v(m.v)}, com máximo de {_v(m.maximo)}.",
                        [m.ref], valor=m.v, limite=m.maximo, unidade="V", como="tensão da fonte ou do regulador sem carga contra o máximo absoluto da ficha.")
-        conds = [c.ref for c, t in self.pecas() if t == "condensador"]
-        if conds:
-            self.sem_teste("tensao", "Tensão dos condensadores", "A NeoSim não compara a tensão de cada condensador com a tensão nominal dele.", conds,
-                           "confirma-as à mão: a nominal fica acima da tensão da net, com folga.")
+        self.condensadores()
+
+    def condensadores(self) -> None:
+        titulo = "Tensão dos condensadores"
+        lista = self.amb.medidas.get("condensadores")
+        if lista is None:
+            if conds := [c.ref for c, t in self.pecas() if t == "condensador"]:
+                self.sem_teste("tensao", titulo, "Sem alimentação no MCU não se calculam as tensões do circuito.", conds, "corrige primeiro a alimentação.")
+            return
+        for t in lista:
+            if t.estado == "erro" and t.v_inversa:
+                self.junta("tensao", f"{t.ref} polaridade", "falhou", t.mensagem, [t.ref], como="solução DC, com o pino 1 do símbolo como positivo.")
+            elif t.sem_v:
+                self.sem_teste("tensao", titulo, f"Não se sabe a tensão: {t.sem_v}.", [t.ref], "mede-a com a simulação a correr, ou confirma-a à mão.")
+            elif t.nominal is None:
+                self.sem_teste("tensao", titulo, "O esquemático não diz a tensão nominal: não se sabe se aguentam a que levam.", [t.ref],
+                               "escreve-a no valor (10uF 25V), num campo Voltage, ou põe o número do fabricante em MPN.")
+            else:
+                self.junta("tensao", f"{t.ref} entre terminais", {"erro": "falhou", "aviso": "ver"}.get(t.estado, "passou"),
+                           t.mensagem if t.estado != "ok" else f"{_v(t.v)}, com nominal de {_v(t.nominal)} ({t.de_onde}).", [t.ref], valor=t.v, limite=t.nominal, unidade="V",
+                           como=f"maior tensão da solução DC{t.quando or ' em repouso'}, entre todos os estados das saídas, dos botões e das entradas; os picos ao ligar não contam.")
 
     def correntes(self) -> None:
         from .energia import pior_caso
@@ -350,6 +381,118 @@ class _Provas:
                     p.ativo, f"{liga} com o GPIO{p.gpio} a {n}{medida}.")
                 self.junta("circuito", p.ref, "falhou" if p.ativo == "nunca" else "passou", texto, [p.ref],
                            como="circuito resolvido com o pino a 0 e a 1, com valores típicos e com os do limite da datasheet." if n else "solução DC com os rails da placa.")
+
+    def interferencias(self) -> None:
+        """As descargas eletrostáticas nos conectores (`esd.py`) e o retorno das pistas rápidas (`retorno.py`)."""
+        cb = z = None
+        if self.amb.pcb is not None:
+            try:
+                cb, z = _ler_pcb(str(self.amb.pcb), Path(self.amb.pcb).stat().st_mtime_ns)
+            except Exception as e:  # noqa: BLE001 — diz-se que não se sabe, em vez de calar
+                self.sem_teste("emc", "Descargas e retorno", f"Não se conseguiu ler o cobre da placa ({type(e).__name__}: {e}).")
+                return
+        for titulo, fazer in (("Descargas eletrostáticas", self._descargas), ("Retorno das pistas rápidas", self._retorno)):
+            try:
+                fazer(cb, z)
+            except Exception as e:  # noqa: BLE001
+                self.sem_teste("emc", titulo, f"A conta falhou ({type(e).__name__}: {e}).")
+        self.sem_teste("emc", "Emissões", "A NeoSim não calcula o que a placa irradia (CISPR 32).", falta="mede num laboratório, ou com uma sonda de campo próximo.")
+
+    def _descargas(self, cb, z) -> None:
+        from . import esd
+
+        titulo = "Descargas eletrostáticas"
+        linhas = esd.linhas(self.nl, self.bib, self.amb.rails, cb, z)
+        onde = {} if cb is None else {k: [round(sum(b[::2]) / 2, 3), round(sum(b[1::2]) / 2, 3)] for k, v in cb.pads().items() for b in [cb.itens[v[0]].bbox]}
+        nome = lambda x: f"{x.pino} ({x.net.lstrip('/')})"  # noqa: E731
+        sem: dict[str, list] = {}
+        for x in linhas:
+            ref, num = x.pino.split(".", 1)
+            ponto = [onde[ref, num]] if (ref, num) in onde else []
+            if x.tipo == "sem":
+                sem.setdefault(ref, []).append((x, ponto))
+            elif x.tipo == "impulso":
+                passa = x.i_a <= esd.I_HBM_A
+                self.junta("emc", f"Descarga no {nome(x)}", "passou" if passa else "ver",
+                           f"com o {x.tvs}, chegam ao pino do {x.cis[0]} {_i(x.i_a)} e {_v(x.v)} de pico" + (
+                               "." if passa else f", acima dos {_i(esd.I_HBM_A)} do ensaio HBM de 2 kV: pode não aguentar. Encurta o ramal até ao {x.tvs} "
+                               "e a volta dele à massa, ou põe uma resistência em série entre ele e o CI."),
+                           [ref, x.tvs, *x.cis], valor=x.i_a, limite=esd.I_HBM_A, unidade="A", como=x.como, pontos=ponto)
+            elif x.tipo == "rail" and x.v is not None:
+                passa = x.v <= esd.SOBE_V
+                como = f"ΔV = Q / C = {_n(esd.Q_C * 1e6, 1)} µC / {_n(x.c_f * 1e6, 1)} µF" if x.c_f else ""
+                if x.tvs:
+                    como += ("; " if como else "") + f"o {x.tvs} segura-o a Vbr + Rd · 16 A"
+                self.junta("emc", f"Descarga no {nome(x)}", "passou" if passa else "ver",
+                           f"a alimentação sobe até {_v(x.v)}" + ("." if passa else ": junta capacidade à massa ao pé do conector, ou um TVS."), [ref, *([x.tvs] if x.tvs else [])],
+                           valor=x.v, limite=esd.SOBE_V, unidade="V", como=como + " (sem contar a indutância até aos condensadores nem a queda deles com a tensão; limite suposto).",
+                           pontos=ponto)
+            elif x.tipo == "rail":
+                sem.setdefault(ref, []).append((x, ponto))
+            elif x.tipo == "tvs_sem_ficha":
+                self.sem_teste("emc", titulo, "A ficha da proteção não diz a tensão de rutura: não se sabe quanto deixa passar.", [x.tvs],
+                               "guarda uma ficha com vbr_v e r_din_ohm da datasheet.")
+            elif x.tipo == "tvs_sem_massa":
+                self.sem_teste("emc", titulo, "A proteção não está ligada à massa: não se sabe para onde leva a descarga.", [x.tvs], "confirma as ligações dela.")
+            elif x.tipo == "sem_percurso":
+                self.sem_teste("emc", titulo, "Têm proteção, mas sem o cobre não se sabe a que distância ela está: é isso que decide se serve.", [ref, x.tvs],
+                               "indica a .kicad_pcb em [placa].")
+            else:
+                self.sem_teste("emc", titulo, "Os pinos destes conectores vão ter a peças que não são CIs (relés, LEDs, transístores, outros conectores): não se sabe o "
+                               "que elas aguentam.", [ref])
+        for ref, xs in sem.items():
+            quais = _lista([nome(x) + (f" → {', '.join(x.cis[:2])}" if x.cis and x.tipo == "sem" else "") for x, _ in xs], 12)
+            pior = max((x.i_a for x, _ in xs if x.i_a), default=None)
+            um = len(xs) == 1
+            self.junta("emc", f"Pinos do {ref} sem proteção", "ver",
+                       f"{quais}: não {'tem' if um else 'têm'} TVS nem outra proteção contra descargas"
+                       + (f", e {'chega' if um else 'chegam'} até {_i(pior)} ao CI (os 2 kV HBM são {_i(esd.I_HBM_A)})." if pior else " (nem condensador à massa)."),
+                       [ref], valor=pior, limite=esd.I_HBM_A if pior else None, unidade="A" if pior else "",
+                       como="IEC 61000-4-2, 8 kV por contacto: 30 A de pico em 0,8 ns. Se o conector fica dentro da caixa e ninguém lhe toca, não conta.",
+                       pontos=[y for _, p in xs for y in p])
+        self.sem_teste("emc", "Descargas fora dos conectores", "Só se veem os pinos dos conectores: botões, LEDs, antena e bordos da placa ficam de fora.",
+                       falta="ensaia a placa montada na caixa.")
+
+    def _retorno(self, cb, z) -> None:
+        from . import retorno
+
+        titulo = "Retorno das pistas rápidas"
+        if cb is None:
+            self.sem_teste("emc", titulo, "Sem a PCB não se vê o plano por baixo das pistas.", falta="indica a .kicad_pcb em [placa].")
+            return
+        r = retorno.analisar(self.nl, self.bib, cb, z, self.amb.rails)
+        quais = lambda ns: _lista([n.lstrip("/") for n in ns], 8)  # noqa: E731
+        if not r.nets:
+            self.sem_teste("emc", titulo, "Não se reconheceu nenhuma pista rápida pelo nome (relógio, SPI, USB, CAN, Ethernet, cristal)." if not r.sem_pistas
+                           else f"As nets rápidas ({quais(r.sem_pistas)}) não têm pistas na placa.",
+                           falta="se a placa as tem, dá nomes às nets (SPI_SCK, USB_DP...).")
+            return
+        como = ("cada pista rápida seguida de 0,25 em 0,25 mm sobre a camada de cobre ao lado; volta = caminho mais curto pelo plano menos a distância direta. Assinala-se a partir de "
+                f"{_n(retorno.VOLTA_MM, 0)} mm de volta ou {_n(retorno.SEM_PLANO_MM, 0)} mm sem plano (supostos).")
+        if not r.planos:
+            self.junta("emc", titulo, "ver", f"A placa não tem planos de massa nem de alimentação: a corrente de {quais(r.nets)} volta por onde calha, num laço grande.",
+                       como=como)
+            return
+        por_net: dict[str, list] = {}
+        for f in r.falhas:
+            por_net.setdefault(f.net, []).append(f)
+        for net, fs in por_net.items():
+            f = max(fs, key=lambda f: (f.volta is None, f.volta or 0.0, f.mm))
+            if f.troca:
+                o = f"passa do plano {f.plano.lstrip('/')} para o {f.troca.lstrip('/')}: a corrente de retorno tem de saltar de um para o outro por um condensador"
+            elif not f.plano:
+                o = f"tem {_n(f.mm, 1)} mm de pista sem plano nenhum na camada ao lado"
+            elif f.volta is None:
+                o = f"sai de cima do plano {f.plano.lstrip('/')} e anda {_n(f.mm, 1)} mm sem nenhum por baixo"
+            else:
+                o = f"cruza um corte no plano {f.plano.lstrip('/')}: a corrente de retorno anda mais {f'de {_n(retorno.PROCURA_MM, 0)}' if f.volta > retorno.PROCURA_MM else _n(f.volta, 1)} mm para dar a volta"
+            self.junta("emc", f"Retorno da {net.lstrip('/')}", "ver", f"{net.lstrip('/')} ({f.camada}) {o}" + (f" (e mais {len(fs) - 1} sítio{'s' if len(fs) > 2 else ''})." if len(fs) > 1 else "."),
+                       como=como, linhas=[[round(v, 3) for v in x.linha] for x in fs])
+        boas = {n: v for n, v in r.nets.items() if n not in por_net}
+        if boas:
+            pct = 100 * sum(c for _, c in boas.values()) / max(sum(t for t, _ in boas.values()), 1e-9)
+            self.junta("emc", titulo, "passou", f"{quais(boas)}: há plano por baixo em {_n(pct, 0)} % das pistas, e nenhum corte obriga o retorno a dar uma volta grande.",
+                       como=como + " As pistas rápidas reconhecem-se pelo nome da net ou do pino do CI.")
 
     def firmware(self, cenarios: list[str] | None, corridos: list[dict] | None) -> None:
         mcu = self.amb.mcu
@@ -461,6 +604,7 @@ def testar(amb: Ambiente, cenarios: list[str] | None = None, corridos: list[dict
         p.correntes()
         p.calor()
         p.circuito()
+    p.interferencias()
     p.firmware(cenarios, corridos)
     p.modelo()
     notas = p.avisos()

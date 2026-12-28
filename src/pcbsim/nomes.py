@@ -126,3 +126,21 @@ def e_alimentacao(net: str | None) -> bool:
     if n[0] == "+" or n == "V+" or re.match(r"-\d+(?:\.\d+)?V", n):
         return True
     return not n.endswith("-") and "LED" not in p and any(_ALIMENTACAO.fullmatch(x) for x in p)
+
+
+_RAPIDAS = frozenset("SCK SCLK MOSI MISO COPI CIPO SDI SDO SDIO XTAL XIN XOUT OSC OSCIN OSCOUT LRCK MDC MDIO CANH CANL TXP TXN RXP RXN "
+                     "RMII RGMII HDMI LVDS MIPI".split())
+_USB_DADOS = re.compile(r"(?:^|USB.*[_.\- ]|USB)D(?:P|M|N|\+|-|ATA[+-]|_[PN])\d*(?:$|[_.\- ])")
+
+
+@lru_cache(maxsize=8192)
+def e_rapida(texto: str | None) -> bool:
+    """O nome (de uma net ou de um pino) é de um sinal com flancos rápidos: relógios, SPI, SDIO, dados do USB, CAN,
+    Ethernet, cristal. O I2C, a UART e o PWM não contam."""
+    n = nome(texto).upper()
+    p = _palavras(n)
+    if not p or e_massa(texto):
+        return False
+    if any(x.rstrip("0123456789") in _RAPIDAS or re.fullmatch(r"\w*CLK\d*|CLK\w*", x) for x in p) or _USB_DADOS.search(n):
+        return True
+    return "CAN" in p and bool({"H", "L"} & set(p))

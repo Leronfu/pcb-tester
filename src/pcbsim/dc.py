@@ -689,6 +689,40 @@ class CorrentePior:
         return f"{self.nome}: passam {_ma3(self.i_a)} {self.onde}{self.quando}, acima do máximo ({_ma3(self.maximo)})."
 
 
+def estados(placa: PlacaDC, amb: Ambiente, comandos: dict | None = None, externas: bool = False):
+    """As situações em que se procura o pior caso, uma de cada vez: a placa em repouso, com cada saída do MCU a 0 e
+    a 1, com cada botão ou interruptor fechado e com tudo ligado; com `externas`, também com cada entrada analógica
+    de fora no máximo dela. Dá (quando, solução); no fim a placa fica como estava."""
+    gpios = {p.gpio for p in amb.perifericos if p.gpio >= 0 and p.tipo in ("led", "rele", "carga", "sinal")}
+    gpios |= {c for cs in (comandos or {}).values() for c in cs if isinstance(c, int)}
+    casos = [("", {}, {}, {})] + [(f" com o GPIO{g} a {n}", {g: str(n)}, {}, {}) for g in sorted(gpios & set(placa.gpio_net)) for n in (0, 1)]
+    casos += [(f" com o {ref} fechado", {}, {ref: True}, {}) for ref in placa.refs_interruptores()]
+    if externas:
+        casos += [(f" com {_vg(v)} no {con}", {}, {}, {net: (v, R_EXTERNA_OHM)}) for con, net, v in _entradas_de_fora(placa, amb)]
+    reles, palpite = dict(placa.reles), dict(placa._palpite)
+    try:
+        for quando, niveis, fechados, de_fora in casos:
+            placa.reles, placa._palpite = dict(reles), dict(palpite)
+            yield quando, placa.resolver(niveis, None, None, fechados, **({"externas": de_fora} if de_fora else {}))
+        if amb.energia is not None:
+            with amb.energia.tudo_ligado():
+                est = amb.energia.passo({})
+            yield " com a alimentação toda ligada", placa.resolver({}, est.tensoes, est, {})
+    finally:
+        placa.reles, placa._palpite = reles, palpite
+
+
+def _entradas_de_fora(placa: PlacaDC, amb: Ambiente) -> list[tuple[str, str, float]]:
+    """(conector, net, tensão máxima) de cada entrada analógica externa."""
+    out = []
+    for p in amb.perifericos:
+        ref, _, num = (p.conector or "").partition(".")
+        pino = placa.nl.components[ref].pins.get(num) if ref in placa.nl.components else None
+        if p.tipo == "analogico" and pino is not None and pino.net:
+            out.append((p.conector, pino.net, float(p.detalhes.get("tensao_max_v", 0.0))))
+    return out
+
+
 def correntes_maximas(placa: PlacaDC, amb: Ambiente, bib: Biblioteca, comandos: dict | None = None) -> list[CorrentePior]:
     """A maior corrente em cada LED, díodo e transístor com máximo na ficha: a placa em repouso, com cada saída
     do MCU a 0 e a 1, com cada botão ou interruptor fechado e com todas as saídas ligadas."""
@@ -700,16 +734,8 @@ def correntes_maximas(placa: PlacaDC, amb: Ambiente, bib: Biblioteca, comandos: 
                 limites.setdefault(ref, []).append((campo, maximo, onde.format("LED" if r.tipo in ("led", "opto") else "díodo")))
     if not limites:
         return []
-    gpios = {p.gpio for p in amb.perifericos if p.gpio >= 0 and p.tipo in ("led", "rele", "carga", "sinal")}
-    gpios |= {c for cs in (comandos or {}).values() for c in cs if isinstance(c, int)}
-    gpios = sorted(gpios & set(placa.gpio_net))
-    estados = [("", {}, {})] + [(f" com o GPIO{g} a {n}", {g: str(n)}, {}) for g in gpios for n in (0, 1)]
-    estados += [(f" com o {ref} fechado", {}, {ref: True}) for ref in placa.refs_interruptores()]
     piores: dict[tuple[str, str], CorrentePior] = {}
-    reles, palpite = dict(placa.reles), dict(placa._palpite)
-
-    def ver(quando: str, niveis: dict, fechados: dict, est=None) -> None:
-        sol = placa.resolver(niveis, est.tensoes if est else None, est, fechados)
+    for quando, sol in estados(placa, amb, comandos):
         for ref, lista in limites.items():
             d = sol.componentes.get(ref, {})
             for campo, maximo, onde in lista:
@@ -723,17 +749,6 @@ def correntes_maximas(placa: PlacaDC, amb: Ambiente, bib: Biblioteca, comandos: 
                     novo, antes = CorrentePior(nome, abs(i), maximo, onde, quando), piores.get((nome.split(".")[0], campo))
                     if antes is None or novo.passa and not antes.passa or novo.i_a > 1.05 * antes.i_a:
                         piores[nome.split(".")[0], campo] = novo
-
-    try:
-        for quando, niveis, fechados in estados:
-            placa.reles, placa._palpite = dict(reles), dict(palpite)
-            ver(quando, niveis, fechados)
-        if amb.energia is not None:
-            with amb.energia.tudo_ligado():
-                est = amb.energia.passo({})
-            ver(" com a alimentação toda ligada", {}, {}, est)
-    finally:
-        placa.reles, placa._palpite = reles, palpite
     return [c for _, c in sorted(piores.items(), key=lambda x: _natural(x[0][0]))]
 
 
@@ -762,12 +777,7 @@ def avisos_pinos(placa: PlacaDC, amb: Ambiente) -> list[Aviso]:
         return []
     estados: list[tuple[str, dict, dict]] = [("", {}, {})]
     estados += [(f" com o {ref} fechado", {ref: True}, {}) for ref in placa.refs_interruptores()]
-    for p in amb.perifericos:
-        ref, _, num = (p.conector or "").partition(".")
-        pino = placa.nl.components[ref].pins.get(num) if ref in placa.nl.components else None
-        if p.tipo == "analogico" and pino is not None and pino.net:
-            v = float(p.detalhes.get("tensao_max_v", 0.0))
-            estados.append((f" com {_vg(v)} no {p.conector}", {}, {pino.net: (v, R_EXTERNA_OHM)}))
+    estados += [(f" com {_vg(v)} no {con}", {}, {net: (v, R_EXTERNA_OHM)}) for con, net, v in _entradas_de_fora(placa, amb)]
     guardado = dict(placa.reles), dict(placa._palpite)
     out: dict[int, Aviso] = {}
     try:

@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from pcbsim import avarias as av
-from pcbsim import cli, cobre, cosim, kicad, spice, testar
+from pcbsim import cli, cobre, cosim, kicad, projeto_sim, spice, testar
 
 EXEMPLOS = Path(__file__).parent.parent / "examples"
 
@@ -182,8 +182,59 @@ def test_trocar_valor_so_muda_a_peca_pedida():
 def test_varrimento_do_blink_apanha_tudo(tmp_path):
     lista = testar.lista_de_avarias(EXEMPLOS / "blink", True)
     assert lista["erros"] == []
-    assert {g["tipo"] for g in lista["grupos"]} == {"pista", "tensao", "valor"}
+    assert {g["tipo"] for g in lista["grupos"]} == {"pista", "curto", "tensao", "valor"}
     assert {g["resultado"] for g in testar.provar_avarias(EXEMPLOS / "blink", lista["grupos"], True)} == {"erro"}
+
+
+# --- pontes de solda ---------------------------------------------------------------------------------------
+
+
+def _placa_dos_curtos(tmp_path, *corpo):
+    """Um ESP32 com dois pads a 0,3 mm um do outro (IO4 e IO5) e outros afastados."""
+    from placas import ESP, J, LED, R, com_pcb
+
+    u1 = ESP({4: "A", 5: "B"})
+    pecas = [J("J1", "+3V3"), u1, R("R1", "330", "A", "AN"), LED("D1", "AN", "GND")]
+    onde = {"J1": {"1": (0, 0), "2": (0, 10)}, "U1": {"1": (20, 10), "2": (20, 0), "10": (20, 20), "11": (21.3, 20)},
+            "R1": {"1": (10, 20), "2": (10, 25)}, "D1": {"1": (0, 25), "2": (5, 25)}}
+    return com_pcb(tmp_path, pecas, onde, *corpo), pecas
+
+
+def test_ponte_entre_pads_vizinhos(tmp_path):
+    from placas import netlist
+
+    _, pecas = _placa_dos_curtos(tmp_path)
+    nl, cb = netlist(*pecas), cobre.load_copper(tmp_path / "p.kicad_pcb")
+    (p,) = av.vizinhos(nl, cb)
+    assert (p.a, p.b, p.camada) == (("U1", "10"), ("U1", "11"), "F.Cu") and p.mm == pytest.approx(0.3)
+    assert av.vizinhos(nl, cb, 0.2) == []
+
+
+def test_a_ponte_junta_as_duas_nets_e_nenhuma_outra(tmp_path):
+    from placas import netlist
+
+    _, pecas = _placa_dos_curtos(tmp_path)
+    (tmp_path / "p.kicad_sch").write_text("(kicad_sch (version 20250114))", encoding="utf-8")
+    placa = av.aplicar(["curto U1.10 U1.11"], projeto_sim.ConfigSim(caminho=None), tmp_path / "p.kicad_sch", tmp_path / "p.kicad_pcb", tmp_path / "x", nl=netlist(*pecas))
+    antes, depois = (cobre.load_copper(f) for f in (tmp_path / "p.kicad_pcb", placa.pcb))
+    assert len(set(depois.ilha)) == len(set(antes.ilha)) - 1
+    pads = depois.pads()
+    assert depois.ilha[pads["U1", "10"][0]] == depois.ilha[pads["U1", "11"][0]]
+    assert "0,30 mm" in placa.feito[0]
+
+
+def test_ponte_que_tocava_noutra_net_nao_serve(tmp_path):
+    from placas import pista
+
+    _placa_dos_curtos(tmp_path, pista("GND", 0.1, (20.65, 15), (20.65, 25)))
+    cb = cobre.load_copper(tmp_path / "p.kicad_pcb")
+    assert av.ponte(cb, ("U1", "10"), ("U1", "11")) is None
+
+
+@pytest.mark.parametrize("texto", ["curto U1.1", "curto U1.1 U2", "curto U1.1 U1.2 U1.3"])
+def test_curto_mal_escrito(texto):
+    with pytest.raises(av.ErroAvaria, match="não percebo"):
+        av.ler(texto)
 
 
 # --- corridas ----------------------------------------------------------------------------------------------
@@ -300,3 +351,21 @@ def test_o_ngspice_volta_a_tentar_ligar_a_placa(tmp_path, monkeypatch, ate_onde,
         assert tentativas == list(cosim.TOLERANCIAS[:ate_onde + 1]) and sim._tempo_spice is fica
     finally:
         sim._parar_cosim()
+
+
+@pytest.mark.skipif(not spice.disponivel(), reason="sem a libngspice")
+def test_condensadores_errados_nos_cenarios(tmp_path, capsys):
+    shutil.copytree(EXEMPLOS / "pisca-555", tmp_path / "p", ignore=shutil.ignore_patterns(".pcbsim"))
+    f = escrever(tmp_path / "p", cen("duracao_s = 0.9", '[[cenario.espera]]\nref = "D1"\nvalor = false\ndurante_s = [0.7, 0.85]\n').replace("duracao_s = 2\n", ""), "pisca-555.pcb_sim")
+    assert cli.main(["testar", str(f), "--condensadores", "--json", str(tmp_path / "r.json")]) == 0
+    r = {x["nome"]: x["resultado"] for x in json.loads((tmp_path / "r.json").read_text(encoding="utf-8"))["condensadores"]}
+    assert r == {"C1 de 10uF para 1000uF": "erro", "C1 de 10uF para 100nF": "erro", "C2 de 10nF para 1uF": "nada", "C2 de 10nF para 100pF": "nada"}
+    assert "sem sinal 2" in capsys.readouterr().out
+
+
+def test_condensadores_sem_ngspice_ou_sem_cenarios_e_erro(tmp_path, capsys):
+    shutil.copytree(EXEMPLOS / "pisca-555", tmp_path / "p", ignore=shutil.ignore_patterns(".pcbsim"))
+    assert cli.main(["testar", str(tmp_path / "p"), "--condensadores"]) == 1
+    f = escrever(tmp_path / "p", '[[cenario]]\nnome = "a"\n[[cenario.espera]]\naviso = "x"\n', "pisca-555.pcb_sim")
+    assert cli.main(["testar", str(f), "--condensadores"]) == 1
+    assert "só se vê no tempo" in capsys.readouterr().err

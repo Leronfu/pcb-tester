@@ -334,7 +334,7 @@ pcbsim testar-placa examples/reles-4-canais
 ### Cenários e avarias
 
 O `pcbsim testar` corre cenários com o firmware real e diz quais passam: como a placa arranca, o que muda a meio e o
-que se espera na porta série, no CAN, nos periféricos e nas tensões. Com `--avarias` corta pistas, muda tensões e
+que se espera na porta série, no CAN, nos periféricos e nas tensões. Com `--avarias` corta pistas, junta pads vizinhos, muda tensões e
 troca valores em cópias da placa e diz o que a verificação não apanha. O formato está em [docs/cenarios.md](docs/cenarios.md).
 
 ```sh

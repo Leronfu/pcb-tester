@@ -7,6 +7,7 @@ corre cada um com o firmware real e as ligações do cobre, e diz quais passam.
 pcbsim testar examples/sem-mcu                      # usa o cenarios.toml da pasta
 pcbsim testar placa.cenarios.toml --cenario normal  # só os que têm "normal" no nome
 pcbsim testar placa.pcb_sim --avarias               # estraga cópias da placa (ver em baixo)
+pcbsim testar placa.pcb_sim --condensadores         # os cenários com cada condensador errado (ver em baixo)
 ```
 
 O código de saída é 0 se passaram todos e 1 se algum falhou ou o ficheiro tem um erro. Sem indicar o ficheiro, usa
@@ -107,6 +108,7 @@ aviso = "D1: passam .* acima do máximo"
 | | |
 |---|---|
 | `cortar NET` | tira a pista ou a via dessa net que separa mais pinos; se nenhuma chega sozinha (um plano), as que tocam num pino, ou todo o cobre da net |
+| `curto REF.pino REF.pino` | faz uma ponte de solda entre os dois pads, no sítio onde estão mais perto; não se faz se tocava noutra net |
 | `valor REF = X` | muda o valor da peça no esquemático |
 | `tensao ID = V` | muda a tensão de uma fonte ou bateria externa |
 
@@ -115,10 +117,22 @@ Com avarias, os erros da placa não fazem falhar o cenário: verifica-os com `av
 `pcbsim testar PROJETO --avarias` faz isto sozinho, uma avaria de cada vez, e compara com a placa sem avarias:
 
 - corta cada net com dois ou mais pinos na PCB;
+- junta os pads vizinhos (até 0,5 mm um do outro, valor suposto), uma ponte por par de nets, e os dois lados de cada condensador (um cerâmico
+  rachado fica em curto);
 - sobe cada fonte a 1,5, 2, 3, 5 e 10 vezes a tensão, até dar erro, e liga-a ao contrário;
 - multiplica e divide por 100 cada resistência.
 
 Sai com 1 se uma pista cortada ou uma tensão errada não der nenhum erro nem aviso. Uma sobretensão só se apanha se a ficha de
-alguma peça tiver a tensão máxima (`v_max_alim_v`, `v_max_entrada_v`: ver o LEIA-ME da biblioteca). As resistências são uma
-lista a rever e não uma falha: uma pull-up de valor errado pode deixar a placa a funcionar. Um valor que tem de estar certo
+alguma peça tiver a tensão máxima (`v_max_alim_v`, `v_max_entrada_v`: ver o LEIA-ME da biblioteca). As resistências e os
+curtos são uma lista a rever e não uma falha: uma pull-up de valor errado, ou dois sinais juntos, podem deixar a placa a funcionar. Num curto só
+conta o que ele faz ao circuito, e não o aviso de que há cobre a juntar duas nets: «sem sinal» quer dizer que uma ponte de
+solda ali só se vê à lupa ou com um cenário. Um valor que tem de estar certo
 verifica-se com um cenário (uma tensão, um tempo).
+
+### Condensadores
+
+Um condensador errado não muda nenhuma tensão em repouso: só se vê no tempo. `pcbsim testar PROJETO --condensadores` corre os
+cenários que simulam a placa (sem avarias próprias) com cada condensador multiplicado e dividido por 100, e diz os valores
+que nenhum cenário apanha. Precisa da libngspice e de os cenários passarem com os valores certos. É lento: um cenário
+inteiro por valor, até um falhar; `--cenario` escolhe só os mais curtos. «Sem sinal» quer dizer que faltam cenários para esse
+condensador, e não que o valor sirva.

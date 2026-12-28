@@ -1091,7 +1091,7 @@ FERRAMENTAS = {
          "inicio": _REFS('Estado antes de ligar a placa, ex.: ["J3.1=2.5", "SW2=1"]'),
          "entradas": _REFS('O que muda a meio, REF=valor@segundos, ex.: ["SW2=1@1", "SW2=0@1.5"]'),
          "tensoes": _REFS('Nets de que queres o mínimo, o máximo e o valor no fim, ex.: ["+3V3", "EN"]'),
-         "avarias": _REFS('Estraga uma cópia da placa antes de a correr, ex.: ["cortar +3V3", "valor R1 = 10", "tensao J1 = 24"]'),
+         "avarias": _REFS('Estraga uma cópia da placa antes de a correr, ex.: ["cortar +3V3", "curto U1.3 U1.4", "valor R1 = 10", "tensao J1 = 24"]'),
          "sem_firmware": {"type": "boolean", "description": "Só o circuito: os pinos do MCU mudam com as entradas (ex.: \"U1.GPIO5=1@1\")"},
          "rapido": {"type": "boolean", "description": "Sem icount: mais rápido, mas os instantes podem mudar entre corridas"}},
         ["projeto"],
