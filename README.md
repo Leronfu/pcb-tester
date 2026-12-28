@@ -524,6 +524,14 @@ escolher.
 Sem janela, para testes: `pcbsim simular pasta --sem-interface --entrada SW2=1@3 --entrada SW2=0@5`
 ou, para um analógico, `--entrada J3.1=2.5@2` (volts).
 
+## Apoiar o projeto
+
+O NeoSim é gratuito e software livre. Se te poupou uma placa errada, podes apoiar o
+desenvolvimento com um donativo, único ou mensal, no
+[GitHub Sponsors](https://github.com/sponsors/rafaelandresmaio2005-ui). É voluntário e
+não dá nada em troca: a app é a mesma para toda a gente. Reportar erros e
+[contribuir](CONTRIBUTING.md) também ajuda.
+
 ## Código de terceiros
 
 - A interface usa código do [OrcaSlicer](https://github.com/SoftFever/OrcaSlicer)

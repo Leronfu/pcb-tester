@@ -303,3 +303,18 @@ def test_miniatura_de_outra_versao_nao_serve(ambiente):
     cache.rename(velha)
     velha.write_text("<svg>velha</svg>")
     assert espaco.miniatura(ficheiro) == certa and not velha.exists()
+
+
+def test_donativos(monkeypatch):
+    """O botão do Início abre sempre a mesma página, a do FUNDING.yml e dos README."""
+    import webbrowser
+
+    abertos = []
+    monkeypatch.setattr(webbrowser, "open", lambda url: abertos.append(url) or True)
+    assert inicio.Api(inicio.Estado()).donativos() is True
+    assert abertos == [inicio.URL_DONATIVOS] and inicio.URL_DONATIVOS.startswith("https://github.com/sponsors/")
+    raiz = Path(__file__).parent.parent
+    conta = inicio.URL_DONATIVOS.rsplit("/", 1)[1]
+    assert f"github: {conta}" in (raiz / ".github" / "FUNDING.yml").read_text(encoding="utf-8").splitlines()
+    for f in ("README.md", "README.en.md", "pyproject.toml"):
+        assert inicio.URL_DONATIVOS in (raiz / f).read_text(encoding="utf-8"), f

@@ -29,6 +29,7 @@ dev = ["pytest", "graphifyy"]
 [project.urls]
 Repository = "https://github.com/rafaelandresmaio2005-ui/pcb-tester"
 Issues = "https://github.com/rafaelandresmaio2005-ui/pcb-tester/issues"
+Funding = "https://github.com/sponsors/rafaelandresmaio2005-ui"
 
 [project.scripts]
 pcbsim = "pcbsim.cli:main"
