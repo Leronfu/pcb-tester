@@ -19,8 +19,9 @@ project, builds the firmware with PlatformIO, and shows the physical board in 3D
 in a native window, with off-board peripherals in a side panel. Connectivity
 comes from the copper of the PCB (not the schematic), and each part has a DC
 electrical model, so a missing trace or a wrong resistor makes the simulated
-board fail. An AI assistant can set up the simulation through an MCP server, but
-the simulation itself never calls the AI.
+board fail. An AI assistant can set up the simulation, run tests and explain the
+results, from an external app or from a panel in the window, always through the MCP
+server; the simulation and its pass/fail never depend on the AI.
 
 ![The 4-relay board on the Simular tab with the multimeter](docs/imagens/simular-multimetro.png)
 
@@ -29,8 +30,9 @@ it. It imports the KiCad project, builds the microcontroller project, runs it on
 Espressif QEMU, and shows the physical board in 3D in its own window, with
 external peripherals in a panel. Connections come from the PCB copper and every
 component has a DC electrical model: a missing trace or an incorrect value makes
-the board fail. AI only prepares the environment (through MCP); the simulation
-runs without AI.
+the board fail. The AI each person chooses can prepare the environment, run tests
+and explain the results (through MCP); the simulation and its pass/fail never
+depend on it.
 
 The next steps are in the [ROADMAP](ROADMAP.md). To contribute, see
 [CONTRIBUTING.md](CONTRIBUTING.md).
@@ -39,8 +41,9 @@ The next steps are in the [ROADMAP](ROADMAP.md). To contribute, see
 
 Under development, macOS only (Apple Silicon). It simulates boards with **ESP32**
 and **ESP32-S3** and already runs the real firmware of the ELP Precharge (EV02)
-precharge board. AI only prepares the `.pcb_sim` through the MCP server; the
-simulation runs without it.
+precharge board. AI is optional: use it from the Claude app or from the
+**Assistente** panel in the window (Claude only, for now); the simulation runs
+without it.
 
 | In firmware | ESP32 | ESP32-S3 |
 | --- | --- | --- |
@@ -394,10 +397,16 @@ patch, on I2C0 of classic ESP32 and ESP32-S3. Without the window:
 `--entrada SHT1=30/70@4` (°C/%), and at the end the display is written to the
 terminal.
 
-## AI preparing the simulation (MCP)
+## AI preparing and running the simulation (MCP)
 
-`pcbsim mcp` is an MCP server: the Claude desktop app uses it to inspect the
-board and write the `.pcb_sim`, while the simulation continues to run without AI.
+There are two places to talk to the AI: the Claude app (or Claude Code), and the
+**Assistente** button in the window's top bar, which uses the Claude Code installed on
+the Mac with each person's own login. The panel is built to take other AIs, but only
+Claude is connected for now; anything it saves or downloads asks for permission (see
+[docs/assistente.md](docs/assistente.md), in Portuguese). Both use the same MCP server.
+
+`pcbsim mcp` is an MCP server: the AI uses it to inspect the
+board, write the `.pcb_sim` and run tests, while the simulation continues to run without AI.
 Tools: `inspecionar_placa` (MCU, connectors with each pin's GPIO, found
 peripherals, parts needing descriptions), `formato`, `listar_perifericos`
 (peripheral catalog), `procurar_componente` and `ler_datasheet` (local component

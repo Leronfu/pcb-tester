@@ -49,4 +49,4 @@ Plano em [docs/planos/2026-12-04-plano-stm32-instrumentos-termica.md](docs/plano
 ## Fora do âmbito (por agora)
 
 - Wi-Fi e Bluetooth.
-- Simulação durante a qual a IA intervém: a IA só prepara o ambiente.
+- Simulação ou passa/falha que dependam da IA: a IA prepara, corre testes e explica, mas a simulação nunca a chama.

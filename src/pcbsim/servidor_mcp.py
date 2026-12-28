@@ -1,10 +1,10 @@
 """Servidor MCP do pcbsim: as ferramentas com que a IA prepara a simulação e a corre.
 
-A IA (na app do Claude do utilizador) usa estas ferramentas para ver a placa,
+A IA (na app do Claude ou no painel Assistente da janela) usa estas ferramentas para ver a placa,
 escrever o `.pcb_sim` e os cenários e corrê-los; a simulação em si nunca chama a IA. O protocolo é o MCP por
 stdio (JSON-RPC 2.0, uma mensagem por linha), sem dependências externas.
 
-    pcbsim mcp                 corre o servidor (é a app do Claude que o arranca)
+    pcbsim mcp                 corre o servidor (é o programa da IA que o arranca)
     pcbsim mcp --instalar      acrescenta-o à configuração do Claude Desktop
 """
 
