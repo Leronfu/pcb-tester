@@ -178,7 +178,7 @@ class Aplicacao:
         self.espera_s = ESPERA_MUDANCAS_S
         self.url_inicio = ""
         self.url_projeto = ""
-        self.assistente = assistente.Assistente(self.estado)  # a conversa com a IA (só arranca se a usarem)
+        self.assistente = assistente.Assistente(self._estado_para_a_ia)  # a conversa com a IA (só arranca se a usarem)
 
     # --- o que o servidor usa ----------------------------------------------
     @property
@@ -207,6 +207,19 @@ class Aplicacao:
         if sim is None:
             return {"nome": "", "perifericos": [], "avisos": [], "serie": [], "tem_placa": False, **extra}
         return {**sim.snapshot(), **extra}
+
+    def _estado_para_a_ia(self) -> dict:
+        """O estado, mais o que a IA tem de saber antes de querer gravar ao lado deste .pcb_sim."""
+        e = self.estado()
+        with self.lock:
+            p = self.projeto
+        if p is not None and p.cfg.caminho:
+            pasta = Path(p.cfg.caminho).parent
+            origens = [p.sch.parent, p.cfg.pcb_path.parent if p.cfg.pcb else None, p.fw]
+            if any(o is not None and espaco._dentro(pasta, Path(o)) for o in origens):
+                e["so_leitura"] = (f"{pasta} é a pasta do KiCad ou do firmware: a NeoSim não grava lá. criar_pcb_sim com projeto = "
+                                   f"\"{p.sch.parent}\" faz um .pcb_sim novo no espaço de trabalho ({espaco.raiz()}).")
+        return e
 
     def reconfigurar(self, amb) -> None:
         """Os periféricos editados na janela (o editor já refez o ambiente)."""

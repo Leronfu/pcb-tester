@@ -55,6 +55,9 @@ disco; não comandam a simulação que está a correr na janela.
 - Algumas ferramentas gravam ficheiros ou vão à internet e precisam de autorização do utilizador. Chama-as quando \
 fizerem falta: se forem recusadas, diz numa frase o que querias fazer e para; o painel mostra-lhe o botão de \
 autorizar. Não tentes outro caminho para o mesmo.
+- Se o estado trouxer `so_leitura`, não tentes gravar o .pcb_sim nem os cenários ao lado do ficheiro aberto. Diz numa \
+frase porquê e propõe a cópia: criar_pcb_sim sem `destino`, depois ler_pcb_sim e escrever_pcb_sim nessa cópia, com caminhos \
+absolutos para o esquemático, a PCB e o firmware. No fim, diz onde ficou e que se abre no Início; a janela continua no original.
 - Antes de escrever um .pcb_sim ou uma ficha, lê o `formato` e valida.
 """
 
@@ -72,7 +75,7 @@ def pasta() -> Path:
 
 def resumo_do_estado(e: dict) -> dict:
     """O que a IA precisa de saber da janela (do `Aplicacao.estado`), sem a geometria nem o que ele pode medir."""
-    r = {k: e[k] for k in ("nome", "ficheiro", "fase", "erro", "mcu", "tempo", "alimentacao", "em_reset", "brownout", "sem_firmware")
+    r = {k: e[k] for k in ("nome", "ficheiro", "fase", "erro", "mcu", "tempo", "alimentacao", "em_reset", "brownout", "sem_firmware", "so_leitura")
          if e.get(k) not in (None, "")}
     ordem = {"erro": 0, "aviso": 1}
     avisos = sorted(e.get("avisos") or [], key=lambda a: ordem.get(a.get("gravidade"), 2))
@@ -105,6 +108,16 @@ def _detalhe(entrada) -> str:
     return texto if len(texto) <= MAX_DETALHE else texto[:MAX_DETALHE] + f"\n(… mais {len(texto) - MAX_DETALHE} caracteres)"
 
 
+def _recusa_certa(pedido: dict) -> str:
+    from . import servidor_mcp
+
+    a = pedido["argumentos"]
+    try:
+        return servidor_mcp.recusa_certa(pedido["nome"], a) if isinstance(a, dict) else ""
+    except Exception:  # noqa: BLE001 — na dúvida pede-se autorização, e a ferramenta diz o que falhou
+        return ""
+
+
 def motores() -> dict:
     from . import ia_claude
 
@@ -122,6 +135,7 @@ class Assistente:
         self._mensagens: list[dict] = []
         self._sessao: str | None = None  # a conversa, do lado da IA
         self._pedido: list[dict] = []  # ferramentas recusadas, à espera de autorização
+        self._impossivel = ""  # o que a IA quis gravar onde nunca se grava: vai com a mensagem seguinte
         self._ocupado = False
         self._parado = False
         self._n = 0  # sobe a cada mudança: a janela só redesenha quando muda
@@ -178,7 +192,7 @@ class Assistente:
         self.parar()
         with self._lock:
             self._geracao += 1
-            self._mensagens, self._pedido, self._sessao = [], [], None
+            self._mensagens, self._pedido, self._sessao, self._impossivel = [], [], None, ""
             self._ocupado, self._resposta = False, None
             self._n += 1
 
@@ -200,9 +214,11 @@ class Assistente:
         with self._lock:
             if self._ocupado:
                 raise ErroAssistente("espera pela resposta, ou carrega em Parar")
+            if self._impossivel:
+                entrada = f"(A NeoSim não chegou a pedir autorização para o que querias gravar: {self._impossivel})\n\n{entrada}"
             r = self._motor.responder(entrada, self._sessao, autorizadas)
             self._resposta, self._ocupado, self._parado = r, True, False
-            self._pedido = []
+            self._pedido, self._impossivel = [], ""
             self._mensagens += [mensagem, {"papel": "ia", "partes": []}]
             self._n += 1
             g = self._geracao
@@ -221,10 +237,12 @@ class Assistente:
                         self._evento(ev)
         except Exception as e:  # noqa: BLE001 — sem isto o painel ficava à espera para sempre
             fim = {"erro": f"A resposta falhou ({type(e).__name__}: {e}).", "recusadas": []}
+        # Fora do lock: pode ter de ler o projeto do disco.
+        impossiveis = {d["id"]: m for d in (fim or {}).get("recusadas", []) if (m := _recusa_certa(d))}
         with self._lock:
             if g != self._geracao:
                 return
-            self._acabar(fim or {"erro": "A resposta acabou a meio.", "recusadas": []})
+            self._acabar(fim or {"erro": "A resposta acabou a meio.", "recusadas": []}, impossiveis)
             verificar = bool(fim and fim["erro"]) and not self._parado
         if verificar:
             self.verificar()  # a sessão pode ter acabado
@@ -253,7 +271,7 @@ class Assistente:
             partes.append({"tipo": "aviso", "texto": ev["texto"]})
         self._n += 1
 
-    def _acabar(self, fim: dict) -> None:
+    def _acabar(self, fim: dict, impossiveis: dict) -> None:
         """(com o lock)"""
         self._ocupado, self._resposta = False, None
         partes = self._mensagens[-1]["partes"]
@@ -261,7 +279,7 @@ class Assistente:
         for x in partes:
             x.pop("aberto", None)
             if x.get("id") in recusadas:
-                x["estado"] = "por autorizar"
+                x["estado"] = "erro" if x["id"] in impossiveis else "por autorizar"
             elif x.get("estado") == "a correr":
                 x["estado"] = "parado"
         if fim.get("repetido"):
@@ -274,7 +292,10 @@ class Assistente:
         elif fim["erro"]:
             self._nota(fim["erro"], "erro")
         else:
-            self._pedido = [{"nome": d["nome"], "detalhe": _detalhe(d["argumentos"])} for d in recusadas.values()]
+            self._pedido = [{"nome": d["nome"], "detalhe": _detalhe(d["argumentos"])} for i, d in recusadas.items() if i not in impossiveis]
+            if impossiveis:
+                self._impossivel = "\n".join(dict.fromkeys(impossiveis.values()))
+                self._nota("Isto não se pode gravar aqui, nem com autorização: " + self._impossivel, "erro")
 
 
 def pedido_http(a: Assistente | None, metodo: str, path: str, body: dict, host: str) -> tuple[int, dict]:

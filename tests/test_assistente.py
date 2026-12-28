@@ -1,12 +1,16 @@
 """O painel do assistente, com um `claude` a fingir (nunca se fala com a Anthropic)."""
 
 import json
+import shutil
 import sys
 import time
+from pathlib import Path
 
 import pytest
 
-from pcbsim import assistente, servidor_mcp
+from pcbsim import assistente, projeto_sim, servidor_mcp
+
+EX = Path(__file__).resolve().parent.parent / "examples"
 
 FALSO = r'''#!%s
 import json, os, sys, time
@@ -164,3 +168,57 @@ def test_outra_ia(tmp_path):
     a.enviar("olá")
     e = _acabar(a)
     assert e["mensagens"][-1]["partes"][-1]["estado"] == "por autorizar" and e["pedido"][0]["nome"] == "guardar_ficha"
+
+
+def test_nao_pede_o_que_e_sempre_recusado(tmp_path):
+    """Gravar na pasta do KiCad: a autorização não servia de nada, por isso não se pede."""
+    kicad = tmp_path / "kicad"
+    shutil.copytree(EX / "potenciometro", kicad)
+    f = next(kicad.glob("*.pcb_sim"))
+    antes, vistas = f.read_text(encoding="utf-8"), []
+    fora = tmp_path / "espaco"
+    fora.mkdir()
+
+    class Resposta:
+        def __init__(self, destino): self.destino = destino
+
+        def __iter__(self):
+            args = {"caminho": str(self.destino), "conteudo": texto}
+            yield {"tipo": "ferramenta", "id": "1", "nome": "escrever_pcb_sim"}
+            yield {"tipo": "fim", "erro": "", "recusadas": [{"id": "1", "nome": "escrever_pcb_sim", "argumentos": args}]}
+
+        def parar(self): pass
+        matar = parar
+
+    class Motor:
+        destino = f
+
+        def responder(self, entrada, sessao, autorizadas):
+            vistas.append(entrada)
+            return Resposta(self.destino)
+
+    cfg = projeto_sim.carregar(f)
+    texto = antes.replace(f'"{cfg.esquematico}"', f'"{cfg.esquematico_path}"')
+    m = Motor()
+    a = assistente.Assistente(dict, m)
+    a.enviar("muda o nome")
+    e = _acabar(a)
+    assert e["pedido"] == [] and e["mensagens"][-1]["papel"] == "erro"
+    assert "só lê" in e["mensagens"][-1]["partes"][0]["texto"] and e["mensagens"][-2]["partes"][-1]["estado"] == "erro"
+    m.destino = fora / "copia.pcb_sim"  # fora da pasta do KiCad já se pede
+    a.enviar("então grava uma cópia")
+    assert _acabar(a)["pedido"][0]["nome"] == "escrever_pcb_sim"
+    assert "só lê" in vistas[1] and "só lê" not in vistas[0]
+    assert f.read_text(encoding="utf-8") == antes and not m.destino.exists()
+
+
+def test_a_ia_sabe_que_a_pasta_e_so_de_leitura(tmp_path):
+    from pcbsim import janela
+
+    shutil.copytree(EX / "potenciometro", tmp_path / "kicad")
+    ap = janela.Aplicacao()
+    try:
+        ap.abrir(next((tmp_path / "kicad").glob("*.pcb_sim")))
+        assert "criar_pcb_sim" in assistente.resumo_do_estado(ap._estado_para_a_ia())["so_leitura"]
+    finally:
+        ap.fechar()
