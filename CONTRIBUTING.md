@@ -55,7 +55,8 @@ Os testes isolam o `~/.pcbsim` numa pasta temporária (`PCBSIM_CASA`, em
   português de Portugal. Mantém o mesmo estilo nos ficheiros que alterares.
 - **A simulação usa o cobre da PCB**, não o esquemático (`src/pcbsim/cobre.py`): é
   essa a ideia do projeto. Não acrescentes atalhos que ignorem as pistas.
-- **A simulação nunca chama a IA.** A IA só prepara o ambiente pelo servidor MCP.
+- **A simulação nunca chama a IA.** A IA prepara o ambiente, corre testes e explica
+  resultados pelo servidor MCP; o passa/falha nunca depende dela.
 - **Peças e periféricos** são fichas TOML: peças em `src/pcbsim/biblioteca/`
   (formato no `LEIA-ME.md` dessa pasta), periféricos em
   `src/pcbsim/biblioteca/perifericos/`. Uma ficha nova vem com os valores da

@@ -19,8 +19,9 @@ imports a KiCad project, builds the firmware with PlatformIO, and shows the
 physical board in 3D in a native window, with off-board peripherals in a side
 panel. Connectivity comes from the copper of the PCB (not the schematic) and each
 part has a DC electrical model, so a missing trace or a wrong resistor makes the
-simulated board fail. An AI assistant can set up the simulation through an MCP
-server, but the simulation itself never calls the AI. The complete README is
+simulated board fail. An AI assistant can set up the simulation, run tests and
+explain the results, from an external app or from a panel in the window, always
+through the MCP server; the simulation and its pass/fail never depend on the AI. The complete README is
 also available in [English](README.en.md); command names and UI labels remain in
 Portuguese where that matches the application.
 
@@ -31,7 +32,8 @@ encomendar. Importa o projeto KiCad, compila o projeto do microcontrolador, corr
 no QEMU da Espressif e mostra a placa física em 3D numa janela própria, com os
 periféricos externos num painel. As ligações vêm do cobre da PCB e cada componente
 tem um modelo elétrico DC: uma pista em falta ou um valor errado fazem a placa
-falhar. A IA só prepara o ambiente (via MCP); a simulação corre sem IA.
+falhar. A IA que a pessoa escolher pode preparar o ambiente, correr testes e explicar
+os resultados (via MCP); a simulação e o passa/falha nunca dependem dela.
 
 O que vem a seguir está no [ROADMAP](ROADMAP.md). Para contribuir, ver
 [CONTRIBUTING.md](CONTRIBUTING.md).
@@ -40,7 +42,8 @@ O que vem a seguir está no [ROADMAP](ROADMAP.md). Para contribuir, ver
 
 Em desenvolvimento, só macOS (Apple Silicon). Simula placas com **ESP32** e
 **ESP32-S3** e já corre o firmware real da placa de pré-carga ELP Precharge
-(EV02). A IA só prepara o `.pcb_sim` pelo servidor MCP; a simulação corre sem ela.
+(EV02). A IA é opcional: usa-se na app do Claude ou no painel **Assistente** da janela
+(por agora, só com o Claude), e a simulação corre sem ela.
 
 | No firmware | ESP32 | ESP32-S3 |
 | --- | --- | --- |
@@ -450,8 +453,14 @@ recompilado (`pcbsim instalar-qemu --compilar`).
 
 ## A IA a preparar e a correr a simulação (MCP)
 
-O `pcbsim mcp` é um servidor MCP: a app do Claude usa-o para ver a placa e escrever
-o `.pcb_sim`, e a simulação continua a correr sem IA. Ferramentas: `inspecionar_placa`
+Há dois sítios para falar com a IA: a app do Claude (ou o Claude Code) e o botão
+**Assistente** na barra de cima da janela, que usa o Claude Code instalado no Mac com
+a sessão de cada pessoa. O painel está feito para outras IAs, mas por agora só há a
+ligação ao Claude; o que lá grava ou descarrega pede autorização (ver
+[docs/assistente.md](docs/assistente.md)). Os dois usam o mesmo servidor MCP.
+
+O `pcbsim mcp` é um servidor MCP: a IA usa-o para ver a placa, escrever o `.pcb_sim`
+e correr testes, e a simulação continua a correr sem IA. Ferramentas: `inspecionar_placa`
 (MCU, conectores com o GPIO de cada pino, periféricos encontrados, peças por
 descrever), `formato`, `listar_perifericos` (o catálogo de periféricos),
 `procurar_componente` e `ler_datasheet` (índice local de componentes e datasheets),
