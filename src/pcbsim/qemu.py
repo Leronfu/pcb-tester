@@ -751,6 +751,7 @@ class QemuRunner:
         self._lock_linhas = threading.Lock()
         self._linhas = {False: deque(maxlen=40), True: deque(maxlen=40)}  # à espera da cópia na outra porta (USB ou não)
         self._sock: socket.socket | None = None
+        self._falou_usb = False  # a última linha do firmware veio do USB
         self.qmp_socket = os.path.join(self._tmp, "qmp.sock")
         self._qmp: Qmp | None = None
         self._gpio_path: str | None = None
@@ -1101,11 +1102,14 @@ class QemuRunner:
                         pass
                     return
                 minha.append(texto)
+        self._falou_usb = usb
         self.on_serial(texto)
 
     def send_serial(self, data: bytes) -> None:
-        if self._sock:
-            self._sock.sendall(data)
+        """Escreve na porta série por onde o firmware falou da última vez (UART0 ou, no S3, o USB)."""
+        sock = self._usb_sock if self._falou_usb and self._usb_sock is not None else self._sock
+        if sock is not None:
+            sock.sendall(data)
 
     def _read_trace(self) -> None:
         assert self.proc and self.proc.stderr

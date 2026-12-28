@@ -107,8 +107,7 @@ A interface usa o código do **OrcaSlicer** (a pedido do Rafael), em `src/pcbsim
   fechado; ao compilar é ao contrário. O painel rola por inteiro. Os botões de vista
   (3D / Topo / Baixo) ficam no canto da vista 3D.
 - **Abas da placa** (`ui/abas.js`), por cima da vista, no Preparar e no Simular. A ordem
-  é Placa, Energia, Cobre, Calor, Firmware, Testes; só aparecem as que estão registadas
-  (hoje Placa, Energia e Calor). Uma aba nova é um `registarAba` no fim do `app.js` e, se
+  é Placa, Energia, Cobre, Calor, Firmware, Testes. Uma aba nova é um `registarAba` no fim do `app.js` e, se
   ocupar a vista toda (`pagina: true`), uma `<section class="Pagina" id="aba-<id>">` no
   `app.html`; a placa em 3D passa então para uma miniatura no canto. `contaAba(id, n)`
   põe um número na aba.
@@ -117,6 +116,19 @@ A interface usa o código do **OrcaSlicer** (a pedido do Rafael), em `src/pcbsim
     saída do MCU no nível que mais gasta, calculado numa cópia da placa.
   - **Calor** (`POST /termica`): o mapa de temperaturas pintado na placa, as peças mais
     quentes e quanto falta a cada uma para o máximo da ficha.
+  - **Cobre** (`POST /cobre`, `corrente_cobre.py`, `ui/cobre.js`): cada pista e via com a cor da
+    corrente por secção (A/mm²), da queda desde a fonte da net ou do aquecimento (IPC-2221),
+    agora ou com tudo ligado. Uma linha da tabela mostra essa net sozinha. As correntes são as
+    da solução DC nas pistas do `.kicad_pcb`; dentro dos planos contam para a queda, mas não
+    se desenham.
+  - **Firmware** (`POST /firmware`, `estado_firmware.py`, `ui/firmware.js`): o que o código faz
+    com cada pino, o nível e a tensão dele e o que lá está na placa (também os pinos que só um
+    dos lados usa), o que o chip precisa para correr, e a porta série com uma linha para
+    escrever ao firmware (`{"linha": …}`) e o botão de reiniciar (`{"reiniciar": true}`). No
+    STM32 ainda não se escreve na porta série.
+  - **Testes** (`POST /testar`, `testar-placa.md`, `ui/testes.js`): o que falhou, o que há a
+    ver, o que ficou por testar e o que passou, e os cenários do projeto. Carregar numa linha
+    mostra a conta e leva a câmara à peça. O número na aba é o do que falhou e do que há a ver.
 - **Instrumentos**: o multímetro e o osciloscópio abrem-se à direita das abas e usam o
   mesmo painel (`.Instrumento` no `app.html`: título de 30 px, botão de fechar, cores do
   tema). Só os ecrãs têm cores próprias. O osciloscópio e o editor dos periféricos ficam

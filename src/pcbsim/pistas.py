@@ -171,9 +171,13 @@ class RedeNet:
                 i[self.indice[p]] += a
         return self.potenciais(i)
 
+    def nos(self, v: np.ndarray) -> np.ndarray:
+        """V de todos os nós das `arestas` (os pinos e os de dentro), com estas tensões nos pinos."""
+        return v if self.interior is None or not self.interior.size else np.concatenate([v, self.interior @ v])
+
     def correntes(self, v: np.ndarray) -> list[tuple[float, list[Troco]]]:
         """A corrente (A) de cada fio de pistas e vias em série, com estas tensões nos pinos."""
-        todos = v if self.interior is None or not self.interior.size else np.concatenate([v, self.interior @ v])
+        todos = self.nos(v)
         return [(float(abs(todos[a] - todos[b]) / r), ts) for a, b, r, ts in self.arestas if r > 0]
 
 

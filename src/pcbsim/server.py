@@ -24,6 +24,9 @@ STATIC = {  # mais os de estaticos.COMUNS e os de ui/orca/
     "/app.js": "ui/app.js",
     "/abas.js": "ui/abas.js",
     "/energia.js": "ui/energia.js",
+    "/cobre.js": "ui/cobre.js",
+    "/firmware.js": "ui/firmware.js",
+    "/testes.js": "ui/testes.js",
     "/occt-worker.js": "ui/occt-worker.js",
     "/vendor/three.module.min.js": "ui/vendor/three.module.min.js",
     "/vendor/OrbitControls.js": "ui/vendor/OrbitControls.js",
@@ -238,6 +241,26 @@ def serve(sim, host: str = "127.0.0.1", port: int = 0, editor=None) -> Threading
                     self._json(404, {"erro": "sem simulação"})
                     return
                 self._json(200, osciloscopio.pedido(atual, body))
+            elif path == "/cobre":
+                atual = ctx.atual()
+                r = atual.cobre(bool(body.get("tudo"))) if getattr(atual, "ambiente", None) is not None else None
+                self._json(200 if r is not None else 404, r if r is not None else {"erro": "sem o cobre da placa"})
+            elif path == "/firmware":
+                from . import estado_firmware
+
+                atual, erro = ctx.atual(), ""
+                if getattr(atual, "ambiente", None) is None:
+                    self._json(404, {"erro": "sem placa"})
+                    return
+                if body.get("reiniciar"):
+                    erro = atual.reiniciar()
+                elif isinstance(body.get("linha"), str) and len(body["linha"]) <= 500:
+                    erro = atual.escrever_serie(body["linha"])
+                if erro:
+                    self._json(409, {"erro": erro})
+                    return
+                r = estado_firmware.calcular(atual, getattr(getattr(ctx, "projeto", None), "fw", None))
+                self._json(200 if r is not None else 404, r if r is not None else {"erro": "sem placa"})
             elif path == "/energia":
                 atual = ctx.atual()
                 r = atual.fluxo(bool(body.get("tudo"))) if getattr(atual, "ambiente", None) is not None else None

@@ -3,8 +3,11 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/OrbitControls.js";
 import { VRMLLoader } from "three/addons/VRMLLoader.js";
-import { comecarAbas, emPagina, mostrarAba, quandoMudar, registarAba } from "/abas.js";
+import { abaAtual, comecarAbas, contaAba, emPagina, mostrarAba, quandoMudar, registarAba } from "/abas.js";
+import * as cobre from "/cobre.js";
 import { desenhar as desenharEnergia, watts } from "/energia.js";
+import * as firmware from "/firmware.js";
+import * as testes from "/testes.js";
 
 const $ = (id) => document.getElementById(id);
 const LED_COLORS = {
@@ -52,7 +55,7 @@ scene.add(root);
 
 function resize() {
   const caixa = emPagina() ? $("mini-placa") : view; // numa aba de página, a placa fica em miniatura
-  const w = caixa.clientWidth, h = caixa.clientHeight;
+  const w = caixa.clientWidth - (abaAtual() === "testes" ? $("testes").offsetWidth : 0), h = caixa.clientHeight;
   if (!w || !h) return; // miniatura escondida numa janela estreita
   renderer.setSize(w, h, false);
   camera.aspect = w / Math.max(h, 1);
@@ -815,7 +818,7 @@ function applyCard(card) {
   states.set(card.ref, card);
   if (card.avaria || card.modo === "nunca") markBroken(card.ref);
   // Pinos do MCU sem firmware: não são uma peça da placa 3D, ficam sempre no painel.
-  if (card.local === "placa" && card.tipo !== "adc_isolado" && card.tipo !== "pino" && !semPlaca) {
+  if (card.local === "placa" && card.tipo !== "adc_isolado" && card.tipo !== "monitor_i2c" && card.tipo !== "pino" && !semPlaca) {
     const e = byRef.get(card.ref);
     if (e) {
       if (card.tipo === "led") setLed(e, card.aceso, card.cor, card.brilho);
@@ -839,6 +842,7 @@ const CATEGORIA_ICONE = {
   botao: "entrada", interruptor: "entrada", entrada: "entrada", reset: "entrada", analogico: "entrada",
   pino: "entrada",
   ecra: "comunicacao", sensor: "comunicacao", can: "comunicacao", adc_isolado: "comunicacao",
+  monitor_i2c: "comunicacao",
 };
 const COR_CATEGORIA = {
   energia: "var(--icone-energia, #D99A2B)", saida: "var(--icone-saida, #2F7FD8)",
@@ -862,7 +866,7 @@ const TITULOS = {
   fonte: "Fonte", bateria: "Bateria", carga: "Carga no relé", led: "LED externo", sinal: "Sinal digital",
   botao: "Botão", interruptor: "Interruptor", entrada: "Entrada digital", reset: "Reset",
   analogico: "Sinal analógico", ecra: "Ecrã OLED", sensor: "Sensor",
-  can: "Nó CAN", pre_carga: "Sistema de tração", adc_isolado: "ADC isolado",
+  can: "Nó CAN", pre_carga: "Sistema de tração", adc_isolado: "ADC isolado", monitor_i2c: "Monitor de corrente",
   pino: "Pino do MCU",
 };
 const TITULOS_PLACA = { led: "LED", rele: "Relé" }; // peças da placa no painel (sem .kicad_pcb)
@@ -1179,8 +1183,8 @@ function renderExternal(card) {
         enviarEntrada(el.dataset.ref, `${campo}=${[...lista].join(",")}`);
       });
     }
-  } else if (card.tipo === "adc_isolado") {
-    ico.innerHTML = icone("adc_isolado");
+  } else if (card.tipo === "adc_isolado" || card.tipo === "monitor_i2c") {
+    ico.innerHTML = icone(card.tipo);
     v.textContent = card.texto;
     v.className = "v" + (card.firmware ? " on" : " err");
   } else {
@@ -1605,6 +1609,7 @@ async function recarregarEstado() {
   renderAvisos(s);
   if (!semPlaca) buildMarkers(s.avisos);
   mostrarEstado(s);
+  tsLer(); // outras peças ligadas aos conectores: outro resultado
   return s;
 }
 
@@ -1690,7 +1695,7 @@ function mostrarAcoes() {
 
 async function aoMudarFase(d) {
   const antes = fase;
-  if (d.fase === "a compilar") { $("serie").textContent = ""; abrirSeccao("sec-serie", true); }
+  if (d.fase === "a compilar") { $("serie").textContent = $("fw-serie").textContent = ""; abrirSeccao("sec-serie", true); }
   mostrarFase(d.fase, d.erro);
   if (d.erro) { addSerial("Erro: " + d.erro); abrirSeccao("sec-serie", true); }
   if (d.fase === "a compilar" || (d.fase === antes && !d.erro)) return;
@@ -2059,7 +2064,7 @@ renderer.domElement.addEventListener("pointerup", (ev) => {
 // ---------------------------------------------------------------------------
 // Aba Calor (câmara térmica): cor de cada peça pela temperatura (POST /termica)
 
-const ter = { aberto: false, tudo: false, t: null, pecas: {}, rotulos: [] };
+const ter = { aberto: false, tudo: false, t: null, pecas: {} };
 const TER_CORES = [[0, 0, 16], [59, 15, 112], [140, 41, 129], [222, 73, 104], [254, 159, 109], [252, 253, 191]]; // "inferno"
 
 function terCor(k) {
@@ -2188,31 +2193,36 @@ async function terLer() {
         `<td><span class="Folga"><i style="width:${uso.toFixed(0)}%"></i></span></td><td>${p.t_max_c.toFixed(0)} °C</td></tr>`;
     }).join("");
     if (foco) { const l = [...$("calor-lista").children].find((x) => x.dataset.ref === foco); if (l) l.focus({ preventScroll: true }); }
-    terRotulos(top.filter(([, p], i) => i < 3 || p.estado !== "ok").map(([ref, p]) => ({ ref, texto: `${ref} ${fmt(p.t_c)}`, classe: p.estado })));
+    rotulos(top.filter(([, p], i) => i < 3 || p.estado !== "ok").map(([ref, p]) => ({ ref, texto: `${ref} ${fmt(p.t_c)}`, classe: p.estado })));
     const sem = Object.entries(d.pecas).filter(([, p]) => p.t_c == null && p.p_w > 0.001).sort((a, b) => b[1].p_w - a[1].p_w);
     $("ter-sem").textContent = sem.length ? `A cinzento, sem ficha térmica: ${sem.slice(0, 5).map(([ref, p]) => `${ref} ${(p.p_w * 1000).toFixed(0)} mW`).join(", ")}${sem.length > 5 ? "…" : ""}` : "";
   } catch (e) { /* a janela pode estar a mudar de fase */ }
 }
 
-// O nome e a temperatura das peças mais quentes, por cima delas (seguem a câmara, ver o ciclo do desenho).
-function terRotulos(lista) {
-  $("calor-rotulos").innerHTML = lista.map((r) => `<div class="${r.classe}">${esc(r.texto)}</div>`).join("");
-  ter.rotulos = lista.map((r, i) => ({ e: byRef.get(r.ref), el: $("calor-rotulos").children[i] }));
-  for (const r of ter.rotulos) { r.w = r.el.offsetWidth; r.h = r.el.offsetHeight; }
-  terPorRotulos();
+// Textos por cima de uma peça (`ref`) ou de um ponto da placa (`ponto`, em mm): as mais quentes, as nets com mais
+// corrente, as peças dos testes. Seguem a câmara (ver o ciclo do desenho). Uma aba de cada vez: ao sair, rotulos([]).
+let postos = [];
+function rotulos(lista) {
+  $("rotulos").innerHTML = lista.map((r) => `<div class="${r.classe || ""}" ${r.cor ? `style="--cor:${r.cor}"` : ""}>${esc(r.texto)}</div>`).join("");
+  postos = lista.map((r, i) => ({ e: byRef.get(r.ref), ponto: r.ponto, el: $("rotulos").children[i] }));
+  for (const r of postos) { r.w = r.el.offsetWidth; r.h = r.el.offsetHeight; }
+  porRotulos();
 }
-const terPonto = new THREE.Vector3();
-function terPorRotulos() {
-  const w = view.clientWidth, h = view.clientHeight, postos = [];
-  for (const r of ter.rotulos) {
-    if (!r.e) { r.el.style.visibility = "hidden"; continue; }
-    const [x1, y1, x2, y2] = r.e.fp.caixa;
-    r.e.group.localToWorld(terPonto.set((x1 + x2) / 2, r.e.topo || r.e.fp.altura, (y1 + y2) / 2)).project(camera);
-    const x = ((terPonto.x + 1) / 2) * w - r.w / 2;
-    let y = ((1 - terPonto.y) / 2) * h - r.h - 16;
-    for (const p of postos) if (Math.abs(p.x + p.w / 2 - x - r.w / 2) < (p.w + r.w) / 2 && Math.abs(p.y - y) < r.h + 2) y = p.y - r.h - 3;
-    postos.push({ x, y, w: r.w });
-    r.el.style.visibility = terPonto.z < 1 ? "" : "hidden";
+const rotPonto = new THREE.Vector3();
+function porRotulos() {
+  const w = $("rotulos").clientWidth, h = $("rotulos").clientHeight, feitos = [];
+  for (const r of postos) {
+    if (!r.e && !r.ponto) { r.el.style.visibility = "hidden"; continue; }
+    if (r.e) {
+      const [x1, y1, x2, y2] = r.e.fp.caixa;
+      r.e.group.localToWorld(rotPonto.set((x1 + x2) / 2, r.e.topo || r.e.fp.altura, (y1 + y2) / 2));
+    } else root.localToWorld(rotPonto.set(r.ponto[0], 0.1, r.ponto[1]));
+    rotPonto.project(camera);
+    const x = ((rotPonto.x + 1) / 2) * w - r.w / 2;
+    let y = ((1 - rotPonto.y) / 2) * h - r.h - 16;
+    for (const p of feitos) if (Math.abs(p.x + p.w / 2 - x - r.w / 2) < (p.w + r.w) / 2 && Math.abs(p.y - y) < r.h + 2) y = p.y - r.h - 3;
+    feitos.push({ x, y, w: r.w });
+    r.el.style.visibility = rotPonto.z < 1 ? "" : "hidden";
     r.el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
   }
 }
@@ -2221,7 +2231,7 @@ function terAbrir(on) {
   ter.aberto = on;
   clearInterval(ter.t);
   if (on) { ter.t = aCada(500, terLer); terLer(); }
-  else { terRepor(); terRotulos([]); }
+  else { terRepor(); rotulos([]); }
 }
 
 // Um par de botões "Agora" / "Tudo ligado".
@@ -2285,6 +2295,316 @@ new ResizeObserver(() => { if (en.aberto && en.texto) enMostrar(); }).observe($(
 $("en-diagrama").addEventListener("click", (ev) => {
   const b = ev.target.closest("[data-ref]");
   if (b) verPeca(b.dataset.ref);
+});
+
+// ---------------------------------------------------------------------------
+// Aba Cobre: a corrente nas pistas (POST /cobre, cobre.js), por cima da placa escurecida e das peças transparentes
+
+const cob = { aberto: false, tudo: false, grandeza: "corrente", camada: "", net: null, t: null, texto: "", dados: null, grupo: new THREE.Group() };
+cob.grupo.userData.terIgnorar = true;
+
+const cobMats = new Map(); // material -> o mesmo escurecido (placa) ou transparente (peça)
+function cobMat(m, peca) {
+  if (Array.isArray(m)) return m.map((x) => cobMat(x, peca));
+  let n = cobMats.get(m);
+  if (!n) {
+    n = m.clone();
+    if (peca) Object.assign(n, { transparent: true, opacity: 0.1, depthWrite: false });
+    else if (n.color) { const c = n.color.getHSL({}); n.color.setHSL(0.6, 0.12, c.l * (c.s > 0.3 && c.l > 0.4 ? 0.55 : 0.42)); }
+    if ("metalness" in n) n.metalness = 0;
+    if (n.emissive) n.emissive.setHex(0);
+    cobMats.set(m, n);
+  }
+  return n;
+}
+
+// Chamado a cada leitura, como no Calor: os modelos 3D que chegam depois também ficam transparentes.
+function cobPintar() {
+  markers.visible = false;
+  terLuzes(false);
+  for (const b of hlBoxes.values()) b.userData.terIgnorar = true;
+  markers.traverse((o) => (o.userData.terIgnorar = true));
+  root.traverse((o) => {
+    if (!o.isMesh || o.userData.terIgnorar || o.userData.terOrig) return;
+    o.userData.terOrig = o.material;
+    o.material = cobMat(o.material, !!o.userData.ref);
+  });
+}
+
+function cobLimpar() {
+  for (const m of cob.grupo.children) { m.geometry.dispose(); m.material.dispose(); m.dispose(); }
+  cob.grupo.clear();
+}
+
+// Cada pista é uma caixa com as pontas redondas e cada via um disco; o que leva mais fica por cima.
+function cobDesenhar(d, fim) {
+  cobLimpar();
+  root.add(cob.grupo);
+  const g = cobre.GRANDEZAS[cob.grandeza], T0 = cobre.TROCO, o = new THREE.Object3D(), c = new THREE.Color();
+  const vistos = d.trocos.filter((t) => cobre.naCamada(t, cob.camada)).sort((a, b) => a[g.campo] - b[g.campo]);
+  const grupos = { cima: vistos.filter((t) => t[T0.tipo] === "via" || t[T0.camada] === "F.Cu"), resto: vistos.filter((t) => t[T0.tipo] !== "via" && t[T0.camada] !== "F.Cu") };
+  for (const [nome, ts] of Object.entries(grupos)) {
+    if (!ts.length) continue;
+    const apagado = nome === "resto" && !cob.camada; // as camadas de baixo veem-se através da placa
+    const mat = () => new THREE.MeshBasicMaterial({ toneMapped: false, transparent: true, opacity: apagado ? 0.6 : 1, depthTest: false, depthWrite: false });
+    const pistas = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 0.03, 1), mat(), ts.length);
+    const pontas = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.5, 0.5, 0.03, 16), mat(), ts.length * 2);
+    let np = 0, nd = 0;
+    for (const t of ts) {
+      const [x1, y1, x2, y2] = t[T0.p], via = t[T0.tipo] === "via", w = t[T0.largura] * (via ? 1.5 : 1.25), so = cob.net && d.nets[t[T0.net]].net !== cob.net;
+      const [r, v, b] = cobre.cor((t[g.campo] * g.k) / fim);
+      c.setRGB(r / 255, v / 255, b / 255, THREE.SRGBColorSpace);
+      if (so) c.multiplyScalar(0.18);
+      if (!via) {
+        o.position.set((x1 + x2) / 2, 0.06, (y1 + y2) / 2);
+        o.rotation.set(0, -Math.atan2(y2 - y1, x2 - x1), 0);
+        o.scale.set(Math.max(Math.hypot(x2 - x1, y2 - y1), 0.001), 1, w);
+        o.updateMatrix();
+        pistas.setMatrixAt(np, o.matrix); pistas.setColorAt(np++, c);
+      }
+      o.rotation.set(0, 0, 0);
+      o.scale.set(w, 1, w);
+      for (const [x, y] of via ? [[x1, y1]] : [[x1, y1], [x2, y2]]) {
+        o.position.set(x, 0.06, y);
+        o.updateMatrix();
+        pontas.setMatrixAt(nd, o.matrix); pontas.setColorAt(nd++, c);
+      }
+    }
+    pistas.count = np; pontas.count = nd;
+    for (const m of [pistas, pontas]) {
+      m.renderOrder = apagado ? 20 : 21;
+      m.frustumCulled = false; // a esfera que os envolve é a de uma só caixa
+      m.userData.terIgnorar = true;
+      m.raycast = () => {};
+      cob.grupo.add(m);
+    }
+  }
+}
+
+function cobMostrar() {
+  const d = cob.dados, g = cobre.GRANDEZAS[cob.grandeza];
+  if (cob.net && !(d && d.nets.some((n) => n.net === cob.net))) cob.net = null;
+  $("cb-quando").textContent = cob.tudo ? "tudo ligado" : "agora";
+  $("cb-unidade").textContent = g.nota;
+  if (!d || !d.nets.length) {
+    cobLimpar();
+    rotulos([]);
+    $("cobre-lista").innerHTML = "";
+    $("cb-max").textContent = "—";
+    $("cb-nota").textContent = d ? "Não passa corrente nas pistas agora." : "Esta placa abriu-se sem .kicad_pcb: não há cobre para ver.";
+    return;
+  }
+  const cams = cobre.camadas(d);
+  if (cob.camada && !cams.includes(cob.camada)) cob.camada = "";
+  $("cb-camadas").hidden = cams.length < 2;
+  const foco = document.activeElement, noCam = foco && foco.closest("#cb-camadas") ? foco.dataset.c : null, naNet = foco && foco.dataset.net;
+  $("cb-camadas").innerHTML = ["", ...cams].map((c) => `<button type="button" data-c="${esc(c)}" class="${c === cob.camada ? "sel" : ""}" aria-pressed="${c === cob.camada}">${esc(c || "Todas")}</button>`).join("");
+  const fim = cobre.fimDaEscala(Math.max(...d.trocos.map((t) => t[g.campo] * g.k), 0), g.minimo);
+  $("cb-max").textContent = `${fim} ${g.unidade}`;
+  $("cobre-lista").innerHTML = cobre.linhas(d, cob.grandeza, fim, cob.net);
+  $("cb-nota").textContent = cobre.nota(d);
+  if (noCam != null) { const b = [...$("cb-camadas").children].find((x) => x.dataset.c === noCam); if (b) b.focus(); }
+  if (naNet) { const l = [...$("cobre-lista").children].find((x) => x.dataset.net === naNet); if (l) l.focus({ preventScroll: true }); }
+  cobDesenhar(d, fim);
+  const nomes = cob.net ? d.nets.filter((n) => n.net === cob.net) : d.nets.filter((n) => !n.massa).slice(0, 4);
+  rotulos(nomes.filter((n) => n.ponto).map((n) => ({ ponto: n.ponto, texto: `${n.nome} ${cobre.amperes(n.i_a)}`, cor: "var(--fg-color-label)" })));
+}
+
+async function cobLer() {
+  if (!cob.aberto) return;
+  try {
+    const tudo = cob.tudo;
+    const r = await fetch("/cobre", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ tudo }) });
+    const texto = r.ok ? await r.text() : "null";
+    if (!cob.aberto || tudo !== cob.tudo) return;
+    cobPintar();
+    if (texto === cob.texto) return;
+    cob.texto = texto;
+    cob.dados = JSON.parse(texto);
+    cobMostrar();
+  } catch (e) { /* a janela pode estar a mudar de fase */ }
+}
+
+function cobAbrir(on) {
+  cob.aberto = on;
+  clearInterval(cob.t);
+  if (on) { cob.texto = ""; cob.t = aCada(1000, cobLer); cobLer(); return; }
+  cobLimpar();
+  cob.grupo.removeFromParent();
+  markers.visible = true;
+  terRepor();
+  rotulos([]);
+}
+modoTudo("cb-modo", (tudo) => { cob.tudo = tudo; cobLer(); });
+$("cb-grandeza").addEventListener("click", (ev) => {
+  const b = ev.target.closest("button");
+  if (!b) return;
+  cob.grandeza = b.dataset.g;
+  $("cb-grandeza").querySelectorAll("button").forEach((x) => { x.classList.toggle("sel", x === b); x.setAttribute("aria-pressed", String(x === b)); });
+  cobMostrar();
+});
+$("cb-camadas").addEventListener("click", (ev) => {
+  const b = ev.target.closest("button");
+  if (b) { cob.camada = b.dataset.c; cobMostrar(); }
+});
+function cobNet(ev) {
+  const l = ev.target.closest("tr");
+  if (!l || (ev.type === "keydown" && ev.key !== "Enter")) return;
+  cob.net = cob.net === l.dataset.net ? null : l.dataset.net;
+  cobMostrar();
+}
+$("cobre-lista").addEventListener("click", cobNet);
+$("cobre-lista").addEventListener("keydown", cobNet);
+
+// ---------------------------------------------------------------------------
+// Aba Firmware: os pinos, porque é que o chip corre (ou não) e a porta série (POST /firmware, firmware.js)
+
+const fw = { aberto: false, t: null, texto: "" };
+
+async function fwPedir(corpo) {
+  const r = await fetch("/firmware", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(corpo) });
+  return { ok: r.ok, texto: await r.text() };
+}
+
+async function fwLer() {
+  if (!fw.aberto) return;
+  try {
+    const { ok, texto } = await fwPedir({});
+    if (!ok || !fw.aberto || texto === fw.texto) return;
+    fw.texto = texto;
+    fwMostrar(JSON.parse(texto));
+  } catch (e) { /* a janela pode estar a mudar de fase */ }
+}
+
+function fwMostrar(d) {
+  $("fw-titulo").textContent = d.titulo;
+  $("fw-sub").textContent = d.motivo || [d.modelo, d.fonte].filter(Boolean).join(" · ");
+  $("fw-reiniciar").hidden = !d.reiniciar;
+  $("fw-reiniciar").textContent = `Reiniciar o ${d.chip || "MCU"}`;
+  for (const id of ["fw-pinos-quadro", "fw-provas-quadro", "fw-serie-quadro"]) $(id).hidden = !d.mcu;
+  if (!d.mcu) return;
+  $("fw-conta").textContent = `${d.pinos.length} de ${d.total}`;
+  const foco = $("fw-pinos").contains(document.activeElement) ? [...$("fw-pinos").querySelectorAll("button")].indexOf(document.activeElement) : -1;
+  $("fw-pinos").innerHTML = firmware.pinos(d);
+  if (foco >= 0) { const b = $("fw-pinos").querySelectorAll("button")[foco]; if (b) b.focus({ preventScroll: true }); }
+  $("fw-nota").textContent = firmware.nota(d);
+  $("fw-provas").innerHTML = firmware.provas(d);
+  $("fw-linha").disabled = $("fw-enviar").disabled = !!d.serie;
+  $("fw-linha").placeholder = d.serie ? d.serie.slice(0, 1).toUpperCase() + d.serie.slice(1) : "Escreve uma linha para o firmware";
+}
+
+function fwAbrir(on) {
+  fw.aberto = on;
+  clearInterval(fw.t);
+  if (!on) return;
+  fw.texto = "";
+  fw.t = aCada(500, fwLer);
+  fwLer();
+  $("fw-serie").scrollTop = $("fw-serie").scrollHeight;
+}
+async function fwMandar(corpo) {
+  try {
+    const { ok, texto } = await fwPedir(corpo);
+    $("fw-envia-erro").textContent = ok ? "" : `Não foi possível: ${JSON.parse(texto).erro}.`;
+    return ok;
+  } catch (e) {
+    $("fw-envia-erro").textContent = "Não foi possível: a simulação não respondeu.";
+    return false;
+  }
+}
+$("fw-reiniciar").addEventListener("click", () => fwMandar({ reiniciar: true }));
+$("fw-envia").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const linha = $("fw-linha").value;
+  if (linha && await fwMandar({ linha })) { addSerial("› " + linha); $("fw-linha").value = ""; }
+});
+$("fw-pinos").addEventListener("click", (ev) => {
+  const b = ev.target.closest("[data-ref]");
+  if (b) verPeca(b.dataset.ref);
+});
+
+// ---------------------------------------------------------------------------
+// Aba Testes: as verificações da placa e os cenários do firmware (POST /testar, testes.js)
+
+const ts = { aberto: false, dados: null, sel: null, abertas: new Set(), t: null, texto: "" };
+
+async function tsLer(corpo = {}) {
+  clearTimeout(ts.t);
+  try {
+    const r = await fetch("/testar", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(corpo) });
+    const texto = await r.text(), d = JSON.parse(texto);
+    if (!r.ok) {
+      ts.dados = null; ts.texto = "";
+      contaAba("testes", 0);
+      $("ts-titulo").textContent = `Não foi possível testar: ${d.erro || "erro " + r.status}.`;
+      $("ts-contas").innerHTML = $("ts-listas").innerHTML = $("ts-cenarios").textContent = "";
+      return;
+    }
+    if (d.cenarios.a_correr) ts.t = setTimeout(tsLer, 1000);
+    ts.quando = new Date().toLocaleTimeString("pt-PT", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+    if (texto === ts.texto) { tsMostrar(); return; }
+    const antes = ts.sel != null && ts.dados ? ts.dados.provas[ts.sel] : null; // a linha aberta continua aberta
+    ts.texto = texto; ts.dados = d;
+    ts.sel = antes ? d.provas.findIndex((p) => p.area === antes.area && p.titulo === antes.titulo && p.motivo === antes.motivo) : null;
+    if (ts.sel === -1) ts.sel = null;
+    contaAba("testes", d.contagem.falhou + d.contagem.ver);
+    tsMostrar();
+  } catch (e) { $("ts-titulo").textContent = "Não foi possível testar: a NeoSim não respondeu."; }
+}
+
+function tsMostrar() {
+  const d = ts.dados;
+  if (!d) return;
+  $("ts-titulo").textContent = d.veredicto;
+  $("ts-contas").innerHTML = testes.contas(d);
+  const foco = $("ts-listas").contains(document.activeElement) ? document.activeElement.dataset.i : null, topo = $("ts-listas").scrollTop;
+  $("ts-listas").innerHTML = testes.listas(d, ts.sel, ts.abertas);
+  $("ts-listas").scrollTop = topo;
+  if (foco != null) { const b = $("ts-listas").querySelector(`[data-i="${foco}"]`); if (b) b.focus({ preventScroll: true }); }
+  $("ts-cenarios").textContent = testes.cenarios(d.cenarios) || `Testado às ${ts.quando}.`;
+  $("ts-correr").hidden = !d.cenarios.nomes.length;
+  $("ts-correr").disabled = $("ts-testar").disabled = d.cenarios.a_correr;
+  tsRotulos();
+}
+
+function tsRotulos() {
+  if (ts.aberto) rotulos(ts.dados ? testes.assinaladas(ts.dados, ts.sel).map((x) => ({ ref: x.ref, texto: x.ref, classe: x.estado })) : []);
+}
+
+function tsAbrir(on) {
+  ts.aberto = on;
+  focusAnim = null;
+  if (on) { // a vista estreita: a placa inteira à esquerda, e ao sair a câmara volta ao sítio
+    ts.vista = { p: camera.position.clone(), t: controls.target.clone(), u: camera.up.clone(), v: (document.querySelector("#vistas .sel") || {}).dataset };
+    frame("iso");
+    tsMostrar();
+    tsLer();
+    return;
+  }
+  rotulos([]);
+  camera.position.copy(ts.vista.p); controls.target.copy(ts.vista.t); camera.up.copy(ts.vista.u);
+  controls.update();
+  document.querySelectorAll("#vistas button").forEach((b) => b.classList.toggle("sel", !!ts.vista.v && b.dataset.v === ts.vista.v.v));
+}
+$("ts-testar").addEventListener("click", () => tsLer());
+$("ts-correr").addEventListener("click", () => tsLer({ correr: true }));
+$("ts-contas").addEventListener("click", (ev) => {
+  const b = ev.target.closest("[data-ir]"), alvo = b && $(`ts-${b.dataset.ir}`);
+  if (alvo) alvo.scrollIntoView({ block: "start" });
+});
+$("ts-listas").addEventListener("toggle", (ev) => {
+  const a = ev.target.dataset.area;
+  if (a) ts.abertas[ev.target.open ? "add" : "delete"](a);
+}, true);
+$("ts-listas").addEventListener("click", (ev) => {
+  const b = ev.target.closest("[data-i]");
+  if (!b) return;
+  const i = Number(b.dataset.i), p = ts.dados.provas[i];
+  ts.sel = ts.sel === i ? null : i;
+  tsMostrar();
+  if (ts.sel == null) { focusAnim = null; frame("iso"); return; }
+  const pontos = [...(p.pontos || []), ...(p.linhas || []).flatMap(([x1, y1, x2, y2]) => [[x1, y1], [x2, y2]])];
+  if (pontos.length) focarPontos(pontos); else if (p.refs.length) verPeca(p.refs[0]);
 });
 
 // ---------------------------------------------------------------------------
@@ -2596,11 +2916,12 @@ window.addEventListener("resize", () => osc.aberto && oscDesenhar());
 // Arranque
 
 function addSerial(line) {
-  const pre = $("serie");
-  const atBottom = pre.scrollTop + pre.clientHeight >= pre.scrollHeight - 4;
-  pre.textContent += line + "\n";
-  if (pre.textContent.length > 60000) pre.textContent = pre.textContent.slice(-40000);
-  if (atBottom) pre.scrollTop = pre.scrollHeight;
+  for (const pre of [$("serie"), $("fw-serie")]) { // o Monitor série ao lado e a aba Firmware
+    const atBottom = pre.scrollTop + pre.clientHeight >= pre.scrollHeight - 4;
+    pre.textContent += line + "\n";
+    if (pre.textContent.length > 60000) pre.textContent = pre.textContent.slice(-40000);
+    if (atBottom) pre.scrollTop = pre.scrollHeight;
+  }
 }
 
 function setRunning(on, texto) {
@@ -2692,6 +3013,13 @@ function markBroken(ref) {
 }
 
 let focusAnim = null;
+// Leva a câmara a um grupo de pontos da placa (mm).
+function focarPontos(pts) {
+  const cx = pts.reduce((s, p) => s + p[0], 0) / pts.length, cz = pts.reduce((s, p) => s + p[1], 0) / pts.length;
+  const dist = Math.max(3.2 * Math.max(...pts.map((p) => Math.hypot(p[0] - cx, p[1] - cz))), 45), target = new THREE.Vector3(cx, 0, cz).add(root.position);
+  focusAnim = { from: { t: controls.target.clone(), p: camera.position.clone() }, to: { t: target, p: target.clone().add(new THREE.Vector3(dist * 0.25, dist, dist * 0.55)) }, t0: performance.now(), ms: 450 };
+  camera.up.set(0, 1, 0);
+}
 function focusOn(i) {
   const m = markerList[i];
   const escolhido = document.querySelector(`#avisos li[data-i="${i}"]`);
@@ -2804,6 +3132,7 @@ async function init() {
   s.serie.forEach(addSerial);
   carregarConfig().catch(() => {});
   ligarApi();
+  tsLer(); // o número na aba Testes
 
   const tratar = (ev) => {
     if (ev.tipo === "fase") { aoMudarFase(ev.dados); return; }
@@ -2848,8 +3177,14 @@ resize();
 registarAba({ id: "placa", nome: "Placa", dica: "A placa em 3D, como vai ser fabricada", icone: '<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5l8 4.5 8-4.5M12 12v9"/>' });
 registarAba({ id: "energia", nome: "Energia", dica: "Por onde passa a potência, das fontes às peças", pagina: true, icone: '<path d="M13 2 5 13.5h6L10 22l9-12h-6.5z"/>',
   abrir: () => enAbrir(true), fechar: () => enAbrir(false) });
+registarAba({ id: "cobre", nome: "Cobre", dica: "A corrente em cada pista, a queda e o aquecimento", icone: '<circle cx="5" cy="18" r="2.6"/><circle cx="19" cy="6" r="2.6"/><path d="M7.6 18H12l3-3V9l1.4-1.6"/>',
+  abrir: () => cobAbrir(true), fechar: () => cobAbrir(false) });
 registarAba({ id: "calor", nome: "Calor", dica: "A temperatura da placa e de cada peça (regime permanente)", icone: '<path d="M14 14.5V5a2.5 2.5 0 0 0-5 0v9.5a4.5 4.5 0 1 0 5 0z"/><path d="M11.5 9v8.5"/>',
   abrir: () => terAbrir(true), fechar: () => terAbrir(false) });
+registarAba({ id: "firmware", nome: "Firmware", dica: "Os pinos do MCU, porque é que corre e a porta série", pagina: true, icone: '<rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/>',
+  abrir: () => fwAbrir(true), fechar: () => fwAbrir(false) });
+registarAba({ id: "testes", nome: "Testes", dica: "O que falhou, o que há a ver e o que ficou por testar nesta placa", icone: '<path d="m3 6 1.8 1.8L8 4.5M3 13l1.8 1.8L8 11.5"/><path d="M12 6h9M12 13h9M12 20h9M4 20h2.5"/>',
+  abrir: () => tsAbrir(true), fechar: () => tsAbrir(false) });
 quandoMudar(resize);
 $("mini-placa").addEventListener("click", () => mostrarAba("placa"));
 comecarAbas();
@@ -2864,7 +3199,7 @@ renderer.setAnimationLoop((now) => {
   const pulse = 1 + 0.18 * Math.sin((now || 0) / 180);
   for (const o of markers.children) if (o.userData.pulse) o.scale.setScalar(pulse);
   controls.update();
-  if (ter.aberto) terPorRotulos();
+  if (postos.length) porRotulos();
   renderer.render(scene, camera);
 });
 init().catch((e) => { $("loading").textContent = "Erro ao carregar a placa: " + e; console.error(e); });
