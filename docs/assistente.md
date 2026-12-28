@@ -40,8 +40,9 @@ Fonte: <https://code.claude.com/docs/en/legal-and-compliance>, lida a 28 dez 202
 
 - A sessão inicia-se no próprio Claude Code (`claude auth login`, que o painel abre no Terminal). A NeoSim não pede,
   não lê nem guarda credenciais, e não tem nenhum "entrar com o Claude" seu.
-- O uso conta para os limites da subscrição de quem iniciou a sessão. Se houver uma `ANTHROPIC_API_KEY` no ambiente,
-  o Claude Code usa-a e é paga à parte; o painel diz qual está em uso.
+- O uso conta para os limites da subscrição de quem iniciou a sessão. Se o Claude Code estiver a
+  usar uma chave da API (no ambiente, ou de um início de sessão com a consola), cada mensagem é paga à parte. O painel
+  avisa e tem um botão para entrar com a subscrição.
 - O programa não pode ser modificado nem perder nenhuma forma de autenticação.
 - Pode dizer-se que a app corre o Claude Code, mas "Claude" não pode dar nome a uma função nem ao logótipo. Por isso o
   painel se chama Assistente.

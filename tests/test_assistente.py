@@ -17,7 +17,7 @@ if a[:2] == ["auth", "status"]:
     print(json.dumps({"loggedIn": "FALSO_SEM_SESSAO" not in os.environ, "authMethod": os.environ.get("FALSO_METODO", "claude.ai"), "subscriptionType": "pro"})); sys.exit()
 entrada = sys.stdin.read()
 with open(os.environ["FALSO_REGISTO"], "a") as f:
-    f.write(json.dumps({"args": a, "entrada": entrada, "cwd": os.getcwd()}) + "\n")
+    f.write(json.dumps({"args": a, "entrada": entrada, "cwd": os.getcwd(), "user": os.environ.get("USER")}) + "\n")
 def ev(**k): print(json.dumps({"session_id": "s1", **k}), flush=True)
 ev(type="system", subtype="init", mcp_servers=[{"name": "pcbsim", "status": "connected"}])
 if "DEMORA" in entrada:
@@ -78,7 +78,8 @@ def test_autorizacao_vale_para_uma_resposta(conversa):
         conversa.autorizar()
 
 
-def test_so_as_ferramentas_do_pcbsim(conversa):
+def test_so_as_ferramentas_do_pcbsim(conversa, monkeypatch):
+    monkeypatch.delenv("USER", raising=False)  # uma app pode arrancar sem ele, e o Porta-chaves precisa dele
     conversa.enviar("/config x=y")
     _acabar(conversa)
     c = conversa.corridas()[0]
@@ -86,6 +87,7 @@ def test_so_as_ferramentas_do_pcbsim(conversa):
     assert args[args.index("--tools") + 1] == ""
     assert {"--restricted", "--strict-mcp-config"} <= set(args)
     assert args[args.index("--permission-mode") + 1] == "dontAsk"
+    assert c["user"]
     assert c["cwd"].endswith("assistente")
     assert c["entrada"].startswith("<estado_neosim>")  # e não um comando do Claude Code
     assert c["entrada"].count("</estado_neosim>") == 1  # a porta série não fecha o bloco

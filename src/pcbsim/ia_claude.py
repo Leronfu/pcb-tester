@@ -49,6 +49,16 @@ def _versao(texto: str) -> tuple[int, ...]:
     return tuple(int(x) for x in m.groups()) if m else ()
 
 
+def _ambiente() -> dict:
+    """O ambiente da janela com o `USER`: sem ele o Claude Code não encontra a sessão no Porta-chaves do Mac."""
+    amb = dict(os.environ)
+    if not amb.get("USER"):
+        import pwd
+
+        amb["USER"] = pwd.getpwuid(os.getuid()).pw_name
+    return amb
+
+
 def _exigir() -> str:
     exe = encontrar()
     if exe is None:
@@ -73,7 +83,7 @@ class ClaudeCode:
             r.update(versao=".".join(map(str, v)), antigo=v < VERSAO_MINIMA)
             s = json.loads(self._correr(exe, "auth", "status") or "{}")
             r["sessao"] = bool(s.get("loggedIn"))
-            # Uma chave da API no ambiente ganha à subscrição e é paga à parte: tem de se ver.
+            # Uma chave da API (do ambiente ou do início de sessão) é paga à parte: tem de se ver.
             r["paga_a_parte"] = str(s.get("authMethod") or "").startswith("api_key")
             plano = str(s.get("subscriptionType") or "")
             r["conta"] = "chave da API" if r["paga_a_parte"] else f"plano {plano.capitalize()}" if plano else ""
@@ -83,7 +93,7 @@ class ClaudeCode:
 
     @staticmethod
     def _correr(exe: str, *args: str) -> str:
-        return subprocess.run([exe, *args], cwd=pasta(), capture_output=True, text=True, timeout=20, stdin=subprocess.DEVNULL).stdout
+        return subprocess.run([exe, *args], cwd=pasta(), env=_ambiente(), capture_output=True, text=True, timeout=20, stdin=subprocess.DEVNULL).stdout
 
     def entrar(self) -> None:
         """Abre o Terminal com o `claude auth login`: a sessão inicia-se no Claude Code, não aqui."""
@@ -120,7 +130,7 @@ class _Resposta:
         self._entrada = entrada
         self._erros = tempfile.TemporaryFile("w+", encoding="utf-8", errors="replace")
         try:
-            self._p = subprocess.Popen(args, cwd=pasta(), stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=self._erros,
+            self._p = subprocess.Popen(args, cwd=pasta(), env=_ambiente(), stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=self._erros,
                                        text=True, encoding="utf-8", errors="replace")
         except OSError as e:
             self._erros.close()

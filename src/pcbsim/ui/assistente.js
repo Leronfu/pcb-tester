@@ -101,7 +101,11 @@ function vazio() {
     linha.append(entrar, verificar); v.append(linha);
   } else {
     v.append(el("p", "", `O ${c.nome} vê o projeto aberto, os avisos e a porta série, e pode medir na placa. Para gravar ou descarregar alguma coisa, pede-te autorização.`),
-      el("p", "", `Cada mensagem leva dados da placa para ${c.destino} e ` + (c.paga_a_parte ? "é paga pela chave da API que está no ambiente, não pela tua subscrição." : "conta para os limites da tua conta.")));
+      el("p", "", `Cada mensagem leva dados da placa para ${c.destino} e ` + (c.paga_a_parte ? `é paga à parte: o ${c.programa} está a usar uma chave da API, não a tua subscrição.` : "conta para os limites da tua conta.")));
+    if (c.paga_a_parte) {
+      const trocar = el("button", "mini", "Usar a minha subscrição"); trocar.title = "Abre o Terminal com o início de sessão. Substitui a sessão atual do " + c.programa + " neste computador.";
+      trocar.onclick = () => agir("/assistente/entrar"); linha.append(trocar, verificar); v.append(linha);
+    }
     for (const i of IDEIAS) { const b = el("button", "ideia", i); b.onclick = () => agir("/assistente/enviar", { texto: i }); v.append(b); }
   }
   return v;
