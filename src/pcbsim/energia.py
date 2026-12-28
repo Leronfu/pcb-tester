@@ -437,9 +437,11 @@ class Energia:
             if lig.tipo != "regulador":
                 passagens[lig.chave] = i
             else:
+                # O calor é a perda a passar a corrente mais o consumo próprio (`iq`), que `_subir` já tira à entrada.
+                perda = vout * i * (1 / lig.eficiencia - 1) if lig.eficiencia > 0 else max(vin - vout, 0) * i
                 reguladores[lig.ref] = {
                     "entrada": lig.entrada, "saida": lig.saida, "vin": round(vin, 3), "vout": round(vout, 3),
-                    "corrente_ma": round(i * 1000, 2), "potencia_w": round(vout * i * (1 / lig.eficiencia - 1) if lig.eficiencia > 0 else max(vin - vout, 0) * i, 3),
+                    "corrente_ma": round(i * 1000, 2), "potencia_w": round(perda + max(vin, 0.0) * lig.iq, 4),
                     "fora_de_regulacao": vout < lig.vout - 0.02,
                 }
                 if lig.i_max and i > lig.i_max:

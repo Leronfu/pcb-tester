@@ -219,8 +219,8 @@ class _Placa:
                 tira(lig.ref, lig.entrada, i, *_PAPEIS_SERIE)
                 tira(lig.ref, lig.saida, -i, *_PAPEIS_SERIE)
         for ref, d in (est.reguladores if est is not None else {}).items():
-            lig, i = self.passa.get(ref), d["corrente_ma"] / 1e3
-            i_ent = (d["vout"] * i + d["potencia_w"]) / d["vin"] + (lig.iq if lig is not None else 0.0) if d["vin"] > 0 else 0.0
+            i = d["corrente_ma"] / 1e3
+            i_ent = (d["vout"] * i + d["potencia_w"]) / d["vin"] if d["vin"] > 0 else 0.0  # o calor já traz o consumo próprio
             tira(ref, d["entrada"], i_ent, "entrada")
             tira(ref, d["saida"], -i, "saida")
             if (m := self.massa_de(ref)) is not None:
