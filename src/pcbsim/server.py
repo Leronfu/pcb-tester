@@ -237,6 +237,10 @@ def serve(sim, host: str = "127.0.0.1", port: int = 0, editor=None) -> Threading
                     self._json(404, {"erro": "sem simulação"})
                     return
                 self._json(200, osciloscopio.pedido(atual, body))
+            elif path == "/energia":
+                atual = ctx.atual()
+                r = atual.fluxo(bool(body.get("tudo"))) if getattr(atual, "ambiente", None) is not None else None
+                self._json(200 if r is not None else 404, r if r is not None else {"erro": "sem placa"})
             elif path == "/termica":
                 from . import termica
 
@@ -254,10 +258,6 @@ def serve(sim, host: str = "127.0.0.1", port: int = 0, editor=None) -> Threading
                 if body.get("mapa") and ult is not None:
                     r["mapa"] = ult.mapa(ta)
                 self._json(200, r)
-            elif path == "/energia":
-                atual = ctx.atual()
-                r = atual.fluxo(bool(body.get("tudo"))) if getattr(atual, "ambiente", None) is not None else None
-                self._json(200 if r is not None else 404, r if r is not None else {"erro": "sem placa"})
             elif path == "/fase" and ctx.fases:
                 r = ctx.mudar_fase(str(body.get("fase") or ""))
                 self._json(400 if r.get("erro") else 200, r)
