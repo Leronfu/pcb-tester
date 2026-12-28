@@ -34,7 +34,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from urllib.parse import quote
 
-from . import biblioteca, board, cli, espaco, estaticos, firmware, inicio, kicad, projeto_sim, qemu, renode, server
+from . import assistente, biblioteca, board, cli, espaco, estaticos, firmware, inicio, kicad, projeto_sim, qemu, renode, server
 from .sim import Evento, Preparacao, Simulacao
 
 api_atual: Api | None = None  # a da janela aberta (o app_mac abre nela os ficheiros do Finder)
@@ -178,6 +178,7 @@ class Aplicacao:
         self.espera_s = ESPERA_MUDANCAS_S
         self.url_inicio = ""
         self.url_projeto = ""
+        self.assistente = assistente.Assistente(self.estado)  # a conversa com a IA (só arranca se a usarem)
 
     # --- o que o servidor usa ----------------------------------------------
     @property
@@ -297,6 +298,7 @@ class Aplicacao:
 
     def fechar(self) -> None:
         """A janela fechou: para tudo."""
+        self.assistente.fechar()
         self._fim.set()
         self._acordar.set()
         with self.lock:

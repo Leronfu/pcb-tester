@@ -7,6 +7,7 @@
 <!-- Cores, botões e barra de separadores do OrcaSlicer (ver orca/ORIGEM.md e barra.css). -->
 <link rel="stylesheet" href="/orca/global.css">
 <link rel="stylesheet" href="/barra.css">
+<link rel="stylesheet" href="/assistente.css">
 <script type="importmap">
 { "imports": { "three": "/vendor/three.module.min.js", "three/addons/OrbitControls.js": "/vendor/OrbitControls.js", "three/addons/VRMLLoader.js": "/vendor/VRMLLoader.js" } }
 </script>
@@ -376,6 +377,7 @@
     <button class="Separador Sel" id="sep-simular" title="Simular: compila o firmware e corre-o no QEMU"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4v16l13-8z"/></svg><span>Simular</span></button>
     <div class="Espaco"></div>
     <div class="Lado">
+      <button class="BotaoBarra" id="assistente-abrir" hidden aria-expanded="false" title="Conversar com a tua IA sobre esta placa">Assistente</button>
       <span class="pill" id="tempo">0,0 s</span>
       <span class="pill" id="estado">a ligar</span>
       <button class="BotaoBarra" id="abrir" hidden>Abrir…</button>
@@ -518,5 +520,6 @@
   </aside>
 </div>
 <script type="module" src="/app.js"></script>
+<script type="module" src="/assistente.js"></script>
 </body>
 </html>
