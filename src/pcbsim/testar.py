@@ -69,11 +69,13 @@ class Cenario:
     avarias: list[str] = field(default_factory=list)
     ignorar_erros: list[str] = field(default_factory=list)
     espera: list[dict] = field(default_factory=list)
+    explorar: bool = False  # só para ver o que acontece (`explorar`): sem esperas, com as tensões de `ver`
+    ver: list[str] = field(default_factory=list)  # nets de que se quer o mínimo, o máximo e o valor no fim
 
     @property
     def simula(self) -> bool:
         """Só com `aviso` e `resistencia`, basta a placa parada: não se simula nada."""
-        return any(not _parada(e) for e in self.espera)
+        return self.explorar or any(not _parada(e) for e in self.espera)
 
 
 def _numero(v, onde: str) -> float:
@@ -500,10 +502,11 @@ def correr_cenario(projeto: Path, c: Cenario, flash: Path | None, *, rapido: boo
     falhas: list[str] = []
     notas: list[str] = []
     esperas: list[dict] = []
+    visto: dict = {}  # como ficou a placa no fim (`_correr`)
 
     def fim(simulado: float = 0.0) -> dict:
         return {"nome": c.nome, "passou": not falhas and all(e["passou"] for e in esperas), "falhas": falhas, "notas": notas,
-                "esperas": esperas, "simulado_s": round(simulado, 3)}
+                "esperas": esperas, "simulado_s": round(simulado, 3), **visto}
 
     with tempfile.TemporaryDirectory(prefix="pcbsim-cen-") as tmp:
         cfg, sch, pcb, _, usar, nl = _ler_projeto(projeto, sem_cli)
@@ -549,10 +552,10 @@ def correr_cenario(projeto: Path, c: Cenario, flash: Path | None, *, rapido: boo
         else:
             notas.append("sem firmware: os pinos do MCU só mudam com as entradas do cenário")
         _provar_entradas(amb, c)
-        return _correr(amb, cfg, c, flash, rapido, passo_ms, falhas, notas, esperas, ignora, fim, diz)
+        return _correr(amb, cfg, c, flash, rapido, passo_ms, falhas, notas, esperas, ignora, fim, diz, visto)
 
 
-def _correr(amb, cfg, c, flash, rapido, passo_ms, falhas, notas, esperas, ignora, fim, diz) -> dict:
+def _correr(amb, cfg, c, flash, rapido, passo_ms, falhas, notas, esperas, ignora, fim, diz, visto) -> dict:
     from . import cli
 
     sim = _simulacao(amb, cfg, flash, rapido, passo_ms)
@@ -596,6 +599,14 @@ def _correr(amb, cfg, c, flash, rapido, passo_ms, falhas, notas, esperas, ignora
                     raise ErroCenario(f"CAN {e['can']!r}: o ID escreve-se em hexadecimal (ex.: 101)") from None
             vigias.append(None)
 
+    tensoes: dict[str, dict] = {}
+    for net in c.ver:
+        ponta = sim.ponta_v(net)
+        if ponta is None:
+            raise ErroCenario(f"não há a net {net} no circuito desta placa")
+        nets.append(ponta)
+        tensoes[net] = {"ponta": ponta, "min_v": None, "max_v": None, "fim_v": None}
+
     def ouvir(ev):
         d = ev.dados
         if ev.tipo == "serie":
@@ -614,6 +625,9 @@ def _correr(amb, cfg, c, flash, rapido, passo_ms, falhas, notas, esperas, ignora
             for v in vigias:
                 if v is not None:
                     v.passo(t)
+            for d in tensoes.values():
+                if (x := sim.tensao_da_net(d["ponta"])) is not None:
+                    d.update(min_v=min(x, d["min_v"] if d["min_v"] is not None else x), max_v=max(x, d["max_v"] if d["max_v"] is not None else x), fim_v=x)
         except Exception as err:  # noqa: BLE001 — sem isto a falha parava o relógio em silêncio
             if not erro_vigia:
                 erro_vigia.append(f"não consegui ler o que se esperava ({type(err).__name__}: {err})")
@@ -644,6 +658,10 @@ def _correr(amb, cfg, c, flash, rapido, passo_ms, falhas, notas, esperas, ignora
         if vivo and tramas is not None and any(m.p.tipo == "can" for m in sim.models) and sim.runner.can:
             sim._ler_can()  # as mensagens do último décimo de segundo
         caiu_spice = com_spice and not sim._tempo_spice
+        cartoes = [m.card() for m in sim.models]
+        visto.update(estado={d["ref"]: d["texto"] for d in cartoes}, mcu_parado=sim.mcu_parado(), circuito_no_tempo=com_spice and not caiu_spice,
+                     tensoes={k: {x: None if y is None else round(y, 4) for x, y in d.items() if x != "ponta"} for k, d in tensoes.items()},
+                     ecras={d["ref"]: {"imagem": d["imagem"], "estado": d["estado"]} for d in cartoes if d["tipo"] == "ecra" and d.get("imagem")})
     finally:
         sim.stop()
 
@@ -771,6 +789,66 @@ def provar_avarias(projeto: Path, grupos: list[dict], sem_cli: bool = False) -> 
 # --- processos à parte ---------------------------------------------------------------------------------------
 
 
+def correr_em_processo(projeto: Path, c: Cenario, flash: Path | None, registo: Path, *, rapido: bool = False, passo_ms: float | None = None,
+                       sem_cli: bool = False) -> dict:
+    """Um cenário num processo à parte (a libngspice só aceita um circuito por processo). Uma falha do próprio
+    cenário vem nas `falhas`, como as da placa."""
+    t = time.monotonic()
+    r = _filho({"fazer": "cenario", "projeto": str(projeto), "cenario": c.__dict__, "flash": str(flash or ""),
+                "rapido": rapido, "passo_ms": passo_ms, "sem_cli": sem_cli}, registo)
+    if "erro" in r:
+        r = {"nome": c.nome, "passou": False, "falhas": [r["erro"]], "notas": [], "esperas": [], "simulado_s": 0.0}
+    vistos = sorted({e["ref"] for e in c.espera if "ref" in e}) if r["passou"] and not c.avarias else []
+    return {**r, "real_s": round(time.monotonic() - t, 1), "registo": str(registo), "refs": vistos}  # refs: o que se viu a trabalhar
+
+
+def pasta_de_trabalho(projeto: Path) -> Path:
+    """O `.pcbsim/` ao lado do projeto: builds e registos."""
+    return (projeto if projeto.is_dir() else projeto.parent) / ".pcbsim"
+
+
+def correr_todos(projeto: Path, cenarios: list[Cenario], flash: Path | None, *, work: Path | None = None, rapido: bool = False, passo_ms: float | None = None,
+                 sem_cli: bool = False, processos: int | None = None, ao_acabar=None) -> list[dict]:
+    """Corre os cenários, vários ao mesmo tempo, e devolve os resultados pela ordem deles."""
+    logs = (work or pasta_de_trabalho(projeto)) / "testar"
+    logs.mkdir(parents=True, exist_ok=True)
+
+    def correr(i_c):
+        i, c = i_c
+        return i, correr_em_processo(projeto, c, flash, logs / _nome_ficheiro(i, c.nome), rapido=rapido, passo_ms=passo_ms, sem_cli=sem_cli)
+
+    out: dict[int, dict] = {}
+    with ThreadPoolExecutor(min(_processos(processos), max(len(cenarios), 1))) as ex:
+        for fut in as_completed([ex.submit(correr, x) for x in enumerate(cenarios, 1)]):
+            i, r = fut.result()
+            out[i] = r
+            if ao_acabar:
+                ao_acabar(r)
+    return [out[i] for i in sorted(out)]
+
+
+def explorar(projeto: Path, duracao_s: float, flash: Path | None, *, inicio=(), entradas=(), avarias=(), tensoes=(), work: Path | None = None,
+             rapido: bool = False, sem_cli: bool = False) -> dict:
+    """Corre a placa sem esperar nada dela: o que se passou fica no registo, e no resultado o estado de cada
+    periférico no fim, as tensões pedidas e porque é que o MCU parou, se parou."""
+    entradas = _textos(list(entradas), "entradas")
+    for e in entradas:
+        if separar_entrada(e)[2] >= duracao_s:
+            raise ErroCenario(f"a entrada {e!r} só mudava depois do fim ({duracao_s:g} s)")
+    for e in _textos(list(inicio), "início"):
+        if "=" not in e:
+            raise ErroCenario(f"início {e!r}: usa REF=valor")
+    for a in _textos(list(avarias), "avarias"):
+        try:
+            av.ler(a)
+        except av.ErroAvaria as err:
+            raise ErroCenario(str(err)) from None
+    c = Cenario("simular", duracao_s, list(inicio), entradas, list(avarias), explorar=True, ver=_textos(list(tensoes), "tensões"))
+    logs = (work or pasta_de_trabalho(projeto)) / "testar"
+    logs.mkdir(parents=True, exist_ok=True)
+    return correr_em_processo(projeto, c, flash, logs / "simular.log", rapido=rapido, sem_cli=sem_cli)
+
+
 def _filho(pedido: dict, registo: Path | None = None) -> dict:
     """Corre `pcbsim testar --interno` com este pedido e devolve a resposta dele."""
     with tempfile.TemporaryDirectory(prefix="pcbsim-testar-") as tmp:
@@ -848,56 +926,44 @@ def comando(args) -> int:
         return 1
 
 
-def _firmware(f: Ficheiro, args) -> Path | None:
-    """A imagem do firmware, compilada uma vez para todos os cenários (None: sem firmware ou sem MCU)."""
+def firmware_do_projeto(projeto: Path, flash: str | None = None, *, sem_cli: bool = False, work: Path | None = None, log=print) -> Path | None:
+    """A imagem do firmware, compilada uma vez para todas as corridas (None: sem firmware ou sem MCU)."""
     from . import cli, qemu
 
-    cfg, sch, pcb, fw, usar, nl = _ler_projeto(f.projeto, args.sem_kicad_cli)
+    cfg, sch, pcb, fw, usar, nl = _ler_projeto(projeto, sem_cli)
     amb = cli._build(nl, sch, usar, cfg, pcb)[0]
     if amb.mcu is None or not amb.mcu.corre:
         return None
-    imagem, compilar = cli.escolher_firmware(cfg, fw, args.flash)
+    imagem, compilar = cli.escolher_firmware(cfg, fw, flash)
     if imagem is None and compilar is None:
         return None
     if not amb.mcu.familia.startswith("stm32") and (aviso := qemu.aviso_patch(qemu.find_qemu())):
-        print(f"Aviso: {aviso}")
-    work = cfg.pasta / ".pcbsim"
-    work.mkdir(exist_ok=True)
-    return Path(imagem or cli._build_flash(compilar, cfg.env or None, work, amb.mcu.familia)).resolve()
+        log(f"Aviso: {aviso}")
+    work = work or cfg.pasta / ".pcbsim"
+    work.mkdir(parents=True, exist_ok=True)
+    return Path(imagem or cli._build_flash(compilar, cfg.env or None, work, amb.mcu.familia, log=log)).resolve()
+
+
+def escolher(f: Ficheiro, textos: list[str] | None) -> list[Cenario]:
+    quero = [c for c in f.cenarios if not textos or any(q.lower() in c.nome.lower() for q in textos)]
+    if not quero:
+        raise ErroCenario(f"nenhum cenário com {', '.join(textos)} no nome (há {', '.join(c.nome for c in f.cenarios)})")
+    return quero
 
 
 def _cenarios(f: Ficheiro, args) -> int:
-    quero = [c for c in f.cenarios if not args.cenario or any(q.lower() in c.nome.lower() for q in args.cenario)]
-    if not quero:
-        raise ErroCenario(f"nenhum cenário com {', '.join(args.cenario)} no nome (há {', '.join(c.nome for c in f.cenarios)})")
-    flash = _firmware(f, args) if any(c.simula for c in quero) else None
-    logs = (f.projeto if f.projeto.is_dir() else f.projeto.parent) / ".pcbsim" / "testar"
-    logs.mkdir(parents=True, exist_ok=True)
+    quero = escolher(f, args.cenario)
+    flash = firmware_do_projeto(f.projeto, args.flash, sem_cli=args.sem_kicad_cli) if any(c.simula for c in quero) else None
     n = min(_processos(args.processos), len(quero))
     print(f"{len(quero)} cenário(s) de {f.caminho.name}, {n} de cada vez" + (
         ", sem icount (os tempos podem mudar um pouco de corrida para corrida)." if args.rapido else "."))
     t0 = time.monotonic()
-    resultados: dict[str, dict] = {}
-
-    def correr(i_c):
-        i, c = i_c
-        t = time.monotonic()
-        r = _filho({"fazer": "cenario", "projeto": str(f.projeto), "cenario": c.__dict__, "flash": str(flash or ""),
-                    "rapido": args.rapido, "passo_ms": args.passo_ms, "sem_cli": args.sem_kicad_cli}, logs / _nome_ficheiro(i, c.nome))
-        if "erro" in r:
-            r = {"nome": c.nome, "passou": False, "falhas": [r["erro"]], "notas": [], "esperas": [], "simulado_s": 0.0}
-        return c, {**r, "real_s": round(time.monotonic() - t, 1), "registo": str(logs / _nome_ficheiro(i, c.nome))}
-
-    with ThreadPoolExecutor(n) as ex:
-        for fut in as_completed([ex.submit(correr, x) for x in enumerate(quero, 1)]):
-            c, r = fut.result()
-            resultados[c.nome] = r
-            _mostrar(r, args.detalhes)
-    por_ordem = [resultados[c.nome] for c in quero]
+    por_ordem = correr_todos(f.projeto, quero, flash, rapido=args.rapido, passo_ms=args.passo_ms, sem_cli=args.sem_kicad_cli, processos=n,
+                             ao_acabar=lambda r: _mostrar(r, args.detalhes))
     maus = [r["nome"] for r in por_ordem if not r["passou"]]
     print(f"\n{len(quero) - len(maus)} de {len(quero)} passaram em {_segundos(time.monotonic() - t0)}."
           + (f" Falharam: {'; '.join(maus)}." if maus else ""))
-    print(f"Registo de cada corrida em {logs}")
+    print(f"Registo de cada corrida em {pasta_de_trabalho(f.projeto) / 'testar'}")
     if args.json:
         Path(args.json).write_text(json.dumps({"ficheiro": str(f.caminho), "cenarios": por_ordem}, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     return 1 if maus else 0

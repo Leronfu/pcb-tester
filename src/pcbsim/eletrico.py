@@ -401,6 +401,79 @@ def _vg(v: float) -> str:
     return f"{round(v, 3):g} V".replace(".", ",")
 
 
+@dataclass
+class TensaoMaxima:
+    """A tensão que uma peça recebe e o máximo absoluto da ficha (None: a ficha não o diz)."""
+
+    ref: str
+    onde: str  # "na alimentação (+3V3)", "no GPIO5 (+5V)"
+    v: float
+    maximo: float | None
+    mensagem: str = ""  # o que se diz quando passa do máximo
+
+    @property
+    def passa(self) -> bool:
+        return self.maximo is not None and self.v > self.maximo + 1e-6
+
+
+def tensoes_maximas(nl: Netlist, bib: Biblioteca, amb: Ambiente, rails: dict[str, float]) -> list[TensaoMaxima]:
+    """As tensões que o `sobretensoes` compara com os máximos, passem ou não deles, e as que ficam por comparar."""
+    out: list[TensaoMaxima] = []
+
+    def ver(ref: str, onde: str, net: str, v: float, maximo: float | None, mensagem) -> None:
+        out.append(TensaoMaxima(ref, f"{onde} ({net.lstrip('/')})", v, maximo, mensagem(maximo) if maximo else ""))
+
+    if amb.mcu is not None and amb.mcu.ref in nl.components:
+        comp = nl.components[amb.mcu.ref]
+        r = bib.identificar(comp)
+        if r is not None:
+            sup = r.pino("alimentacao")
+            if sup is not None and sup.net in rails:
+                v = rails[sup.net]
+                ver(comp.ref, "na alimentação", sup.net, v, r.limite("v_max_alim_v"), lambda m: (
+                    f"Sobretensão: o {comp.ref} recebe {_vg(v)} em {sup.net.lstrip('/')}, acima do máximo "
+                    f"absoluto da alimentação ({_vg(m)}, ficha {r.peca.id})."))
+            for num, g in sorted(amb.mcu.gpio_por_pino.items(), key=lambda x: x[1]):
+                pin = comp.pins.get(num)
+                if pin is not None and pin.net and rails.get(pin.net, 0.0) > 0:
+                    vp = rails[pin.net]
+                    ver(comp.ref, f"no GPIO{g}", pin.net, vp, r.limite("v_max_pino_v"), lambda m: (
+                        f"Sobretensão: o GPIO{g} do {comp.ref} está ligado a {pin.net.lstrip('/')} ({_vg(vp)}), "  # noqa: B023
+                        f"acima do máximo de um pino ({_vg(m)}, ficha {r.peca.id})."))
+
+    for comp in sorted(nl.components.values(), key=lambda c: _natural(c.ref)):
+        if nao_montado(comp) or (amb.mcu is not None and comp.ref == amb.mcu.ref):
+            continue
+        r = bib.identificar(comp)
+        if r is None:
+            continue
+        # As mensagens fazem-se logo dentro do `ver`: as variáveis do ciclo são as desta volta.
+        if r.tipo == "regulador":
+            pin = r.pino("entrada")
+            if pin is not None and pin.net in rails:
+                v = rails[pin.net]
+                ver(comp.ref, "na entrada", pin.net, v, r.limite("v_max_entrada_v"), lambda m: (
+                    f"Sobretensão: o {comp.ref} ({comp.value or r.peca.id}) recebe {_vg(v)} na entrada "  # noqa: B023
+                    f"({pin.net.lstrip('/')}), acima do máximo absoluto ({_vg(m)})."))  # noqa: B023
+        elif r.tipo == "rele":
+            frac, vnom = r.limite("v_max_bobina"), r.peca.eletrico.get("v_bobina_v")
+            a, b = r.pino("bobina_a"), r.pino("bobina_b")
+            if a is None or b is None or (a.net not in rails and b.net not in rails):
+                continue
+            v = abs(rails.get(a.net, 0.0) - rails.get(b.net, 0.0))
+            rail = a.net if rails.get(a.net) else b.net
+            ver(comp.ref, "na bobina", rail, v, frac * vnom if frac and vnom else None, lambda m: (
+                f"Sobretensão: a bobina de {_vg(vnom)} do {comp.ref} fica com {_vg(v)} ({rail.lstrip('/')}) quando liga, "  # noqa: B023
+                f"acima do máximo admissível ({_vg(m)}, {frac * 100:.0f} % da nominal)."))  # noqa: B023
+        elif (pin := r.pino("vcc")) is not None and pin.net in rails:
+            baixo = r.pino("gnd") or r.pino("vee")
+            v = rails[pin.net] - (rails.get(baixo.net, 0.0) if baixo is not None else 0.0)
+            ver(comp.ref, "na alimentação", pin.net, v, r.limite("v_max_alim_v"), lambda m: (
+                f"Sobretensão: o {comp.ref} ({comp.value or r.peca.id}) recebe {_vg(v)} na alimentação "  # noqa: B023
+                f"({pin.net.lstrip('/')}), acima do máximo absoluto ({_vg(m)})."))  # noqa: B023
+    return out
+
+
 def sobretensoes(nl: Netlist, bib: Biblioteca, amb: Ambiente, rails: dict[str, float]) -> list[Aviso]:
     """Peças acima do máximo absoluto da ficha (pior caso: os rails sem carga). São erros.
 
@@ -431,48 +504,9 @@ def sobretensoes(nl: Netlist, bib: Biblioteca, amb: Ambiente, rails: dict[str, f
         avisos.append(Aviso("erro", f"{p.ref} dá {_vg(v)} na net {nome}{lista}: polaridade invertida. As peças ligadas ficam com "
                             "tensão inversa; a simulação trata a net como se estivesse a 0 V.", [p.ref, *pecas], "sobretensao"))
 
-    if amb.mcu is not None and amb.mcu.ref in nl.components:
-        comp = nl.components[amb.mcu.ref]
-        r = bib.identificar(comp)
-        if r is not None:
-            vmax, sup = r.limite("v_max_alim_v"), r.pino("alimentacao")
-            if vmax and sup is not None and rails.get(sup.net, 0.0) > vmax + 1e-6:
-                erro(comp.ref, f"Sobretensão: o {comp.ref} recebe {_vg(rails[sup.net])} em {sup.net.lstrip('/')}, acima do máximo "
-                               f"absoluto da alimentação ({_vg(vmax)}, ficha {r.peca.id}).")
-            vpino = r.limite("v_max_pino_v")
-            for num, g in sorted(amb.mcu.gpio_por_pino.items(), key=lambda x: x[1]):
-                pin = comp.pins.get(num)
-                if vpino and pin is not None and pin.net and rails.get(pin.net, 0.0) > vpino + 1e-6:
-                    erro(comp.ref, f"Sobretensão: o GPIO{g} do {comp.ref} está ligado a {pin.net.lstrip('/')} ({_vg(rails[pin.net])}), "
-                                   f"acima do máximo de um pino ({_vg(vpino)}, ficha {r.peca.id}).")
-
-    for comp in sorted(nl.components.values(), key=lambda c: _natural(c.ref)):
-        if nao_montado(comp) or (amb.mcu is not None and comp.ref == amb.mcu.ref):
-            continue
-        r = bib.identificar(comp)
-        if r is None:
-            continue
-        if r.tipo == "regulador":
-            vmax, pin = r.limite("v_max_entrada_v"), r.pino("entrada")
-            if vmax and pin is not None and rails.get(pin.net, 0.0) > vmax + 1e-6:
-                erro(comp.ref, f"Sobretensão: o {comp.ref} ({comp.value or r.peca.id}) recebe {_vg(rails[pin.net])} na entrada "
-                               f"({pin.net.lstrip('/')}), acima do máximo absoluto ({_vg(vmax)}).")
-        elif (vmax := r.limite("v_max_alim_v")) and (pin := r.pino("vcc")) is not None and pin.net in rails:
-            baixo = r.pino("gnd") or r.pino("vee")
-            v = rails[pin.net] - (rails.get(baixo.net, 0.0) if baixo is not None else 0.0)
-            if v > vmax + 1e-6:
-                erro(comp.ref, f"Sobretensão: o {comp.ref} ({comp.value or r.peca.id}) recebe {_vg(v)} na alimentação "
-                               f"({pin.net.lstrip('/')}), acima do máximo absoluto ({_vg(vmax)}).")
-        elif r.tipo == "rele":
-            frac, vnom = r.limite("v_max_bobina"), r.peca.eletrico.get("v_bobina_v")
-            a, b = r.pino("bobina_a"), r.pino("bobina_b")
-            if not (frac and vnom and a is not None and b is not None) or (a.net not in rails and b.net not in rails):
-                continue
-            v = abs(rails.get(a.net, 0.0) - rails.get(b.net, 0.0))
-            if v > frac * vnom + 1e-6:
-                rail = a.net if rails.get(a.net) else b.net
-                erro(comp.ref, f"Sobretensão: a bobina de {_vg(vnom)} do {comp.ref} fica com {_vg(v)} ({rail.lstrip('/')}) quando liga, "
-                               f"acima do máximo admissível ({_vg(frac * vnom)}, {frac * 100:.0f} % da nominal).")
+    for m in tensoes_maximas(nl, bib, amb, rails):
+        if m.passa:
+            erro(m.ref, m.mensagem)
     return avisos
 
 
@@ -803,6 +837,7 @@ def analyse(nl: Netlist, bib: Biblioteca, amb: Ambiente) -> Resultado:
                 guess = {n: ctx.v(n) for n in circ.nos}
         res.estados[g] = est
         _check_gpio(g, est, drive, avisos, amb.mcu.familia)
+        amb.medidas.setdefault("gpios", {})[g] = max((abs(est[n].get(f"GPIO{g}", {}).get("i_a", 0.0)), n) for n in (0, 1))
 
     # LEDs sem GPIO (alimentação): circuito só com os rails.
     for p in amb.perifericos:

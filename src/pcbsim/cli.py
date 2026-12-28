@@ -375,7 +375,8 @@ def _montar(amb, usada, bib, sch: Path, pcb: Path | None, usar_cobre: bool, cfg)
         amb.avisos.append(board.Aviso("aviso", f"Ficha térmica ignorada: {e}", [], "termica"))
     if not amb.alimentacao:
         try:
-            res.avisos.extend(termica.avisos(_temperaturas_pior(amb), " (com todas as saídas ligadas)"))
+            amb.medidas["temperaturas"] = _temperaturas_pior(amb)
+            res.avisos.extend(termica.avisos(amb.medidas["temperaturas"], " (com todas as saídas ligadas)"))
         except Exception as e:  # noqa: BLE001 — a térmica é informativa: nunca impede a simulação
             res.avisos.append(board.Aviso("aviso", f"Não consegui calcular as temperaturas ({type(e).__name__}: {e}).", [], "termica"))
     if not amb.alimentacao:
@@ -696,6 +697,18 @@ def cmd_validar(args) -> int:
     return 1 if erros or (amb.mcu is None and not so_circuito(amb)) else 0
 
 
+def cmd_testar_placa(args) -> int:
+    """Tudo o que se verificou na placa, o que falhou e o que ficou por testar (testar_placa.py)."""
+    from . import testar_placa
+
+    alvo = Path(args.projeto).resolve()
+    r = testar_placa.do_projeto(alvo, correr=args.cenarios, sem_cli=args.sem_kicad_cli, rapido=args.rapido, flash=args.flash)
+    print(r.texto(tudo=not args.resumo))
+    if args.json:
+        Path(args.json).write_text(json.dumps({"projeto": str(alvo), **r.para_dict()}, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    return 1 if r.falhou else 0
+
+
 def spice_do_projeto(alvo, niveis: dict[int, str] | None = None, fechados: dict[str, bool] | None = None,
                      sem_kicad_cli: bool = False):
     """Netlist SPICE (netlist_spice.NetlistSpice) de um projeto, pelas ligações da simulação (cobre)."""
@@ -854,6 +867,8 @@ def mostrar_eventos(serie: bool = False):
             print(f"Relógio: {ev.dados.get('relogio', '')}")  # com o QEMU mostra-o o avisos_do_arranque
         elif ev.tipo == "sistema" and ev.dados.get("estado") == "circuito no tempo":
             print(f"[{ev.t:7.3f}s] Circuito no tempo: {ev.dados.get('motivo', '')}")
+        elif ev.tipo == "sistema" and ev.dados.get("estado") in ("MCU parado", "MCU a arrancar"):
+            print(f"[{ev.t:7.3f}s] {ev.dados['estado']}: {ev.dados.get('motivo', '')}")
         elif ev.tipo == "serie" and serie:
             print(f"[{ev.t:7.3f}s] série: {ev.dados['linha']}")
 
@@ -1317,6 +1332,16 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("ficheiro", help="ficheiro .pcb_sim ou pasta de projeto")
     s.add_argument("--sem-kicad-cli", action="store_true")
     s.set_defaults(fn=cmd_validar)
+
+    s = sub.add_parser("testar-placa", help="diz o que passou, o que falhou e o que ficou por testar na placa, com as contas")
+    s.add_argument("projeto", help="ficheiro .pcb_sim ou pasta de projeto")
+    s.add_argument("--cenarios", action="store_true", help="corre também os cenários do projeto (compila o firmware)")
+    s.add_argument("--resumo", action="store_true", help="não mostra as provas que passaram, só quantas foram")
+    s.add_argument("--json", metavar="FICHEIRO", help="escreve também o resultado em JSON")
+    s.add_argument("--rapido", action="store_true", help="com --cenarios: sem icount (como no testar)")
+    s.add_argument("--flash", help="com --cenarios: usa esta imagem de flash em vez de compilar")
+    s.add_argument("--sem-kicad-cli", action="store_true")
+    s.set_defaults(fn=cmd_testar_placa)
 
     s = sub.add_parser("simular", help="abre a placa na janela, compila e corre (sem janela com --sem-interface)")
     s.add_argument("projeto", help="ficheiro .pcb_sim ou pasta com o .kicad_sch e o firmware")
