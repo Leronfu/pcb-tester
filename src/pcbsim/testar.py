@@ -441,8 +441,8 @@ def _com_avarias(avarias: list[str], cfg, sch, pcb, usar, nl, pasta: Path, sem_c
             from . import projeto_sim
 
             return projeto_sim.externos_atuais(cli._build(copy.deepcopy(nl), sch, usar, cfg, pcb)[0])
-    if usar is False and any(av.ler(a)[0] == "cortar" for a in avarias):
-        raise av.ErroAvaria("a simulação deste projeto não usa o cobre (ligacoes = \"esquema\"): cortar uma pista não mudava nada")
+    if usar is False and any(av.ler(a)[0] in ("cortar", "curto") for a in avarias):
+        raise av.ErroAvaria("a simulação deste projeto não usa o cobre (ligacoes = \"esquema\"): mexer nele não mudava nada")
     placa = av.aplicar(avarias, cfg, sch, pcb, pasta, nl=nl, cb=cb, externos=externos)
     novo = kicad.load(placa.sch, use_kicad_cli=False if sem_cli else None) if any(av.ler(a)[0] == "valor" for a in avarias) else copy.deepcopy(nl)
     amb = cli._build(novo, placa.sch, usar, placa.cfg, placa.pcb)[0]
@@ -700,6 +700,7 @@ def _correr(amb, cfg, c, flash, rapido, passo_ms, falhas, notas, esperas, ignora
 
 FATORES_TENSAO = (1.5, 2, 3, 5, 10)
 FATORES_R = (100, 0.01)
+FATORES_C = (100, 0.01)
 _VALOR_UN = re.compile(r"-?\d+(?:[.,]\d+)?(?=\s?(?:[kMmµun]?(?:V|A|W|Ω)|%|°C|s\b|ms\b|mm\b))")
 
 
@@ -713,6 +714,40 @@ def _r_texto(ohm: float) -> str:
         if ohm >= f:
             return f"{ohm / f:g}{s}"
     return f"{ohm:g}"
+
+
+def _f_texto(farad: float) -> str:
+    for f, s in ((1e-6, "uF"), (1e-9, "nF")):
+        if farad >= f * 0.999:
+            return f"{farad / f:g}{s}"
+    return f"{farad / 1e-12:g}pF"
+
+
+def _grupos_de_curtos(nl, cb, amb) -> list[dict]:
+    """As pontes de solda a experimentar: uma por par de nets, entre pads vizinhos e entre os dois pads de cada
+    condensador (um cerâmico rachado fica em curto). As que juntam duas alimentações, ou uma à massa, já se sabe o que fazem."""
+    from .biblioteca import nao_montado
+    from .nomes import e_massa
+
+    pontes = {frozenset((nl.components[p.a[0]].pins[p.a[1]].net, nl.components[p.b[0]].pins[p.b[1]].net)): (p, "") for p in av.vizinhos(nl, cb)}
+    pads = cb.pads()
+    for c in sorted(nl.components.values(), key=lambda c: c.ref):
+        pinos = [p for p in c.pins.values() if p.net and not p.net.startswith("unconnected-")]
+        if amb.bib.tipo(c) != "condensador" or len(pinos) != 2 or pinos[0].net == pinos[1].net or nao_montado(c):
+            continue
+        par = frozenset(p.net for p in pinos)
+        if par not in pontes and (p := av.ponte(cb, *((c.ref, x.number) for x in pinos), pads)) is not None:
+            pontes[par] = (p, f"{c.ref} em curto: ")
+    out = []
+    for par, (p, antes) in pontes.items():
+        a, b = (".".join(x) for x in (p.a, p.b))
+        na, nb = sorted(par, key=lambda n: (e_massa(n), -amb.rails.get(n, 0.0), n))
+        g = {"tipo": "curto", "nome": f"{antes}{na.lstrip('/')} com {nb.lstrip('/')} ({a} e {b})", "avarias": [f"curto {a} {b}"]}
+        va, vb = amb.rails.get(na, 0.0), amb.rails.get(nb, 0.0)
+        if va and (vb or e_massa(nb)) and abs(va - vb) > 0.05:
+            g["sabido"] = (f"a {nb.lstrip('/')} ({vb:g} V) recebe até {va:g} V." if vb else "a alimentação fica em curto com a massa.")
+        out.append(g)
+    return sorted(out, key=lambda g: g["nome"])
 
 
 def _sem_maximo(amb, avaria: str) -> str:
@@ -735,6 +770,7 @@ def lista_de_avarias(projeto: Path, sem_cli: bool = False) -> dict:
     if usar and pcb_usada is not None:
         cb = cobre.load_copper(pcb_usada)
         grupos += [{"tipo": "pista", "nome": f"cortar {n.lstrip('/')}", "avarias": [f"cortar {n}"]} for n in av.nets_cortaveis(nl, cb)]
+        grupos += _grupos_de_curtos(nl, cb, amb)
     for p in amb.perifericos:
         if p.tipo in ("fonte", "bateria") and p.local == "externo" and not p.detalhes.get("desligada") and p.detalhes.get("tensao_v"):
             v = float(p.detalhes["tensao_v"])
@@ -748,7 +784,21 @@ def lista_de_avarias(projeto: Path, sem_cli: bool = False) -> dict:
         if r:
             grupos += [{"tipo": "valor", "nome": f"{ref} de {comp.value} para {_r_texto(r * f)}", "avarias": [f"valor {ref} = {_r_texto(r * f)}"]}
                        for f in FATORES_R]
-    return {"grupos": grupos, "erros": [a.mensagem for a in amb.avisos if a.gravidade == "erro"]}
+    conds = [c.ref for c in usada.components.values() if amb.bib.tipo(c) == "condensador" and not biblioteca.nao_montado(c)]
+    return {"grupos": grupos, "erros": [a.mensagem for a in amb.avisos if a.gravidade == "erro"], "condensadores": len(conds)}
+
+
+def lista_de_condensadores(projeto: Path, sem_cli: bool = False) -> list[dict]:
+    """Cada condensador montado com os valores errados a experimentar."""
+    from . import biblioteca, cli
+
+    cfg, sch, pcb, _, usar, nl = _ler_projeto(projeto, sem_cli)
+    amb, _, _, usada = cli._build(nl, sch, usar, cfg, pcb)
+    out = []
+    for c in sorted(usada.components.values(), key=lambda c: biblioteca._natural(c.ref)):
+        if amb.bib.tipo(c) == "condensador" and not biblioteca.nao_montado(c) and (f := biblioteca.valor_de(c, "F")):
+            out += [{"ref": c.ref, "de": c.value, "para": _f_texto(f * k)} for k in FATORES_C]
+    return out
 
 
 def provar_avarias(projeto: Path, grupos: list[dict], sem_cli: bool = False) -> list[dict]:
@@ -759,18 +809,23 @@ def provar_avarias(projeto: Path, grupos: list[dict], sem_cli: bool = False) -> 
     amb, _, pcb_usada, _ = cli._build(copy.deepcopy(nl), sch, usar, cfg, pcb)
     antes = {_chave(a) for a in amb.avisos}
     externos = projeto_sim.externos_atuais(amb)
-    cb = cobre.load_copper(pcb_usada) if any(g["tipo"] == "pista" for g in grupos) else None
+    cb = cobre.load_copper(pcb_usada) if any(g["tipo"] in ("pista", "curto") for g in grupos) else None
     out = []
     for g in grupos:
         r = {**g, "resultado": "nada", "mensagem": "", "feito": ""}
+        if g.get("sabido"):
+            out.append({**r, "resultado": "erro", "mensagem": g["sabido"]})
+            continue
         for avaria in g["avarias"]:
             with tempfile.TemporaryDirectory(prefix="pcbsim-av-") as tmp:
                 try:
                     placa, mau = _com_avarias([avaria], cfg, sch, pcb_usada, usar, nl, Path(tmp), sem_cli, cb, lambda: externos)
                 except av.ErroAvaria as e:
-                    r.update(resultado="sem corte" if "nenhum corte" in str(e) else "impossível", mensagem=str(e))
+                    r.update(resultado="sem corte" if "nenhum corte" in str(e) or "nenhuma ponte" in str(e) else "impossível", mensagem=str(e))
                     continue
                 novos = [a for a in mau.avisos if _chave(a) not in antes]
+                if g["tipo"] == "curto":  # que há um curto já se sabe: interessa o que ele faz
+                    novos = [a for a in novos if a.tipo != "curto" or a.mensagem == mau.alimentacao]
             erros = [a for a in novos if a.gravidade == "erro"]
             avisos = [a for a in novos if a.gravidade == "aviso"]
             if erros:
@@ -878,6 +933,8 @@ def interno(entrada: str, saida: str) -> int:
             r = lista_de_avarias(projeto, p["sem_cli"])
         elif p["fazer"] == "avarias":
             r = {"grupos": provar_avarias(projeto, p["grupos"], p["sem_cli"])}
+        elif p["fazer"] == "condensadores":
+            r = {"condensadores": lista_de_condensadores(projeto, p["sem_cli"])}
         else:
             r = correr_cenario(projeto, Cenario(**p["cenario"]), Path(p["flash"]) if p["flash"] else None, rapido=p["rapido"],
                                passo_ms=p["passo_ms"], sem_cli=p["sem_cli"], registo=diz)
@@ -918,6 +975,8 @@ def comando(args) -> int:
         raise SystemExit("Indica o ficheiro de cenários (.toml), o .pcb_sim ou a pasta do projeto.")
     alvo = Path(args.alvo).resolve()
     try:
+        if args.condensadores:
+            return _varrer_condensadores(ler(alvo if alvo.suffix == ".toml" else ficheiro_do_projeto(alvo)), args)
         if args.avarias:
             return _varrer(ler(alvo).projeto if alvo.suffix == ".toml" else alvo, args)
         return _cenarios(ler(alvo if alvo.suffix == ".toml" else ficheiro_do_projeto(alvo)), args)
@@ -1006,7 +1065,8 @@ def _varrer(projeto: Path, args) -> int:
         partes = list(ex.map(lambda g: _filho({"fazer": "avarias", "grupos": g, **base}), lotes))
     feitos = [x for p, g in zip(partes, lotes) for x in (p.get("grupos") or [{**a, "resultado": "impossível", "mensagem": p["erro"], "feito": ""} for a in g])]
     falhou = False
-    for tipo, titulo in (("pista", "Pistas cortadas"), ("tensao", "Tensão errada"), ("valor", "Resistências com o valor ×100 e ÷100")):
+    for tipo, titulo in (("pista", "Pistas cortadas"), ("curto", "Curtos entre pads vizinhos e nos condensadores"), ("tensao", "Tensão errada"),
+                         ("valor", "Resistências com o valor ×100 e ÷100")):
         do_tipo = [x for x in feitos if x["tipo"] == tipo]
         if not do_tipo:
             continue
@@ -1015,12 +1075,64 @@ def _varrer(projeto: Path, args) -> int:
               + (f" · sem onde cortar {conta('sem corte')}" if conta("sem corte") else "")
               + (f" · por fazer {conta('impossível')}" if conta("impossível") else ""))
         for x in do_tipo:
-            if x["resultado"] in ("nada", "impossível", "sem corte") or args.detalhes or x["resultado"] == "aviso" and tipo != "valor":
+            if x["resultado"] in ("nada", "impossível", "sem corte") or args.detalhes or x["resultado"] == "aviso" and tipo not in ("valor", "curto"):
                 print(f"  {x['resultado']:>10}  {x['nome']}" + (f" ({x['feito']})" if x["feito"] else "") + (f": {x['mensagem']}" if x["mensagem"] else ""))
-        # Um valor trocado pode deixar a placa a funcionar: isso vê-se nos cenários, não é uma falha da verificação.
-        falhou |= any(x["resultado"] == "impossível" or tipo != "valor" and x["resultado"] == "nada" for x in do_tipo)
+        # Um valor trocado ou um curto entre dois sinais podem não dar nas vistas: vê-se nos cenários ou à lupa, e não é uma
+        # falha da verificação.
+        falhou |= any(x["resultado"] == "impossível" or tipo not in ("valor", "curto") and x["resultado"] == "nada" for x in do_tipo)
+    if r.get("condensadores"):
+        print(f"\nCondensadores com o valor errado: {r['condensadores']} por testar. Só se veem no tempo: usa --condensadores, com cenários.")
     print(f"\n{'Há avarias que a verificação não apanha' if falhou else 'Todas as pistas cortadas e tensões erradas foram apanhadas'}"
           f" ({_segundos(time.monotonic() - t0)}).")
     if args.json:
         Path(args.json).write_text(json.dumps({"projeto": str(projeto), "erros_sem_avarias": r["erros"], "avarias": feitos}, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     return 1 if falhou else 0
+
+
+def _varrer_condensadores(f: Ficheiro, args) -> int:
+    """Os cenários do projeto com cada condensador ×100 e ÷100: o que muda com um condensador só se vê no tempo."""
+    from dataclasses import replace
+
+    t0 = time.monotonic()
+    quero = [c for c in escolher(f, args.cenario) if c.simula and not c.avarias]
+    if not quero:
+        raise ErroCenario("não há cenários que simulem a placa sem avarias: um condensador errado só se vê no tempo")
+    r = _filho({"fazer": "condensadores", "projeto": str(f.projeto), "sem_cli": args.sem_kicad_cli})
+    if "erro" in r:
+        raise ErroCenario(r["erro"])
+    lista = r["condensadores"]
+    if not lista:
+        raise ErroCenario("não há condensadores com valor conhecido nesta placa")
+    flash = firmware_do_projeto(f.projeto, args.flash, sem_cli=args.sem_kicad_cli)
+    n = _processos(args.processos)
+    opcoes = {"rapido": args.rapido, "passo_ms": args.passo_ms, "sem_cli": args.sem_kicad_cli}
+    certos = correr_todos(f.projeto, quero, flash, processos=n, **opcoes)
+    if maus := [x["nome"] for x in certos if not x["passou"]]:
+        raise ErroCenario(f"com os condensadores certos já falha: {'; '.join(maus)}")
+    if all("circuito só em DC" in " ".join(x["notas"]) for x in certos):
+        raise ErroCenario("o circuito correu só em DC, sem o ngspice: os condensadores não contam")
+    print(f"{len(lista)} valores errados, {len(quero)} cenário(s) para cada um, {min(n, len(lista))} de cada vez.")
+    sys.stdout.flush()
+    logs = pasta_de_trabalho(f.projeto) / "testar"
+
+    def provar(x: dict) -> dict:
+        nome = f"{x['ref']} de {x['de']} para {x['para']}"
+        for i, c in enumerate(quero, 1):
+            av_c = replace(c, avarias=[f"valor {x['ref']} = {x['para']}"])
+            r = correr_em_processo(f.projeto, av_c, flash, logs / _nome_ficheiro(i, f"{x['ref']}-{x['para']}-{c.nome}"), **opcoes)
+            if not r["passou"]:
+                porque = [*r["falhas"], *(f"{e['texto']}: {e['porque']}" for e in r["esperas"] if not e["passou"])]
+                return {**x, "nome": nome, "resultado": "erro", "mensagem": f"{c.nome}: {porque[0] if porque else 'falhou'}"}
+        return {**x, "nome": nome, "resultado": "nada", "mensagem": ""}
+
+    with ThreadPoolExecutor(n) as ex:
+        feitos = list(ex.map(provar, lista))
+    apanhados = sum(x["resultado"] == "erro" for x in feitos)
+    print(f"\nCondensadores com o valor ×100 e ÷100: {len(feitos)} · apanhados pelos cenários {apanhados} · sem sinal {len(feitos) - apanhados}")
+    for x in feitos:
+        if x["resultado"] == "nada" or args.detalhes:
+            print(f"  {x['resultado']:>10}  {x['nome']}" + (f": {x['mensagem']}" if x["mensagem"] else ""))
+    print(f"\nSem sinal quer dizer que nenhum cenário dá por esse valor, não que ele sirva ({_segundos(time.monotonic() - t0)}).")
+    if args.json:
+        Path(args.json).write_text(json.dumps({"projeto": str(f.projeto), "condensadores": feitos}, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    return 0

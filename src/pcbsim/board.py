@@ -99,6 +99,7 @@ class Ambiente:
     dc: object = None  # dc.PlacaDC: o circuito da placa inteira, para o multímetro e a térmica (cli._build)
     bib: object = None  # biblioteca.Biblioteca usada (a netlist SPICE da co-simulação; cli._build)
     pasta: object = None  # pasta do projeto (modelos SPICE relativos), ou None
+    pcb: object = None  # a .kicad_pcb de onde vêm as ligações, ou None (cli._build)
     quedas: object = None  # quedas.Quedas: a resistência das pistas e o que ela faz à placa (cli._build; None sem PCB)
     rails: dict[str, float] = field(default_factory=dict)  # tensão de cada alimentação
     medidas: dict = field(default_factory=dict)  # o que as verificações do cli._montar mediram, para o testar_placa.py

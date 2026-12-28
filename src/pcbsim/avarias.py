@@ -1,10 +1,11 @@
-"""Avarias de propósito numa cópia da placa: uma pista cortada, um valor trocado, uma fonte com a tensão errada.
+"""Avarias de propósito numa cópia da placa: uma pista cortada, dois pads em curto, um valor trocado, uma fonte com a tensão errada.
 
 Servem para saber se a verificação e os cenários (`testar.py`) as apanham. Os ficheiros do KiCad só se leem:
 o que muda é uma cópia numa pasta à parte, que se volta a ler do princípio como se fosse outra placa.
 
     cortar +3V3          uma pista ou via dessa net (a que separa pinos); sem nenhuma que chegue sozinha, as
                          que tocam num pino, ou todo o cobre da net
+    curto U1.3 U1.4      uma ponte de solda entre estes dois pinos, no sítio onde os pads estão mais perto
     valor R5 = 100k      o valor da peça no esquemático
     tensao J1 = 24       a tensão de uma fonte ou bateria externa do .pcb_sim (V)
 """
@@ -12,6 +13,7 @@ o que muda é uma cópia numa pasta à parte, que se volta a ler do princípio c
 from __future__ import annotations
 
 import copy
+import math
 import os
 import re
 import shutil
@@ -20,6 +22,9 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from . import cobre, kicad
+
+CURTO_MM = 0.5  # pads a esta distância ou menos podem ficar com uma ponte de solda (suposto)
+PONTE_MM = 0.1  # largura do cobre que faz a ponte
 
 _TOKEN = re.compile(r'"(?:\\.|[^"\\])*"|[()]', re.S)
 _CABECA = re.compile(r"\(\s*([^\s()\"]+)")
@@ -45,6 +50,8 @@ def ler(texto: str) -> tuple[str, str, str]:
     tipo, _, resto = str(texto).strip().partition(" ")
     if tipo == "cortar" and resto.strip():
         return tipo, resto.strip(), ""
+    if tipo == "curto" and len(pinos := resto.split()) == 2 and all("." in p for p in pinos):
+        return tipo, pinos[0], pinos[1]
     alvo, igual, valor = (x.strip() for x in resto.partition("="))
     if tipo in ("valor", "tensao") and alvo and igual and valor:
         if tipo == "tensao":
@@ -53,7 +60,7 @@ def ler(texto: str) -> tuple[str, str, str]:
             except ValueError:
                 raise ErroAvaria(f"{texto!r}: a tensão tem de ser um número, em volts") from None
         return tipo, alvo, valor
-    raise ErroAvaria(f"não percebo a avaria {texto!r}: usa \"cortar NET\", \"valor REF = X\" ou \"tensao ID = V\"")
+    raise ErroAvaria(f"não percebo a avaria {texto!r}: usa \"cortar NET\", \"curto REF.pino REF.pino\", \"valor REF = X\" ou \"tensao ID = V\"")
 
 
 # --- editar o texto dos ficheiros do KiCad sem mexer no resto -------------------------------------------------
@@ -220,6 +227,82 @@ def onde_cortar(nl, cb: cobre.Cobre, net: str) -> Corte | None:
     return None
 
 
+# --- pontes de solda ------------------------------------------------------------------------------------------
+
+
+@dataclass
+class Ponte:
+    a: tuple[str, str]  # (ref, pino)
+    b: tuple[str, str]
+    mm: float  # distância entre os pads
+    camada: str
+    linha: tuple[float, float, float, float]  # de um pad ao outro, no sítio mais perto
+
+
+def _mais_perto(f, g) -> tuple[float, tuple[float, float, float, float]]:
+    """A distância entre duas formas de cobre e a linha mais curta de uma à outra."""
+    fa, ga = ([(x.seg, x.r)] if isinstance(x, cobre.Cap) else [(e, 0.0) for e in x.edges] for x in (f, g))
+    melhor = (math.inf, (0.0, 0.0, 0.0, 0.0))
+    for (s, r), (t, q) in ((x, y) for x in fa for y in ga):
+        for (px, py), (ax, ay, bx, by), troca in ((s[:2], t, False), (s[2:], t, False), (t[:2], s, True), (t[2:], s, True)):
+            c2 = (bx - ax) ** 2 + (by - ay) ** 2
+            u = max(0.0, min(1.0, ((px - ax) * (bx - ax) + (py - ay) * (by - ay)) / c2)) if c2 else 0.0
+            qx, qy = ax + u * (bx - ax), ay + u * (by - ay)
+            d = math.hypot(px - qx, py - qy) - r - q
+            if d < melhor[0]:
+                melhor = (d, (qx, qy, px, py) if troca else (px, py, qx, qy))
+    return melhor
+
+
+def ponte(cb: cobre.Cobre, a: tuple[str, str], b: tuple[str, str], pads: dict | None = None) -> Ponte | None:
+    """Onde uma ponte de solda junta estes pinos sem passar por cobre de outra net; None se não há sítio."""
+    pads = pads or cb.pads()
+    ops = []
+    for i in pads.get(a, ()):
+        for j in pads.get(b, ()):
+            x, y = cb.itens[i], cb.itens[j]
+            for c in sorted(x.camadas & y.camadas & {"F.Cu", "B.Cu"}):
+                ops += [(*_mais_perto(f, g), c, i, j) for f in x.formas for g in y.formas]
+    for d, linha, c, i, j in sorted(ops):
+        troco = cobre.Cap(*linha, PONTE_MM / 2)
+        ilhas = {cb.ilha[i], cb.ilha[j]}
+        if not any(c in it.camadas and cb.ilha[k] not in ilhas and it.so_net is None and any(cobre._touch(troco, f) for f in it.formas)
+                   for k, it in enumerate(cb.itens) if cobre._bbox_hit(troco.bbox, it.bbox)):
+            return Ponte(a, b, max(d, 0.0), c, linha)
+    return None
+
+
+def vizinhos(nl, cb: cobre.Cobre, perto_mm: float = CURTO_MM) -> list[Ponte]:
+    """Os pares de nets com pads tão perto que a solda os pode juntar: uma ponte por par, a mais curta."""
+    net_de = {(c.ref, p.number): p.net for c in nl.components.values() for p in c.pins.values() if p.net and not p.net.startswith("unconnected-")}
+    pads = cb.pads()
+    por_celula: dict[tuple[int, int], list] = defaultdict(list)
+    for pino, idx in pads.items():
+        for i in idx if pino in net_de else ():
+            x1, y1, x2, y2 = cb.itens[i].bbox
+            for cx in range(int((x1 - perto_mm) // 5), int((x2 + perto_mm) // 5) + 1):
+                for cy in range(int((y1 - perto_mm) // 5), int((y2 + perto_mm) // 5) + 1):
+                    por_celula[(cx, cy)].append((pino, i))
+    pares: dict[frozenset, dict[tuple, float]] = defaultdict(dict)
+    for la in por_celula.values():
+        for n, (p, i) in enumerate(la):
+            for q, j in la[n + 1:]:
+                x, y = cb.itens[i], cb.itens[j]
+                if net_de[p] == net_de[q] or cb.ilha[i] == cb.ilha[j] or not x.camadas & y.camadas or not cobre._bbox_hit(x.bbox, y.bbox, perto_mm):
+                    continue
+                d = min(_mais_perto(f, g)[0] for f in x.formas for g in y.formas)
+                if d <= perto_mm:
+                    par, chave = pares[frozenset((net_de[p], net_de[q]))], tuple(sorted((p, q)))
+                    par[chave] = min(d, par.get(chave, d))
+    out = []
+    for par in pares.values():
+        for (p, q), _ in sorted(par.items(), key=lambda x: (x[1], x[0])):
+            if (x := ponte(cb, p, q, pads)) is not None:
+                out.append(x)
+                break
+    return sorted(out, key=lambda x: (x.a, x.b))
+
+
 # --- fazer a cópia -------------------------------------------------------------------------------------------
 
 
@@ -240,6 +323,7 @@ def aplicar(avarias: list[str], cfg, sch: Path, pcb: Path | None, pasta: Path, n
         textos[placa.pcb] = pcb.read_text(encoding="utf-8")
 
     fora: set[tuple[str, int]] = set()
+    novas: list[str] = []
     for texto, tipo, alvo, valor in pedidos:
         if tipo == "cortar":
             if pcb is None:
@@ -254,6 +338,19 @@ def aplicar(avarias: list[str], cfg, sch: Path, pcb: Path | None, pasta: Path, n
                 raise ErroAvaria(f"{texto!r}: nenhum corte separa pinos desta net")
             fora |= corte.origens
             placa.feito.append(f"cortar {alvo}: {corte.descricao}")
+        elif tipo == "curto":
+            if pcb is None:
+                raise ErroAvaria(f"{texto!r}: o projeto não tem PCB onde fazer a ponte")
+            cb = cb or cobre.load_copper(pcb)
+            pinos = [tuple(p.split(".", 1)) for p in (alvo, valor)]
+            if faltam := [".".join(p) for p in pinos if p not in cb.pads()]:
+                raise ErroAvaria(f"{texto!r}: não há o pad {faltam[0]} na PCB")
+            p = ponte(cb, *pinos)
+            if p is None:
+                raise ErroAvaria(f"{texto!r}: nenhuma ponte junta estes pads sem tocar noutra net")
+            x1, y1, x2, y2 = p.linha
+            novas.append(f'(gr_line (start {x1:.5f} {y1:.5f}) (end {x2:.5f} {y2:.5f}) (stroke (width {PONTE_MM}) (type solid)) (layer "{p.camada}"))')
+            placa.feito.append(f"curto entre {alvo} e {valor}: pads a " + f"{p.mm:.2f} mm".replace(".", ","))
         elif tipo == "valor":
             n = 0
             for f, t in textos.items():
@@ -285,6 +382,9 @@ def aplicar(avarias: list[str], cfg, sch: Path, pcb: Path | None, pasta: Path, n
         if len(trocos) != len(fora):
             raise ErroAvaria("não encontrei no .kicad_pcb o cobre a cortar")
         textos[placa.pcb] = sem(t, trocos)
+    if novas:
+        t = textos[placa.pcb].rstrip()
+        textos[placa.pcb] = t[:-1] + "\n".join(novas) + "\n)\n"
     for f, t in textos.items():
         f.parent.mkdir(parents=True, exist_ok=True)
         f.write_text(t, encoding="utf-8")

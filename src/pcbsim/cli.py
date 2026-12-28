@@ -364,14 +364,15 @@ def _montar(amb, usada, bib, sch: Path, pcb: Path | None, usar_cobre: bool, cfg)
         res.avisos.extend(dc.avisos_pinos(amb.dc, amb))
         res.avisos.extend(dc.avisos_strapping(amb.dc, amb))
         res.avisos.extend(dc.avisos_correntes(amb.dc, amb, bib, res.comandos))
-        from . import tolerancias
+        from . import condensadores, tolerancias
 
+        res.avisos.extend(condensadores.avisos(amb.dc, amb, bib, res.comandos))
         res.avisos.extend(tolerancias.avisos_entradas(amb.dc, amb, bib))
         res.avisos.extend(tolerancias.avisos_reguladores(amb.dc, bib))
     from . import termica
 
     pasta = getattr(cfg, "pasta", None) if cfg is not None and getattr(cfg, "caminho", None) else None
-    amb.bib, amb.pasta = bib, pasta or Path(sch).parent
+    amb.bib, amb.pasta, amb.pcb = bib, pasta or Path(sch).parent, pcb
     cat_termico = termica.catalogo(pasta or Path(sch).parent)
     amb.termica = termica.Termica.construir(usada, cat_termico, pcb=pcb)
     for e in cat_termico.erros:  # uma ficha própria com erros não entra: dizê-lo
@@ -1375,7 +1376,8 @@ def main(argv: list[str] | None = None) -> int:
     s = sub.add_parser("testar", help="corre os cenários de uma placa e diz quais passam (ou, com --avarias, estraga cópias dela)")
     s.add_argument("alvo", nargs="?", help="ficheiro de cenários (.toml), .pcb_sim ou pasta do projeto")
     s.add_argument("--cenario", action="append", metavar="TEXTO", help="só os cenários com este texto no nome (pode repetir-se)")
-    s.add_argument("--avarias", action="store_true", help="corta pistas, muda tensões e troca valores em cópias da placa e diz o que a verificação não apanha")
+    s.add_argument("--avarias", action="store_true", help="corta pistas, junta pads vizinhos, muda tensões e troca valores em cópias da placa e diz o que a verificação não apanha")
+    s.add_argument("--condensadores", action="store_true", help="corre os cenários com cada condensador ×100 e ÷100 e diz os valores errados que nenhum cenário apanha")
     s.add_argument("-j", "--processos", type=int, metavar="N", help="quantos ao mesmo tempo (por omissão, metade dos núcleos)")
     s.add_argument("--rapido", action="store_true", help="sem icount: mais rápido, mas os tempos podem mudar um pouco entre corridas")
     s.add_argument("--flash", help="usa esta imagem de flash em vez de compilar")
