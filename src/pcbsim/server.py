@@ -15,7 +15,7 @@ import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from . import estaticos, modelos3d
+from . import estaticos, modelos3d, testar_placa
 from .sim import Evento, Simulacao
 
 STATIC = {  # mais os de estaticos.COMUNS e os de ui/orca/
@@ -72,6 +72,7 @@ def serve(sim, host: str = "127.0.0.1", port: int = 0, editor=None) -> Threading
                 q.put(msg)
 
     ctx.ouvir(broadcast)
+    testes = testar_placa.NaJanela()
     ficheiros = estaticos.tabela(STATIC)
 
     def modelos_da_placa() -> tuple[list, Path]:
@@ -252,6 +253,9 @@ def serve(sim, host: str = "127.0.0.1", port: int = 0, editor=None) -> Threading
                 if body.get("mapa") and ult is not None:
                     r["mapa"] = ult.mapa(ta)
                 self._json(200, r)
+            elif path == "/testar":
+                r = testes.pedido(ctx, body)
+                self._json(404 if set(r) == {"erro"} else 200, r)
             elif path == "/fase" and ctx.fases:
                 r = ctx.mudar_fase(str(body.get("fase") or ""))
                 self._json(400 if r.get("erro") else 200, r)

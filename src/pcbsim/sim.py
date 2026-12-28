@@ -2445,12 +2445,33 @@ class Simulacao:
             self._en_baixo = True
             if self.runner.running() and not self._brownout:
                 self.runner.hold_reset()
+                self._emit("sistema", {"estado": "MCU parado", "motivo": self.mcu_parado(), "aviso": True})
         if self._en_baixo and v >= VIH_FRACAO * vdd:
             self._en_baixo = False
             if self._brownout:
                 self.passo_energia(0)
             elif self.runner.running():
                 self.runner.reset()
+                self._emit("sistema", {"estado": "MCU a arrancar", "motivo": f"o EN voltou a subir ({v:.2f} V)".replace(".", ","), "aviso": True})
+
+    def mcu_parado(self) -> str:
+        """Porque é que o MCU não está a correr o firmware, com os valores que o dizem ("" se está a correr ou se não há MCU)."""
+        mcu = self.ambiente.mcu
+        if mcu is None:
+            return ""
+        nome, n = f"{mcu.ref} parado: ", lambda x: f"{x:.2f} V".replace(".", ",")
+        if self.ambiente.alimentacao:
+            return nome + self.ambiente.alimentacao
+        if self._brownout:
+            return nome + (self._motivo_reset or self.ambiente.em_reset or "sem tensão na alimentação.")
+        if self._en_baixo and self.cosim is not None:
+            cs, net = self.cosim, self._net_en()
+            vdd = cs.ultimo.get(cs.ns.mcu_net) if cs.ns.mcu_net else None
+            vdd = self.ambiente.dc.drive.get("v", 3.3) if vdd is None else vdd
+            return f"{nome}o EN ({net.lstrip('/')}) está a {n(cs.ultimo.get(net, 0.0))} e só arranca acima de {n(VIH_FRACAO * vdd)}."
+        if any(m.p.tipo == "reset" and m.ativo for m in self.models):
+            return nome + "o botão de reset está premido (EN à massa)."
+        return ""
 
     def _parar_cosim(self) -> None:
         cs, self.cosim = self.cosim, None
@@ -2564,6 +2585,7 @@ class Simulacao:
             "alimentacao": self.ambiente.alimentacao,
             "em_reset": self.ambiente.em_reset,
             "brownout": self._brownout,
+            "mcu_parado": self.mcu_parado(),
             "origem": self.ambiente.origem,
             "avisos_cobre": sum(a.gravidade in ("erro", "aviso") and a.tipo in TIPOS_COBRE for a in self.ambiente.avisos),
             "entradas_firmware": self.runner.entradas,

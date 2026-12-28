@@ -538,16 +538,21 @@ def juntar_circuito(en: Energia, placa) -> None:
             en.fixo_circuito[net] = en.fixo_circuito.get(net, 0.0) + a_mais
 
 
-def avisos_estaticos(en: Energia) -> list[Aviso]:
-    """Avisos do consumo máximo: fonte ou regulador que não aguentam todas as saídas ligadas."""
+def pior_caso(en: Energia, circuito: dict[str, float] | None = None) -> Estado:
+    """A energia com cada GPIO no nível que mais consome e com tudo o que se liga e desliga ligado.
+    `circuito`: a corrente de cada rail pela solução DC (placa sem MCU, em que as tabelas por GPIO estão vazias)."""
     gpios = list(en.consumo_gpio)
     pior = {}
     for g in gpios:
         pior[g] = max(("0", "1", "z"), key=lambda n, g=g: sum(max(v, 0) for v in en.consumo_gpio[g].get(n, {}).values()))
     with en.tudo_ligado():
-        est = en.passo(pior)
+        return en.passo(pior, circuito=circuito)
+
+
+def avisos_estaticos(en: Energia) -> list[Aviso]:
+    """Avisos do consumo máximo: fonte ou regulador que não aguentam todas as saídas ligadas."""
     out = []
-    for txt in est.avisos:
+    for txt in pior_caso(en).avisos:
         ref = txt.split(":")[0]
         out.append(Aviso("aviso", txt + " (com todas as saídas ligadas)", [ref], "energia"))
     return out

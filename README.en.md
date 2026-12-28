@@ -401,7 +401,9 @@ Tools: `inspecionar_placa` (MCU, connectors with each pin's GPIO, found
 peripherals, parts needing descriptions), `formato`, `listar_perifericos`
 (peripheral catalog), `procurar_componente` and `ler_datasheet` (local component
 and datasheet index), `modelos3d_em_falta` and `associar_modelo3d` (parts without
-3D models and importing a STEP file), `criar_pcb_sim`, `ler_pcb_sim`,
+3D models and importing a STEP file), `testar_placa`, `simular`,
+`escrever_cenarios` and `correr_cenarios` (test the board and run the firmware
+without the window), `criar_pcb_sim`, `ler_pcb_sim`,
 `validar_pcb_sim`, and `escrever_pcb_sim` (validates before writing and returns
 errors for AI to correct).
 

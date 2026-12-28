@@ -1,7 +1,7 @@
-"""Servidor MCP do pcbsim: as ferramentas com que a IA prepara a simulação.
+"""Servidor MCP do pcbsim: as ferramentas com que a IA prepara a simulação e a corre.
 
-A IA (na app do Claude do utilizador) usa estas ferramentas para ver a placa e
-escrever o `.pcb_sim`; a simulação em si nunca chama a IA. O protocolo é o MCP por
+A IA (na app do Claude do utilizador) usa estas ferramentas para ver a placa,
+escrever o `.pcb_sim` e os cenários e corrê-los; a simulação em si nunca chama a IA. O protocolo é o MCP por
 stdio (JSON-RPC 2.0, uma mensagem por linha), sem dependências externas.
 
     pcbsim mcp                 corre o servidor (é a app do Claude que o arranca)
@@ -10,23 +10,29 @@ stdio (JSON-RPC 2.0, uma mensagem por linha), sem dependências externas.
 
 from __future__ import annotations
 
+import base64
 import contextlib
 import io
 import json
 import os
+import struct
 import sys
 import tomllib
 import traceback
+import zlib
 from pathlib import Path
 
 from . import __version__, kicad, projeto_sim
 
+LINHAS_REGISTO = 200  # do registo de uma simulação, o que se manda à IA
+DURACAO_MAX_S = 60.0
 VERSOES = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 
 INSTRUCOES = """\
 pcbsim simula uma PCB desenhada no KiCad com o firmware real do MCU (ESP32/ESP32-S3 no
-QEMU, STM32 no Renode). O teu papel é só preparar o projeto de simulação (.pcb_sim);
-quem simula é o utilizador, na janela do pcbsim, sem IA.
+QEMU, STM32 no Renode). O teu papel é preparar o projeto de simulação (.pcb_sim), testar
+a placa e explicar o que falhou e o que ficou por testar. A simulação corre sem IA; o
+utilizador vê-a na janela da NeoSim.
 
 O pcbsim tira as ligações do cobre e encontra sozinho o MCU, as peças e o que chega
 aos conectores, mas NÃO sabe o que o firmware faz com cada pino nem o que vai estar
@@ -57,6 +63,16 @@ Passos:
    utilizador e só se leem.
 7. Lê a validação: o `escrever_pcb_sim` não grava um ficheiro com erros; corrige todos os erros e trata cada "ponto a rever" (corrige-o ou
    diz ao utilizador porque fica assim).
+
+Testar a placa (depois de o .pcb_sim estar certo):
+1. `testar_placa`: o que passou, falhou, está por ver e não se testou, com a conta de cada
+   valor. Nunca digas que a placa está boa: diz o que passou e o que ficou por testar.
+2. `simular`: corre o firmware uns segundos, com entradas que mudam a meio, e devolve a
+   porta série, os periféricos, o ecrã, as tensões pedidas e porque é que o MCU parou.
+3. `escrever_cenarios`: põe por escrito o que a placa tem de fazer (o que o utilizador
+   disse ou o que o firmware mostra; não inventes requisitos). `correr_cenarios` diz quais
+   passam. Um cenário que falha pode ser a placa, o firmware ou o próprio cenário: vê o
+   registo antes de o dizer, e nunca mudes a espera só para passar.
 
 Regras:
 - Uma só fonte ligada (a entrada principal); as outras com `ligado = false`.
@@ -173,18 +189,23 @@ def _resumo(cfg, sch, pcb, fw, usar_cobre) -> tuple[str, int]:
     return texto, erros
 
 
-def _doc_formato() -> str:
-    """docs/formato-pcb_sim.md, que também vai no pacote (`pcbsim/docs/` é uma ligação para lá)."""
-    f = Path(__file__).with_name("docs") / "formato-pcb_sim.md"
+def _doc_formato(nome: str = "formato-pcb_sim.md") -> str:
+    """Um ficheiro de docs/, que também vai no pacote (`pcbsim/docs/` tem ligações para lá)."""
+    f = Path(__file__).with_name("docs") / nome
     if not f.is_file():
-        raise ErroFerramenta("falta o formato-pcb_sim.md nesta instalação do pcbsim")
+        raise ErroFerramenta(f"falta o {nome} nesta instalação do pcbsim")
     return f.read_text(encoding="utf-8")
 
 
-def t_formato(_: dict) -> str:
-    """O formato do .pcb_sim e das fichas de peças."""
+def t_formato(a: dict) -> str:
+    """O formato do .pcb_sim e das fichas de peças, ou o dos cenários."""
     from importlib import resources
 
+    assunto = a.get("assunto") or "projeto"
+    if assunto == "cenarios":
+        return _doc_formato("cenarios.md")
+    if assunto != "projeto":
+        raise ErroFerramenta('assunto é "projeto" ou "cenarios"')
     partes = [_doc_formato()]
     bib = resources.files("pcbsim").joinpath("biblioteca")
     partes.append(bib.joinpath("LEIA-ME.md").read_text(encoding="utf-8"))
@@ -895,12 +916,204 @@ def t_medir(a: dict) -> str:
     return linha + "\n" + json.dumps(m.para_dict(), ensure_ascii=False)
 
 
+def _para_correr(a: dict):
+    """(projeto, pasta de trabalho): os builds e os registos nunca ficam na pasta do KiCad nem na do firmware."""
+    from . import espaco, testar
+
+    alvo = _caminho(a["projeto"])
+    cfg, sch, pcb, fw, _ = _projeto(alvo)
+    work = testar.pasta_de_trabalho(alvo)
+    try:
+        _fora_das_origens(work, sch.parent, pcb.parent if pcb else None, fw)
+    except ErroFerramenta:
+        work = espaco.casa() / "testar" / (alvo.stem or "placa")
+    return alvo, work
+
+
+def _registo(caminho: str, linhas: int = LINHAS_REGISTO) -> str:
+    try:
+        todas = Path(caminho).read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:
+        return ""
+    if not todas:
+        return ""
+    if len(todas) > linhas:  # o princípio (arranque) e o fim
+        meio = len(todas) - linhas
+        todas = [*todas[:linhas // 4], f"[... {meio} linhas a menos; o registo todo em {caminho}]", *todas[-(linhas - linhas // 4):]]
+    return "\nRegisto ([segundos] o que aconteceu):\n" + "\n".join(todas)
+
+
+def _ecras(r: dict) -> list[dict]:
+    """As imagens dos ecrãs no fim da corrida, como PNG (o que se vê no vidro, 4 vezes maior)."""
+    from .sim import ecra_pixeis
+
+    out = []
+    for ref, e in (r.get("ecras") or {}).items():
+        if not (e.get("estado") or {}).get("ligado"):
+            continue
+        px = ecra_pixeis(e["imagem"], e["estado"])
+        out += [{"type": "text", "text": f"Ecrã {ref} no fim:"},
+                {"type": "image", "data": base64.b64encode(_png(px, 4)).decode(), "mimeType": "image/png"}]
+    return out
+
+
+def _png(px: list[list[int]], escala: int) -> bytes:
+    """Um PNG em tons de cinzento, sem dependências."""
+    def bloco(tipo: bytes, dados: bytes) -> bytes:
+        return struct.pack(">I", len(dados)) + tipo + dados + struct.pack(">I", zlib.crc32(tipo + dados))
+
+    linhas = b"".join((b"\0" + b"".join((b"\xff" if x else b"\0") * escala for x in linha)) * escala for linha in px)
+    return (b"\x89PNG\r\n\x1a\n" + bloco(b"IHDR", struct.pack(">IIBBBBB", len(px[0]) * escala, len(px) * escala, 8, 0, 0, 0, 0))
+            + bloco(b"IDAT", zlib.compress(linhas)) + bloco(b"IEND", b""))
+
+
+def _duracao(v, omissao: float) -> float:
+    v = omissao if v is None else v
+    if isinstance(v, bool) or not isinstance(v, (int, float)) or not 0 < v <= DURACAO_MAX_S:
+        raise ErroFerramenta(f"duracao_s tem de ser um número entre 0 e {DURACAO_MAX_S:g} s (deu {v!r})")
+    return float(v)
+
+
+def t_testar_placa(a: dict) -> str:
+    """O que passou, falhou e não se testou (sem correr o firmware)."""
+    from . import testar_placa
+
+    alvo = _caminho(a["projeto"])
+    _projeto(alvo)
+    return testar_placa.do_projeto(alvo).texto(tudo=not a.get("resumo"))
+
+
+def t_simular(a: dict):
+    """Corre a placa e devolve o que se passou."""
+    from . import testar
+
+    alvo, work = _para_correr(a)
+    dur = _duracao(a.get("duracao_s"), 3.0)
+    listas = {k: a.get(k) or [] for k in ("inicio", "entradas", "tensoes", "avarias")}
+    if mal := next((k for k, v in listas.items() if not isinstance(v, list) or not all(isinstance(x, str) for x in v)), None):
+        raise ErroFerramenta(f"{mal} é uma lista de textos")
+    diz: list[str] = []
+    try:
+        flash = None if a.get("sem_firmware") else testar.firmware_do_projeto(alvo, work=work, log=diz.append)
+        r = testar.explorar(alvo, dur, flash, work=work, rapido=bool(a.get("rapido")), **listas)
+    except testar.ErroCenario as e:
+        raise ErroFerramenta(str(e))
+    v = lambda x: "—" if x is None else f"{x:.3f} V".replace(".", ",")  # noqa: E731
+    out = [f"Simulados {r['simulado_s']:g} s em {r['real_s']:g} s.".replace(".", ",", 2) if r["simulado_s"] else "A simulação não correu."]
+    out += [f"Problema: {x}" for x in r["falhas"]] + [f"Nota: {x}" for x in [*(d for d in diz if d.startswith("Aviso")), *r["notas"]]]
+    if r.get("mcu_parado"):
+        out.append(f"No fim: {r['mcu_parado']}")
+    if r.get("estado"):
+        out.append("\nPeriféricos no fim:\n" + "\n".join(f"  {k}: {x}" for k, x in r["estado"].items()))
+    if r.get("tensoes"):
+        out.append("\nTensões (mínimo · máximo · no fim), vistas no fim de cada passo" + (" no ngspice:" if r.get("circuito_no_tempo") else " pela solução DC:") + "\n"
+                   + "\n".join(f"  {k}: {v(d['min_v'])} · {v(d['max_v'])} · {v(d['fim_v'])}" for k, d in r["tensoes"].items()))
+    texto = "\n".join(out) + "\n" + _registo(r["registo"])
+    return [{"type": "text", "text": texto}, *_ecras(r)]
+
+
+def t_escrever_cenarios(a: dict) -> str:
+    """Valida e escreve o ficheiro de cenários ao lado do .pcb_sim."""
+    from . import testar
+
+    alvo = _caminho(a["projeto"])
+    cfg, sch, pcb, fw, _ = _projeto(alvo)
+    if not cfg.caminho or not Path(cfg.caminho).exists():
+        raise ErroFerramenta("este projeto ainda não tem .pcb_sim: cria-o primeiro com criar_pcb_sim")
+    ps = Path(cfg.caminho).resolve()
+    destino = ps.with_name(f"{ps.stem}.cenarios.toml")
+    if not destino.exists() and (ps.parent / "cenarios.toml").exists():
+        destino = ps.parent / "cenarios.toml"
+    _fora_das_origens(destino, sch.parent, pcb.parent if pcb else None, fw)
+    if destino.exists() and not a.get("substituir"):
+        raise ErroFerramenta(f"{destino} já existe. Lê-o antes (vem a seguir) e passa substituir = true com o ficheiro completo, para não perder "
+                             f"o que lá está.\n\n```toml\n{destino.read_text(encoding='utf-8')}```")
+    conteudo = a["conteudo"] if a["conteudo"].endswith("\n") else a["conteudo"] + "\n"
+    tmp = destino.with_name(f".{destino.name}.tmp")
+    try:
+        tmp.write_text(conteudo, encoding="utf-8")
+        f = testar.ler(tmp)
+        if f.projeto != ps:
+            raise testar.ErroCenario(f"projeto tem de ser \"{ps.name}\"")
+        os.replace(tmp, destino)
+    except testar.ErroCenario as e:
+        raise ErroFerramenta(f"não escrevi os cenários: {str(e).replace(tmp.name, destino.name)}")
+    finally:
+        tmp.unlink(missing_ok=True)
+    return f"Escrito {destino} com {len(f.cenarios)} cenário(s): {', '.join(c.nome for c in f.cenarios)}. Corre-os com correr_cenarios."
+
+
+def t_correr_cenarios(a: dict) -> str:
+    """Corre os cenários do projeto e diz quais passam."""
+    from . import testar
+
+    alvo, work = _para_correr(a)
+    diz: list[str] = []
+    try:
+        f = testar.ler(testar.ficheiro_do_projeto(alvo))
+        quero = testar.escolher(f, [a["cenario"]] if a.get("cenario") else None)
+        flash = testar.firmware_do_projeto(f.projeto, work=work, log=diz.append) if any(c.simula for c in quero) else None
+        rs = testar.correr_todos(f.projeto, quero, flash, work=work, rapido=bool(a.get("rapido")))
+    except testar.ErroCenario as e:
+        raise ErroFerramenta(str(e))
+    out = [f"{sum(r['passou'] for r in rs)} de {len(rs)} cenário(s) passaram ({f.caminho})."] + [x for x in diz if x.startswith("Aviso")]
+    for r in rs:
+        out.append(f"\n{'PASSOU' if r['passou'] else 'FALHOU'}: {r['nome']} ({r['simulado_s']:g} s simulados)".replace(".", ","))
+        out += [f"  problema: {x}" for x in r["falhas"]]
+        out += [f"  {'certo' if e['passou'] else 'errado'}: {e['texto']}" + (f" ({e['porque']})" if e["porque"] else "") for e in r["esperas"]]
+        out += [f"  nota: {x}" for x in r["notas"]]
+        if not r["passou"] and (reg := _registo(r["registo"], 60)):
+            out.append(reg)
+    return "\n".join(out)
+
+
 _P = lambda d: {"type": "string", "description": d}  # noqa: E731
 _REFS = lambda d: {"type": "array", "items": {"type": "string"}, "description": d}  # noqa: E731
 _TRES = lambda d: {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3, "description": d}  # noqa: E731
 
 FERRAMENTAS = {
-    "formato": (t_formato, "Formato do ficheiro .pcb_sim, das fichas de peças [[peca]] e das fichas de periféricos [[periferico]], com um exemplo. Lê uma vez antes de escrever.", {}, []),
+    "testar_placa": (
+        t_testar_placa,
+        "Testa a placa sem correr o firmware: cobre, tensões contra os máximos das fichas, correntes, calor, LEDs e relés, pinos de "
+        "arranque. Cada prova passou, falhou, está por ver ou NÃO FOI TESTADA (com o motivo e o que falta), com a conta de onde vem o "
+        "valor. Diz sempre ao utilizador o que ficou por testar.",
+        {"projeto": _P("Pasta do projeto ou .pcb_sim"),
+         "resumo": {"type": "boolean", "description": "Não lista as provas que passaram, só as conta (por omissão, lista)"}},
+        ["projeto"],
+    ),
+    "simular": (
+        t_simular,
+        "Compila o firmware e corre a placa uns segundos, com o relógio determinístico, sem a janela. Devolve a porta série e os "
+        "periféricos com os instantes, o estado no fim, a imagem do ecrã I2C, as tensões pedidas e porque é que o MCU parou, se parou. "
+        "Serve para ver o que o firmware faz antes de escrever cenários. A primeira compilação pode levar minutos.",
+        {"projeto": _P("Pasta do projeto ou .pcb_sim"),
+         "duracao_s": {"type": "number", "description": "Segundos a simular (por omissão 3, no máximo 60)"},
+         "inicio": _REFS('Estado antes de ligar a placa, ex.: ["J3.1=2.5", "SW2=1"]'),
+         "entradas": _REFS('O que muda a meio, REF=valor@segundos, ex.: ["SW2=1@1", "SW2=0@1.5"]'),
+         "tensoes": _REFS('Nets de que queres o mínimo, o máximo e o valor no fim, ex.: ["+3V3", "EN"]'),
+         "avarias": _REFS('Estraga uma cópia da placa antes de a correr, ex.: ["cortar +3V3", "valor R1 = 10", "tensao J1 = 24"]'),
+         "sem_firmware": {"type": "boolean", "description": "Só o circuito: os pinos do MCU mudam com as entradas (ex.: \"U1.GPIO5=1@1\")"},
+         "rapido": {"type": "boolean", "description": "Sem icount: mais rápido, mas os instantes podem mudar entre corridas"}},
+        ["projeto"],
+    ),
+    "escrever_cenarios": (
+        t_escrever_cenarios,
+        "Valida e escreve os cenários do projeto (<projeto>.cenarios.toml, ao lado do .pcb_sim): como a placa arranca, o que muda a meio "
+        "e o que se espera ver. O formato vem da ferramenta `formato` com assunto = \"cenarios\". Nunca escreve na pasta do KiCad nem na do firmware.",
+        {"projeto": _P("O .pcb_sim"), "conteudo": _P("O ficheiro completo, em TOML"),
+         "substituir": {"type": "boolean", "description": "Reescreve o ficheiro se já existir (por omissão, não)"}},
+        ["projeto", "conteudo"],
+    ),
+    "correr_cenarios": (
+        t_correr_cenarios,
+        "Corre os cenários do projeto com o firmware e as ligações do cobre e diz quais passam, o que se esperava e o que se viu. "
+        "Dos que falham, traz também o registo.",
+        {"projeto": _P("Pasta do projeto ou .pcb_sim"), "cenario": _P("Só os que têm este texto no nome (opcional)"),
+         "rapido": {"type": "boolean", "description": "Sem icount: mais rápido, mas os instantes podem mudar entre corridas"}},
+        ["projeto"],
+    ),
+    "formato": (t_formato, "Formato do ficheiro .pcb_sim, das fichas de peças [[peca]] e das fichas de periféricos [[periferico]], com um exemplo; com assunto = \"cenarios\", o dos ficheiros de cenários. Lê uma vez antes de escrever.",
+                {"assunto": {"type": "string", "enum": ["projeto", "cenarios"], "description": "O que vais escrever (por omissão, projeto)"}}, []),
     "listar_perifericos": (
         t_listar_perifericos,
         "Catálogo de periféricos externos (fontes de bancada, USB, baterias, botões, potenciómetros, LEDs, ecrãs e sensores I2C...), "
@@ -1134,18 +1347,20 @@ def tratar(msg) -> dict | None:
         f = FERRAMENTAS.get(nome) if isinstance(nome, str) else None
         if f is None:
             return _erro(mid, -32602, f"ferramenta desconhecida: {nome}")
+        from .firmware import FirmwareError
+        from .qemu import QemuError
         from .sexpr import SExprError
         from .spice import ErroSpice
 
         try:
             texto, erro = f[0](_argumentos(nome, p.get("arguments") or {})), False
-        except (ErroFerramenta, projeto_sim.ErroPcbSim, kicad.KicadError, ErroSpice, SExprError) as e:
+        except (ErroFerramenta, projeto_sim.ErroPcbSim, kicad.KicadError, ErroSpice, SExprError, FirmwareError, QemuError) as e:
             texto, erro = f"Erro: {e}", True
         except SystemExit as e:  # as funções do cli param com SystemExit("mensagem"): nunca sair do servidor
             texto, erro = f"Erro: {e.code}", True
         except Exception:  # a IA tem de ver o que falhou para o poder contornar
             texto, erro = "Erro inesperado no pcbsim:\n" + traceback.format_exc(limit=6), True
-        return ok({"content": [{"type": "text", "text": texto}], "isError": erro})
+        return ok({"content": texto if isinstance(texto, list) else [{"type": "text", "text": texto}], "isError": erro})
     return {"jsonrpc": "2.0", "id": mid, "error": {"code": -32601, "message": f"método desconhecido: {metodo}"}}
 
 

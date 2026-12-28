@@ -670,10 +670,28 @@ def avisos_strapping(placa: PlacaDC, amb: Ambiente) -> list[Aviso]:
 _MAXIMOS = (("i_diodo_a", "if_max_a", "no {}"), ("ic_a", "ic_max_a", "no coletor"), ("id_a", "id_max_a", "no dreno"))
 
 
-def avisos_correntes(placa: PlacaDC, amb: Ambiente, bib: Biblioteca, comandos: dict | None = None) -> list[Aviso]:
-    """LEDs, díodos e transístores com mais corrente do que o máximo da ficha: a placa em repouso, com cada saída
-    do MCU a 0 e a 1, com cada botão ou interruptor fechado e com todas as saídas ligadas. Uma ficha sem o máximo
-    (as genéricas) não se verifica."""
+@dataclass
+class CorrentePior:
+    """A maior corrente que se viu numa peça, com o máximo da ficha dela."""
+
+    nome: str  # "D1" ou, numa peça com várias unidades, "U3.2"
+    i_a: float
+    maximo: float
+    onde: str  # "no LED", "no coletor"...
+    quando: str  # " com o GPIO2 a 1" ("" = em repouso)
+
+    @property
+    def passa(self) -> bool:
+        return self.i_a > self.maximo * 1.001
+
+    @property
+    def mensagem(self) -> str:
+        return f"{self.nome}: passam {_ma3(self.i_a)} {self.onde}{self.quando}, acima do máximo ({_ma3(self.maximo)})."
+
+
+def correntes_maximas(placa: PlacaDC, amb: Ambiente, bib: Biblioteca, comandos: dict | None = None) -> list[CorrentePior]:
+    """A maior corrente em cada LED, díodo e transístor com máximo na ficha: a placa em repouso, com cada saída
+    do MCU a 0 e a 1, com cada botão ou interruptor fechado e com todas as saídas ligadas."""
     limites = {}
     for ref in {k.split(":")[0] for k in (*placa.elementos, *placa.originais)}:
         r = bib.identificar(placa.nl.components[ref])
@@ -687,7 +705,7 @@ def avisos_correntes(placa: PlacaDC, amb: Ambiente, bib: Biblioteca, comandos: d
     gpios = sorted(gpios & set(placa.gpio_net))
     estados = [("", {}, {})] + [(f" com o GPIO{g} a {n}", {g: str(n)}, {}) for g in gpios for n in (0, 1)]
     estados += [(f" com o {ref} fechado", {}, {ref: True}) for ref in placa.refs_interruptores()]
-    piores: dict[tuple[str, str], tuple] = {}
+    piores: dict[tuple[str, str], CorrentePior] = {}
     reles, palpite = dict(placa.reles), dict(placa._palpite)
 
     def ver(quando: str, niveis: dict, fechados: dict, est=None) -> None:
@@ -700,8 +718,11 @@ def avisos_correntes(placa: PlacaDC, amb: Ambiente, bib: Biblioteca, comandos: d
                     valores.append((ref, d.get("i_a")))
                 for nome, i in valores:
                     # Só conta outra situação se for claramente pior: a primeira diz-se sem mais nada.
-                    if i is not None and abs(i) > maximo * 1.001 and abs(i) > 1.05 * piores.get((nome.split(".")[0], campo), (0, 0))[1]:
-                        piores[nome.split(".")[0], campo] = (nome, abs(i), maximo, onde, quando)
+                    if i is None:
+                        continue
+                    novo, antes = CorrentePior(nome, abs(i), maximo, onde, quando), piores.get((nome.split(".")[0], campo))
+                    if antes is None or novo.passa and not antes.passa or novo.i_a > 1.05 * antes.i_a:
+                        piores[nome.split(".")[0], campo] = novo
 
     try:
         for quando, niveis, fechados in estados:
@@ -713,8 +734,15 @@ def avisos_correntes(placa: PlacaDC, amb: Ambiente, bib: Biblioteca, comandos: d
             ver(" com a alimentação toda ligada", {}, {}, est)
     finally:
         placa.reles, placa._palpite = reles, palpite
-    return [Aviso("erro", f"{nome}: passam {_ma3(i)} {onde}{quando}, acima do máximo ({_ma3(maximo)}).", [nome.split(".")[0]], "eletrico")
-            for (_, _), (nome, i, maximo, onde, quando) in sorted(piores.items(), key=lambda x: _natural(x[0][0]))]
+    return [c for _, c in sorted(piores.items(), key=lambda x: _natural(x[0][0]))]
+
+
+def avisos_correntes(placa: PlacaDC, amb: Ambiente, bib: Biblioteca, comandos: dict | None = None) -> list[Aviso]:
+    """As de `correntes_maximas` que passam do máximo da ficha (são erros). Uma ficha sem o máximo (as genéricas)
+    não se verifica."""
+    correntes = correntes_maximas(placa, amb, bib, comandos)
+    amb.medidas["correntes"] = correntes
+    return [Aviso("erro", c.mensagem, [c.nome.split(".")[0]], "eletrico") for c in correntes if c.passa]
 
 
 def _ma3(i: float) -> str:
