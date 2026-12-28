@@ -280,6 +280,8 @@ class Ngspice:
         linhas = [x.rstrip() for x in netlist.strip().splitlines()]
         if not linhas:
             raise ErroSpice("netlist vazia")
+        if analise and len(analise.strip().splitlines()) > 1:  # uma linha só: um bloco .control corria comandos no Mac
+            raise ErroSpice("a análise é uma linha só, ex.: \"tran 1u 1m\"")
         if linhas[-1].strip().lower() == ".end":
             linhas.pop()
         if analise and not any((x.split() or [""])[0].lower() in (".tran", ".op", ".dc", ".ac") for x in linhas):  # .option não conta

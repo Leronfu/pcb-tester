@@ -22,6 +22,8 @@ STATIC = {  # mais os de estaticos.COMUNS e os de ui/orca/
     "/": "ui/app.html",
     "/app.html": "ui/app.html",
     "/app.js": "ui/app.js",
+    "/assistente.js": "ui/assistente.js",
+    "/assistente.css": "ui/assistente.css",
     "/occt-worker.js": "ui/occt-worker.js",
     "/vendor/three.module.min.js": "ui/vendor/three.module.min.js",
     "/vendor/OrbitControls.js": "ui/vendor/OrbitControls.js",
@@ -94,7 +96,9 @@ def serve(sim, host: str = "127.0.0.1", port: int = 0, editor=None) -> Threading
 
         def do_GET(self):
             path = self.path.split("?", 1)[0]
-            if path in ficheiros:
+            if path == "/assistente":
+                self._assistente("GET", path, {})
+            elif path in ficheiros:
                 rel = ficheiros[path]
                 corpo = estaticos.ler(rel)
                 if rel.endswith(".html"):
@@ -162,6 +166,11 @@ def serve(sim, host: str = "127.0.0.1", port: int = 0, editor=None) -> Threading
         def _json(self, code: int, obj) -> None:
             self._send(code, json.dumps(obj, ensure_ascii=False).encode(), "application/json; charset=utf-8")
 
+        def _assistente(self, metodo: str, path: str, body: dict) -> None:
+            from . import assistente
+
+            self._json(*assistente.pedido_http(getattr(ctx, "assistente", None), metodo, path, body, self.headers.get("Host") or ""))
+
         def do_POST(self):
             path = self.path.split("?", 1)[0]
             # Só pedidos JSON da própria janela (um site qualquer não consegue enviar
@@ -177,7 +186,9 @@ def serve(sim, host: str = "127.0.0.1", port: int = 0, editor=None) -> Threading
             except (ValueError, json.JSONDecodeError):
                 self._json(400, {"erro": "pedido inválido"})
                 return
-            if path == "/tema":
+            if path.startswith("/assistente/"):
+                self._assistente("POST", path, body)
+            elif path == "/tema":
                 from . import espaco
 
                 try:
