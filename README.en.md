@@ -17,20 +17,20 @@ pcb-tester (`pcbsim`) is a PCB simulator that runs the *real* ESP32 / ESP32-S3
 firmware of a board on Espressif's QEMU, before you order it. It imports a KiCad
 project, builds the firmware with PlatformIO, and shows the physical board in 3D
 in a native window, with off-board peripherals in a side panel. Connectivity
-comes from the copper of the PCB (not the schematic), and each part has a DC
+comes from the copper of the PCB (not the schematic), and each part has an
 electrical model, so a missing trace or a wrong resistor makes the simulated
 board fail. An AI assistant can set up the simulation, run tests and explain the
 results, from an external app or from a panel in the window, always through the MCP
 server; the simulation and its pass/fail never depend on the AI.
 
-![The 4-relay board on the Simular tab with the multimeter](docs/imagens/simular-multimetro.png)
+![The 4-relay board in 3D on the Preparar tab, with the tabs, verification and peripherals](docs/imagens/aba-placa.png)
 
 A PCB simulator with the MCU's real firmware, for checking a board before ordering
 it. It imports the KiCad project, builds the microcontroller project, runs it on
 Espressif QEMU, and shows the physical board in 3D in its own window, with
 external peripherals in a panel. Connections come from the PCB copper and every
-component has a DC electrical model: a missing trace or an incorrect value makes
-the board fail. The AI each person chooses can prepare the environment, run tests
+component has an electrical model, solved in DC and, with ngspice, over time: a
+missing trace or an incorrect value makes the board fail. The AI each person chooses can prepare the environment, run tests
 and explain the results (through MCP); the simulation and its pass/fail never
 depend on it.
 
@@ -44,6 +44,17 @@ and **ESP32-S3** and already runs the real firmware of the ELP Precharge (EV02)
 precharge board. AI is optional: use it from the Claude app or from the
 **Assistente** panel in the window (Claude only, for now); the simulation runs
 without it.
+
+What you can do with a board:
+
+- **test it without running it**: copper connections, voltages, currents, temperatures
+  and interference, with the calculation behind each value
+  ([Testing the board](#testing-the-board));
+- **run the real firmware** with the whole board in ngspice
+  ([SPICE](#the-whole-board-in-spice-with-the-firmware));
+- **measure** with the multimeter and the oscilloscope, and see the power, the current
+  in the copper and the heat ([tabs and instruments](#tabs-and-instruments));
+- **run scenarios and faults** that pass or fail ([Scenarios](#scenarios-and-faults)).
 
 | In firmware | ESP32 | ESP32-S3 |
 | --- | --- | --- |
@@ -61,14 +72,24 @@ without it.
 
 ¹ Requires QEMU with the pcbsim patch (`pcbsim instalar-qemu --compilar`).
 
+**Other boards:**
+
+- **STM32**, on [Renode](https://github.com/renode/renode/releases) (installed
+  separately; `pcbsim verificar` tells whether it was found), PlatformIO only. The F4
+  (outputs and ADC) and the H745 with both cores have already run firmware. The F0, F1,
+  F7, G0, H7, L0, L1 and L5 are prepared but have not run any firmware yet. Only the F4
+  has an ADC.
+- **Other MCUs** (STM32G4, ESP32-C3...): the firmware does not run. Pins are set by hand
+  in the panel and the rest of the board is simulated. The same with
+  `pcbsim simular --sem-firmware`.
+- **No MCU**: only the circuit is simulated.
+
 ## The app
 
 **NeoSim.app** opens with a double click and needs no venv; Terminal is only needed
 [the first time](#opening-the-app-for-the-first-time) (the `.dmg` is on the [Releases](https://github.com/rafaelandresmaio2005-ui/pcb-tester/releases);
 build and installation instructions are in [docs/app-mac.md](docs/app-mac.md)).
 It is a single window with three tabs, like OrcaSlicer:
-
-![The board's 3D view with KiCad models and the peripherals panel](docs/imagens/vista-3d.png)
 
 - **Início (Home)**: the list of projects in the workspace, with a thumbnail and
   a summary of each board (MCU, components, verification errors and warnings);
@@ -82,13 +103,36 @@ It is a single window with three tabs, like OrcaSlicer:
   external peripherals, import 3D models, and choose the initial state of inputs
   (switches, potentiometers, battery charge, sensors, etc.);
 - **Simular (Simulate)**: builds the firmware (output appears in the serial
-  monitor) and runs it in QEMU with the inputs configured in Preparar. Return to
-  **Preparar** to change the simulation.
+  monitor) and runs it in QEMU with the inputs configured in Preparar. Going back to
+  **Preparar** stops the simulation.
 
 Going to Início does not close the project: the Preparar and Simular tabs return
 to it. Opening another project closes the previous one. A KiCad folder dragged
 onto the app icon is imported first, and a `.pcb_sim` opens in Preparar when
 double-clicked. Details: [docs/app-projetos.md](docs/app-projetos.md).
+
+### Tabs and instruments
+
+In Preparar and Simular, the tabs above the board show:
+
+| Tab | What it shows |
+| --- | --- |
+| **Placa (Board)** | the PCB in 3D, with working LEDs, relays and buttons |
+| **Energia (Power)** | power from the sources to the parts, now or with everything on |
+| **Cobre (Copper)** | for each trace and via, the current density (A/mm²), the voltage drop or the heating (IPC-2221) |
+| **Calor (Heat)** | the temperature map on the board, the hottest parts and how far each one is from its maximum |
+| **Firmware** | what the code does with each pin and what is there on the board, the serial port (also for writing) and restart |
+| **Testes (Tests)** | what failed, what needs a look, what was not tested and what passed, plus the project's scenarios |
+
+![The Calor tab with everything on: the temperature map and the hottest parts](docs/imagens/aba-calor.png)
+
+The instruments are to the right of the tabs, with their probes on the board's pads:
+
+- **Multímetro (multimeter)**: voltage, current, resistance, continuity and diode. The
+  last three are measured with the board unpowered, as with a real one.
+- **Osciloscópio (oscilloscope)**: four channels, with trigger, cursors and measurements.
+  It shows GPIOs, the serial port, CAN and, with ngspice, the voltage of any net that
+  ngspice simulates.
 
 The same operations are available on the command line:
 
@@ -135,11 +179,19 @@ opening a window, step 2 is no longer enough: follow
 | Parts and electrical model | `src/pcbsim/biblioteca/`, `biblioteca.py`, `eletrico.py` | TOML datasheet entries per part and DC model (see below) |
 | Power | `src/pcbsim/energia.py` | Consumption per rail, regulator drops, batteries, brownout |
 | Firmware | `src/pcbsim/firmware.py` | PlatformIO (`pio run`) or, for Arduino sketches, arduino-cli; combines bootloader, partitions, and application into a 4 MB (ESP32) or 8 MB (ESP32-S3) flash image |
-| Emulator | `src/pcbsim/qemu.py`, `qemu_patches/` | Espressif QEMU (`-machine esp32` / `esp32s3`) with the pcbsim patch. On classic ESP32, GPIO outputs come from the MMIO write trace (`-trace memory_region_ops_write`); inputs, ADC, and simulated peripherals are changed through QMP |
+| Emulator (ESP32) | `src/pcbsim/qemu.py`, `qemu_patches/` | Espressif QEMU (`-machine esp32` / `esp32s3`) with the pcbsim patch. On classic ESP32, GPIO outputs come from the MMIO write trace (`-trace memory_region_ops_write`); inputs, ADC, and simulated peripherals are changed through QMP |
+| Emulator (STM32) | `src/pcbsim/renode.py` | Renode, driven through its monitor; the firmware is loaded as an ELF |
+| DC circuit | `src/pcbsim/dc.py`, `multimetro.py`, `fluxo.py`, `corrente_cobre.py` | Voltage of each net, current and power of each part; the basis of the multimeter, power, copper and thermal views |
+| Circuit over time | `src/pcbsim/netlist_spice.py`, `spice.py`, `cosim.py`, `ponte/` | SPICE netlist of the board and ngspice, in the same process, alongside the firmware |
+| Oscilloscope | `src/pcbsim/osciloscopio.py` | Logic and analog channels, trigger and measurements |
+| Thermal | `src/pcbsim/termica.py`, `grelha_termica.py`, `biblioteca/termicos/` | Steady-state temperature of each part, with conduction in copper and FR4 |
+| Board tests | `src/pcbsim/testar_placa.py`, `tolerancias.py`, `condensadores.py`, `esd.py`, `retorno.py` | What passed, failed or was not tested (see [Testing the board](#testing-the-board)) |
+| Scenarios and faults | `src/pcbsim/testar.py`, `avarias.py` | `pcbsim testar` (see [Scenarios and faults](#scenarios-and-faults)) |
 | Precharge system | `src/pcbsim/precarga.py` | Accumulator, precharge relays, AIR+ and AIR− with auxiliary contacts, inverter capacitor, and isolated ADC dividers |
 | Simulation | `src/pcbsim/sim.py` | Connects GPIO to models (LED, relay, load, signal, source/battery, I2C, CAN, precharge) and emits events |
 | Simulation project | `src/pcbsim/projeto_sim.py` | `.pcb_sim` file (see below) |
 | AI (MCP) | `src/pcbsim/servidor_mcp.py` | `pcbsim mcp`: the only path for AI (see below) |
+| Assistente panel | `src/pcbsim/assistente.py`, `ia_claude.py` | The conversation with the AI in the window, on top of the same MCP server |
 | Window | `src/pcbsim/janela.py`, `server.py`, `inicio.py`, `espaco.py`, `ui/` | Single native window (pywebview) with Início, Preparar, and Simular tabs; 3D PCB (three.js) and KiCad 3D models; external peripherals only in the side panel; workspace (`~/.pcbsim/espaco.json`). Does not open a browser |
 | macOS app | `src/pcbsim/app_mac.py`, `empacotar/mac/` | NeoSim.app and .dmg containing Python, patched QEMU, and arduino-cli |
 
@@ -155,6 +207,34 @@ Examples:
 - `examples/estacao/`: the same with an I2C connector (J4) for an SSD1306 OLED
   display and SHT31 sensor (Adafruit libraries); the display appears in the panel
   and temperature is changed with a slider.
+- `examples/sem-mcu/`: board without a microcontroller (button, switch, relay and
+  LEDs): only the circuit is simulated.
+- `examples/pisca-555/`: board without a microcontroller, with an astable 555 blinking
+  an LED; with libngspice the circuit runs over time (`pcbsim simular
+  examples/pisca-555/pisca-555.pcb_sim --sem-interface --duracao 3`).
+
+## The whole board in SPICE with the firmware
+
+With libngspice (`brew install libngspice`; the app already includes it), the whole board
+runs in ngspice alongside the firmware, step by step: the MCU pins drive the circuit, and
+what the firmware reads (levels, ADC, reset through EN, supply drop) is the voltage
+ngspice gives at the pin. Without libngspice, with `--tempo-real` or with `--circuito-dc`,
+the board uses the DC solution.
+
+Parts without a model are listed in a message at startup. Each part's model comes from
+KiCad's `Sim.*` fields (DC current sources included), from the manufacturer's model in
+the entry, or from the entry's electrical values. A KiCad DC source with a
+non-numeric value (for example, `VDC` or `IDC`) is left out of the netlist with a
+warning: give a number in the value or `dc=` in `Sim.Params`.
+
+Trace inductance and capacitance, the ripple of switching converters, and SPI and I2C
+bits are left out. Serial port and CAN bits only enter with an analog probe nearby (see
+the [limits](#parts-library-and-electrical-model)).
+
+```sh
+pcbsim spice examples/reles-4-canais                 # the board's SPICE netlist
+pcbsim spice examples/reles-4-canais --correr op     # and its operating point in ngspice
+```
 
 ## Install on Mac
 
@@ -163,7 +243,7 @@ manually in the repository folder (the block has no `#` comments because zsh
 does not accept them in pasted commands):
 
 ```sh
-brew install libgcrypt glib pixman sdl2 libslirp ninja pkg-config
+brew install libgcrypt glib pixman sdl2 libslirp ninja pkg-config libngspice
 python3 -m venv ~/.venvs/pcb-tester && source ~/.venvs/pcb-tester/bin/activate
 pip install -e '.[firmware,dev]'
 pcbsim instalar-qemu
@@ -171,7 +251,7 @@ pcbsim instalar-qemu --compilar
 pcbsim verificar
 ```
 
-- `brew install …`: QEMU libraries, plus `ninja` and `pkg-config` to build it.
+- `brew install …`: QEMU libraries, `ninja` and `pkg-config` to build it, and ngspice.
 - `pip install -e '.[firmware,dev]'`: pcbsim, pywebview, PlatformIO, pytest, and graphify.
 - `pcbsim instalar-qemu`: official Espressif QEMU in `~/.pcbsim/qemu`.
 - `pcbsim instalar-qemu --compilar`: QEMU with the pcbsim patch (inputs, ADC,
@@ -218,6 +298,29 @@ drive). There are generic entries (resistor, LED, NPN, etc.) and specific ones
 pcbsim entries. The format is documented in
 `src/pcbsim/biblioteca/LEIA-ME.md`.
 
+A part without an entry is recognized, whenever possible, from its KiCad symbol
+(`simbolo.py`: logic gates, flip-flops, 555, op amps, comparators, regulators,
+transistors, relays, protections, etc.). Whatever the symbol does not say gets a typical
+value, and `pcbsim validar` says which; an entry settles it.
+
+**Tested on one board only so far** (the ELP Precharge): the real firmware on the
+ESP32-S3, the CAN node, the isolated AMC131M03 ADC and the precharge system. The rest was
+tried on 24 boards and examples.
+
+**Tolerances**: `pcbsim validar` warns when an MCU input, or the output of an adjustable
+regulator, stops being right with the resistors at their extremes (the tolerance is read
+from the value, `10k 1%`, or from the Tolerance field; without it, 5 %). Tolerances of
+references, capacitors and comparator thresholds are not counted.
+
+**Limits**: positive voltages only; isolated grounds count as 0 V (a wrong connection
+between the two sides goes unnoticed); trace resistance counts, inductance and
+capacitance do not; an on-board potentiometer stays at its midpoint and a flip-flop
+starts with Q at 0; SPI and I2C bits do not enter the circuit, and serial port and CAN
+bits only do with an analog oscilloscope probe on those nets or up to two parts away (the
+simulation is slower while it is there: on the ELP, from about 2 to 7 to 8.5 real seconds
+per simulated second). The baud rate is always 115200 and the CAN node's drive strength is
+the ISO 11898-2 nominal, not that of a specific node.
+
 Using those entries, `src/pcbsim/eletrico.py`:
 
 - builds the power tree (connector source, regulator, fuse) and reports the
@@ -225,11 +328,12 @@ Using those entries, `src/pcbsim/eletrico.py`:
 - solves each GPIO circuit with the pin at 0 and 1 (Newton-Raphson, diode models,
   Ebers-Moll for transistors, optocoupler CTR, coil as resistance). The relay
   closes only when its coil reaches the operating voltage;
-- checks LED and GPIO current, maximum transistor current, and the worst case
-  (minimum datasheet hFE and CTR).
+- checks the current in LEDs, diodes, transistors and GPIOs against the maximums in the
+  entries, and the worst case (minimum datasheet hFE and CTR);
+- tells whether the circuit puts a strapping pin at the wrong level at boot.
 
-Parts without an entry appear in verification; in phase 1, AI writes their entry
-once and it is saved.
+Parts without an entry appear in verification. The AI can write their entry from the
+datasheet, once, and it is kept for the next boards.
 
 ### Components and datasheets
 
@@ -262,6 +366,10 @@ pcbsim simular examples/reles-4-canais             # opens the window, builds, a
 pcbsim simular examples/blink --sem-interface --duracao 10 --esperar-transicoes 4
 ```
 
+With `--sem-interface`, the exit code is 0 if all went well, 1 if the board does not start
+or the simulation failed, 2 if transitions were missing (`--esperar-transicoes`) and 3 if
+the MCU lost its supply (`--falhar-com-brownout`).
+
 The first build takes a while (PlatformIO downloads the ESP32 toolchain); in the
 window, compiler output appears in the serial monitor.
 
@@ -289,11 +397,34 @@ is slower: in the cloud, with the S3 ROM writing continuously to the serial port
 0.5 s of virtual time took 9 real seconds; without `--deterministico`, 0.59 s took
 0.9 s. The difference with real firmware remains to be measured.
 
+### Testing the board
+
+`pcbsim testar-placa` reports what passed, what failed and what was not tested, with the
+calculation behind each value. It checks:
+
+- the copper connections against the schematic, the supplies and shorts;
+- voltages and currents against the maximums in the entries, and the voltage and polarity
+  of capacitors;
+- resistor tolerances and the temperature of each part;
+- interference, as an estimate: electrostatic discharge at the connectors and fast traces
+  over gaps in the ground plane. These give points to look at, never a failure, and do not
+  replace the lab test.
+
+It does not check emissions or isolation distances. The exit code is 1 if any test failed.
+Details in [docs/testar-placa.md](docs/testar-placa.md) (in Portuguese).
+
+```sh
+pcbsim testar-placa examples/reles-4-canais
+pcbsim testar-placa examples/reles-4-canais --resumo      # without the list of passed tests
+pcbsim testar-placa examples/sem-mcu --cenarios           # also runs the project's scenarios
+```
+
 ### Scenarios and faults
 
 `pcbsim testar` runs scenarios with the real firmware and reports which ones pass: how the board starts, what changes
-midway and what to expect on the serial port, CAN, peripherals and voltages. With `--avarias` it cuts tracks, changes
-supply voltages and swaps values in copies of the board and reports what the checks miss. The format is described in
+midway and what to expect on the serial port, CAN, peripherals and voltages. With `--avarias` it cuts tracks, bridges
+neighbouring pads, changes supply voltages and swaps values in copies of the board and reports what the checks miss.
+With `--condensadores` it runs the scenarios with each capacitor 100 times larger and 100 times smaller. The format is described in
 [docs/cenarios.md](docs/cenarios.md) (in Portuguese).
 
 ```sh
@@ -311,7 +442,7 @@ possible to simulate without AI. Format:
 [docs/formato-pcb_sim.md](docs/formato-pcb_sim.md).
 
 ```sh
-pcbsim criar examples/reles-4-canais        # writes reles-4-canais.pcb_sim
+pcbsim criar examples/reles-4-canais        # writes the .pcb_sim to the workspace (-o for another location)
 pcbsim validar examples/reles-4-canais/reles-4-canais.pcb_sim
 pcbsim simular examples/reles-4-canais/reles-4-canais.pcb_sim
 ```
@@ -365,9 +496,12 @@ pull request on Linux with Python 3.11 and 3.14.
   clock: timing with little margin can vary between runs.
 - With `--deterministico`, when both ESP32 cores are busy, each runs at roughly
   half the speed of a real 240 MHz core.
-- Currents, power and temperatures use the DC solution (steady state). Transients and
-  analog signals come from ngspice (analog oscilloscope, and the circuit of boards
-  without an MCU or without firmware), only for parts with a SPICE model.
+- Per-part currents, power and temperatures use the DC solution (steady state).
+  Transients and analog signals come from ngspice, only for parts with a SPICE model.
+- In ngspice, a PWM enters with its edges up to 20 kHz and, above that, as its average.
+  In the DC solution it always enters as its average.
+- Temperatures are steady-state and assume that all of each part's power goes into the
+  board (pessimistic).
 - macOS only (Apple Silicon); the app is ad hoc signed (see
   [docs/app-mac.md](docs/app-mac.md)).
 
@@ -397,6 +531,21 @@ patch, on I2C0 of classic ESP32 and ESP32-S3. Without the window:
 `--entrada SHT1=30/70@4` (°C/%), and at the end the display is written to the
 terminal.
 
+## INA226 (current and voltage)
+
+An INA226 on the board is found automatically: pcbsim reads its address from pins A0 and
+A1 and looks for the shunt resistor between IN+ and IN−. The firmware reads over I2C the
+real drop across that resistor and the voltage at VBUS. With the board in ngspice, the
+drop includes that of the traces up to the INA226 pins, so a badly routed connection to
+the resistor shows up in the reading. Without ngspice, the voltage is the DC solution's
+current times the resistance.
+
+The model has all the registers, conversion times, averaging, triggers and alerts (only
+through the Mask/Enable register). Not modelled: the ALERT pin, the chip's offset and gain
+errors, and boards with more than four INA226 or with them on a controller other than
+I2C0. Voltages reach the chip at the end of each clock step (1 ms). It requires the
+rebuilt QEMU (`pcbsim instalar-qemu --compilar`).
+
 ## AI preparing and running the simulation (MCP)
 
 There are two places to talk to the AI: the Claude app (or Claude Code), and the
@@ -405,17 +554,25 @@ the Mac with each person's own login. The panel is built to take other AIs, but 
 Claude is connected for now; anything it saves or downloads asks for permission (see
 [docs/assistente.md](docs/assistente.md), in Portuguese). Both use the same MCP server.
 
-`pcbsim mcp` is an MCP server: the AI uses it to inspect the
-board, write the `.pcb_sim` and run tests, while the simulation continues to run without AI.
-Tools: `inspecionar_placa` (MCU, connectors with each pin's GPIO, found
-peripherals, parts needing descriptions), `formato`, `listar_perifericos`
-(peripheral catalog), `procurar_componente` and `ler_datasheet` (local component
-and datasheet index), `modelos3d_em_falta` and `associar_modelo3d` (parts without
-3D models and importing a STEP file), `testar_placa`, `simular`,
-`escrever_cenarios` and `correr_cenarios` (test the board and run the firmware
-without the window), `criar_pcb_sim`, `ler_pcb_sim`,
-`validar_pcb_sim`, and `escrever_pcb_sim` (validates before writing and returns
-errors for AI to correct).
+`pcbsim mcp` is an MCP server: the AI uses it to inspect the board, write the `.pcb_sim`
+and run tests, while the simulation continues to run without AI. The tools:
+
+| For | Tools |
+| --- | --- |
+| Inspecting the board | `inspecionar_placa` (MCU, connectors with each pin's GPIO, peripherals, parts needing descriptions), `pinos_firmware` (what the code does with each GPIO) |
+| Testing and running | `testar_placa`, `simular`, `escrever_cenarios`, `correr_cenarios` |
+| Measuring | `medir` (multimeter), `temperaturas`, `netlist_spice` |
+| Preparing the `.pcb_sim` | `formato`, `listar_perifericos`, `criar_pcb_sim`, `ler_pcb_sim`, `validar_pcb_sim`, `escrever_pcb_sim` |
+| Parts and datasheets | `procurar_componente`, `ler_datasheet`, `guardar_ficha` (kept in the library for the next boards), `modelos_spice_em_falta` |
+| 3D models | `modelos3d_em_falta`, `associar_modelo3d` |
+
+`escrever_pcb_sim` validates before writing and returns errors for the AI to correct; with
+errors it does not save, unless `forcar = true`. No tool writes inside the KiCad or
+firmware folders: the `.pcb_sim` and the project library stay in the workspace.
+
+In the Mac app, the **Ligar ao Claude Desktop** (connect to Claude Desktop) button in
+Início does the same with the app's own Python (see [docs/app-mac.md](docs/app-mac.md)).
+In the terminal:
 
 ```sh
 pcbsim mcp --instalar        # adds it to Claude Desktop (saves a copy of the configuration)
@@ -454,8 +611,8 @@ Buttons on the board itself (for example SW2 on IO0) are pressed in the 3D view,
 and those attached to connectors are pressed in the panel. The level reaches
 firmware through the ESP32 GPIO_IN register thanks to a patch to Espressif QEMU
 (`src/pcbsim/qemu_patches/entradas-gpio.patch`). A button on EN resets the chip.
-On classic ESP32, GPIO interrupts (`attachInterrupt`: edges and levels) also work;
-they work on both classic ESP32 and ESP32-S3.
+GPIO interrupts (`attachInterrupt`: edges and levels) work on both classic ESP32 and
+ESP32-S3.
 
 An `analogico` signal on a connector (potentiometer, sensor) has a slider in the
 panel card; voltage reaches `analogRead` through ADC1 or ADC2 (ESP32: GPIO32-39
