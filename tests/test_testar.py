@@ -2,6 +2,7 @@
 
 import json
 import shutil
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 import pytest
@@ -251,6 +252,61 @@ def test_o_exemplo_passa_e_o_json_diz_porque(sem_mcu, tmp_path, capsys):
     r = json.loads((tmp_path / "r.json").read_text(encoding="utf-8"))
     assert [c["passou"] for c in r["cenarios"]] == [True] * 3
     assert "3 de 3 passaram" in capsys.readouterr().out
+
+
+def test_junit_com_cenarios_que_passam_e_falham(sem_mcu, tmp_path):
+    f = sem_mcu / "cenarios.toml"
+    f.write_text(
+        'formato = "cenarios"\nprojeto = "sem-mcu.pcb_sim"\n'
+        '[[cenario]]\nnome = "ação < & certa"\n'
+        '[[cenario.espera]]\naviso = "texto < & impossível"\nnunca = true\n'
+        '[[cenario]]\nnome = "ação < & errada"\n'
+        '[[cenario.espera]]\naviso = "texto < & impossível"\n'
+        '[[cenario.espera]]\naviso = "outro erro"\n',
+        encoding="utf-8",
+    )
+    xml, j = tmp_path / "r.xml", tmp_path / "r.json"
+    assert cli.main(["testar", str(f), "--junit", str(xml), "--json", str(j), "-j", "2"]) == 1
+    r = json.loads(j.read_text(encoding="utf-8"))["cenarios"]
+    assert [c["passou"] for c in r] == [True, False]
+    suite = ET.parse(xml).getroot()
+    assert suite.tag == "testsuite"
+    assert suite.attrib["tests"] == "2" and suite.attrib["failures"] == "1"
+    assert suite.attrib["errors"] == "0" and suite.attrib["skipped"] == "0"
+    casos = suite.findall("testcase")
+    assert [c.attrib["name"] for c in casos] == ["ação < & certa", "ação < & errada"]
+    assert [float(c.attrib["time"]) for c in casos] == [c["real_s"] for c in r]
+    assert float(suite.attrib["time"]) == pytest.approx(sum(c["real_s"] for c in r))
+    assert casos[0].find("failure") is None
+    falha = casos[1].find("failure")
+    assert falha is not None
+    for e in r[1]["esperas"]:
+        assert not e["passou"] and e["texto"] in falha.text and e["porque"] in falha.text
+    assert "&lt;" in xml.read_text(encoding="utf-8") and "&amp;" in xml.read_text(encoding="utf-8")
+
+    # Um relatório só com cenários aprovados mantém o código de saída zero.
+    assert cli.main(["testar", str(f), "--cenario", "certa", "--junit", str(xml)]) == 0
+    suite = ET.parse(xml).getroot()
+    assert suite.attrib["tests"] == "1" and suite.attrib["failures"] == "0"
+    assert suite.find("testcase/failure") is None
+
+
+def test_junit_inclui_falhas_fora_das_esperas(tmp_path):
+    xml = tmp_path / "r.xml"
+    testar.escrever_junit(xml, "cenários", [
+        {"nome": "erro", "real_s": 1.2, "passou": False,
+         "falhas": ["erro < & da corrida"], "esperas": []},
+    ])
+    falha = ET.parse(xml).getroot().find("testcase/failure")
+    assert falha is not None and falha.text == "erro < & da corrida"
+
+
+@pytest.mark.parametrize("modo", ["--avarias", "--condensadores"])
+def test_junit_so_nas_corridas_de_cenarios(sem_mcu, tmp_path, modo, capsys):
+    xml = tmp_path / "r.xml"
+    assert cli.main(["testar", str(sem_mcu), modo, "--junit", str(xml)]) == 1
+    assert not xml.exists()
+    assert "--junit" in capsys.readouterr().err
 
 
 @pytest.mark.parametrize("corpo, porque", [
