@@ -8,8 +8,10 @@ from pathlib import Path
 
 import pytest
 
-from placas import ESP, J, LDO, LED, NPN, R, RELE, ambiente, com_pcb, peca, pista
-from pcbsim import cli, kicad, servidor_mcp, testar, testar_placa
+from placas import ESP, J, LDO, LED, NMOS, NPN, R, RELE, ambiente, com_pcb, peca, pista
+from pcbsim import cli, dc, kicad, servidor_mcp, testar, testar_placa
+from pcbsim.biblioteca import Biblioteca
+from pcbsim.board import Periferico
 
 EXEMPLOS = Path(__file__).parent.parent / "examples"
 
@@ -98,6 +100,57 @@ def test_uma_corrente_nula_nao_e_uma_prova():
     r = testar_placa.testar(exemplo("pisca-555"))
     assert not provas(r, "passou", "corrente", "D1") and provas(r, "nao_testado", "corrente", "D1") and provas(r, "nao_testado", "circuito", "D1")
     assert "Falta o consumo de U1" in provas(r, area="corrente", ref="J1")[0].motivo  # o do 555 não está na solução DC
+
+
+def _can(vcc="+3V3"):
+    return peca("U4", "TCAN334DR", "Interface_CAN_LIN:TCAN334", {"1": ("TXD", "TX"), "2": ("GND", "GND"), "3": ("VCC", vcc), "4": ("RXD", "RX"),
+                                                                "6": ("CANL", "L"), "7": ("CANH", "H")}, "Package_SO:SOIC-8_3.9x4.9mm_P1.27mm")
+
+
+def test_uma_ficha_so_com_o_modelo_nao_esconde_os_limites(tmp_path):
+    """A ficha do projeto ganha à do pcbsim, mas os máximos que ela não traz vêm dela; os que traz mandam."""
+    pasta = tmp_path / "pcbsim-biblioteca"
+    pasta.mkdir()
+    ficha = '[[peca]]\nid = "TCAN334DR"\ntipo = "ci"\nprioridade = 110\nreconhecer.valor = ["^TCAN334"]\npinos = { vcc = ["VCC"], gnd = ["GND"] }\n'
+    limites = []
+    for extra in ("", "eletrico = { v_max_alim_v = 3.0 }\n"):
+        (pasta / "x.toml").write_text(ficha + extra, encoding="utf-8")
+        r = testar_placa.testar(ambiente(tmp_path, *base({4: "TX", 5: "RX"}, _can())))
+        (p,) = [p for p in provas(r, area="tensao", ref="U4") if "alimentação" in p.titulo]
+        limites.append((p.limite, p.estado))
+    assert limites == [(5.0, "passou"), (3.0, "falhou")]
+
+
+def test_o_consumo_de_um_ci_aquece_o(tmp_path):
+    amb = ambiente(tmp_path, *base({4: "TX", 5: "RX"}, _can()))
+    sol = amb.dc.resolver({})
+    assert sol.componentes["U4"]["p_w"] == pytest.approx(3.3 * 0.0197, rel=0.02)
+    assert [p.estado for p in provas(testar_placa.testar(amb), area="calor", ref="U4")] == ["passou"]
+
+
+def test_a_carga_de_fora_faz_falta_e_diz_se_qual(tmp_path):
+    """Um MOSFET que só comanda uma bobina de fora: sem ela, não passa corrente; com `r_bobina_ohm`, V/R."""
+    j2 = peca("J2", "Conn", "Connector:Conn_01x02", {"1": ("", "BOB"), "2": ("", "SDC")})
+    q1 = NMOS("Q1", "BUK9M15-60EX", "BOB", "PORTA", "GND")
+    det = {"saida_pre": "J2.1", "sdc": "J2.2", "acumulador_v": 400.0}
+    estados = []
+    for extra in ({}, {"r_bobina_ohm": 100.0}):
+        amb = ambiente(tmp_path, *base({4: "PORTA"}, j2, q1))
+        amb.perifericos += [Periferico("pre_carga", "TS", -1, "", "", detalhes={**det, **extra}),
+                            Periferico("analogico", "SDC", -1, "", "", conector="J2.2", detalhes={"tensao_max_v": 12.0})]
+        if not any(p.gpio == 4 for p in amb.perifericos):
+            amb.perifericos.append(Periferico("sinal", "PORTA", 4, "alto", "PORTA"))
+        dc.avisos_correntes(amb.dc, amb, Biblioteca.carregar())
+        (p,) = provas(testar_placa.testar(amb), area="corrente", ref="Q1")
+        estados.append((p.estado, p.valor))
+        assert extra or ("J2.1" in p.falta or "r_bobina_ohm" in p.falta)
+    assert estados[0][0] == "nao_testado" and estados[1] == ("passou", pytest.approx(0.12, rel=0.02))
+
+
+def test_os_cenarios_a_correr_dizem_quantos_faltam(tmp_path):
+    amb = ambiente(tmp_path, *base())
+    m = [next(p.motivo for p in testar_placa.testar(amb, ["a", "b"], [], a_correr=x).provas if p.titulo == "Cenários") for x in (True, False)]
+    assert "a correr: faltam 2 de 2" in m[0] and "Há 2 por correr" in m[1]
 
 
 def test_sem_alimentacao_nao_se_mede_o_resto(tmp_path):

@@ -34,7 +34,7 @@ tabela "Absolute Maximum Ratings" da datasheet, nunca de um palpite.
 | `mcu` | `v_max_alim_v` | a net do pino `alimentacao` |
 | `mcu` | `v_max_pino_v` | cada GPIO ligado a um rail ou que o circuito leva acima do máximo |
 | `regulador` | `v_max_entrada_v` | a net do pino `entrada` |
-| `temporizador`, `ampop`, `comparador`, `logica`, `buffer`, `flipflop`, `ci` | `v_max_alim_v` | a net do pino `vcc`, contra a do `gnd` ou do `vee` |
+| `temporizador`, `ampop`, `comparador`, `logica`, `buffer`, `flipflop`, `ci` | `v_max_alim_v` | a net do pino `vcc`, contra a do `gnd` ou do `vee` (também `alimentacao`, `dvdd` ou `vdd`, contra `massa` ou `dgnd`) |
 | `rele` | `v_max_bobina` (fração de `v_bobina_v`, ex.: 1.3) | a bobina, com o lado que não está num rail à massa |
 
 Quando a ficha junta peças de fabricantes diferentes, o máximo pode ir por peça, numa
@@ -57,6 +57,27 @@ o campo não se verifica.
 | `led`, `diodo` | `if_max_a` |
 | `npn`, `pnp` | `ic_max_a` |
 | `nmos`, `pmos` | `id_max_a` |
+
+### O que um CI consome e a tensão entre os pinos dele
+
+- `icc_a`: a corrente de alimentação (A), do pino de alimentação para a massa. Entra na solução DC, na temperatura e na
+  soma dos reguladores. Usa o valor da datasheet para o CI a trabalhar.
+- `v_entre_pinos_v = [["bst", "saida", 6.0], ...]`: a maior tensão que o CI põe entre dois papéis dele. Serve para verificar os
+  condensadores que a solução DC não consegue ver (o do BST, o do SS, as saídas isoladas).
+
+### Descargas eletrostáticas
+
+| Tipo | Campo | O que é |
+|---|---|---|
+| `ci` | `esd_contacto_v = { canh = 12000 }` | volts por contacto da IEC 61000-4-2 que cada pino aguenta (não é o HBM) |
+| `protecao`, `diodo` | `ifsm_a` | pico de corrente não repetitivo |
+| `nmos` | `v_ds_max_v`, `e_avalanche_j`, `i_avalanche_a` | tensão máxima e avalanche não repetitiva |
+
+### Fichas do projeto feitas só para o modelo SPICE
+
+Uma ficha do projeto ou do utilizador que ganha à do pcbsim para a mesma peça não precisa de repetir os limites: os
+campos destas tabelas que ela não traz vêm da ficha do pcbsim, se esta for daquela peça em concreto (prioridade de 90 ou mais).
+Um valor escrito na ficha do projeto ganha sempre.
 
 Uma fonte externa com tensão negativa numa net que não é negativa pelo nome (`-12V`,
 `VEE`, `NEG`) também é um erro: polaridade invertida.
