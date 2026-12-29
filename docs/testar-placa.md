@@ -63,7 +63,7 @@ não isolam. Sem nenhuma, só diz que não mediu.
 | Entre polos do TS | cobre da mesma camada de duas nets TS que saem por conectores |
 | Marcação na serigrafia | se «TS» e «LV» estão escritos |
 
-Os limites são os da tabela da EV4.3.6 da Formula Student, pela tensão máxima do TS:
+Os limites são os da tabela 3 da EV 4.3.6 (Formula Student Rules 2027 v1.1), pela tensão máxima do TS:
 
 | TS até | no ar | pela superfície | com revestimento |
 |---|---|---|---|
@@ -74,7 +74,7 @@ Os limites são os da tabela da EV4.3.6 da Formula Student, pela tensão máxima
 
 Sem `tensao_v` no `.pcb_sim`, supõe 600 V (o máximo das regras) e o que fica abaixo do limite é «a ver», não uma falha. Com ela, falha.
 
-O que supõe: a máscara de solda não isola; dentro do FR4 usa-se a coluna do revestimento (por isso dá sempre «a ver», menos com
+A máscara de solda não conta como revestimento (EV 4.3.6). O que supõe: dentro do FR4, para o qual as regras não dão limite, usa-se a coluna do revestimento (por isso dá sempre «a ver», menos com
 `interior_mm`); uma net que vai a um conector pode ter a tensão toda do TS. O que não vê: o creepage do corpo das peças e o isolamento
 dentro delas, as cabeças dos parafusos, a caixa, e se o revestimento está bem aplicado.
 

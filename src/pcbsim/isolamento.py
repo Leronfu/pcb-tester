@@ -38,8 +38,8 @@ from .nomes import _palavras, e_massa, escrita, nome, tensao
 RASGO_MM = 1.5  # largura mínima de um rasgo ou furo para contar no caminho pela superfície
 # Tensão máxima do TS (V) -> no ar, pela superfície e com revestimento (mm)
 FAIXAS = ((50, 1.0, 4.0, 1.0), (150, 1.0, 5.0, 1.0), (300, 1.5, 10.0, 2.0), (600, 3.0, 20.0, 4.0))
-FONTE = "Formula Student, EV4.3.6"
-V_MAX_FS = 600.0  # o máximo que as regras deixam
+FONTE = "Formula Student Rules 2027 v1.1, EV 4.3.6 (tabela 3)"
+V_MAX_FS = 600.0  # EV 4.1.1: o máximo que as regras deixam
 LV_MAX_V = 60.0
 BORDO_MM = 0.5  # passo dos pontos do bordo por onde se passa de uma face para a outra
 SALTO_MM = 5.0  # entre dois bocados de cobre sem net só se contam saltos até aqui

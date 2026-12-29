@@ -493,7 +493,7 @@ class _Provas:
         falta = [x for x in ("TS", "LV") if x not in marcas]
         self.junta("isolamento", "Marcação na serigrafia", "ver" if falta else "passou",
                    f"falta escrever {' e '.join(f'«{x}»' for x in falta)} na zona respetiva." if falta else "«TS» e «LV» estão escritos na placa.",
-                   como="textos da serigrafia dos dois lados; não se verifica se estão na zona certa nem se ela tem contorno (Formula Student, EV4.3.6).")
+                   como="textos da serigrafia dos dois lados; não se verifica se estão na zona certa nem se ela tem contorno (Formula Student Rules 2027, EV 4.3.6).")
 
     def interferencias(self) -> None:
         """As descargas eletrostáticas nos conectores (`esd.py`) e o retorno das pistas rápidas (`retorno.py`)."""
