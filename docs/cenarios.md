@@ -18,7 +18,8 @@ programa ler e `--detalhes` mostra também o que passou.
 
 `--junit F` escreve um relatório JUnit XML com um teste por cenário corrido, o nome, o tempo real em
 segundos e as razões das falhas. Pode juntar-se a `--json F`: ambos são escritos mesmo se houver
-cenários que falham, sem mudar o código de saída. É para corridas de cenários, não para os modos
+cenários que falham, sem mudar o código de saída. O XML omite os caracteres que o XML 1.0 não permite
+(p. ex. ESC nos registos da série); o JSON conserva os dados originais. É para corridas de cenários, não para os modos
 `--avarias` nem `--condensadores`.
 
 O firmware compila-se uma vez. Cada cenário corre num processo à parte, com metade dos núcleos do computador

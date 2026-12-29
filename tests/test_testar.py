@@ -301,6 +301,31 @@ def test_junit_inclui_falhas_fora_das_esperas(tmp_path):
     assert falha is not None and falha.text == "erro < & da corrida"
 
 
+def test_junit_remove_caracteres_invalidos_no_xml(tmp_path):
+    xml = tmp_path / "r.xml"
+    linha = "\x1b[0;31mE (512) adc: falhou < & ação 😀\x1b[0m"
+    passou, porque = testar.ver_eventos({"serie": "adc: falhou", "nunca": True}, [(0.5, linha, "")])
+    assert not passou and linha in porque
+    nome = "cenários\x00 < & 😀"
+    cenario = "ação\x01\x0b\ufffe < & 😀\t"
+    resultados = [{
+        "nome": cenario, "real_s": 1.2, "passou": False,
+        "falhas": ["erro\x02\x0c\uffff < &\t\nlinha"],
+        "esperas": [{"passou": passou, "texto": "série: adc: falhou", "porque": porque}],
+    }]
+    testar.escrever_junit(xml, nome, resultados)
+    suite = ET.parse(xml).getroot()
+    caso = suite.find("testcase")
+    assert suite.attrib["name"] == "cenários < & 😀"
+    assert caso.attrib["classname"] == "cenários < & 😀"
+    assert caso.attrib["name"] == "ação < & 😀\t"
+    falha = caso.find("failure")
+    assert falha.text == ("erro < &\t\nlinha\nsérie: adc: falhou — "
+                          "apareceu aos 0,5 s: [0;31mE (512) adc: falhou < & ação 😀[0m")
+    assert resultados[0]["esperas"][0]["porque"] == porque
+    assert resultados[0]["nome"] == cenario
+
+
 @pytest.mark.parametrize("modo", ["--avarias", "--condensadores"])
 def test_junit_so_nas_corridas_de_cenarios(sem_mcu, tmp_path, modo, capsys):
     xml = tmp_path / "r.xml"

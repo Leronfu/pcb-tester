@@ -1033,21 +1033,27 @@ def _cenarios(f: Ficheiro, args) -> int:
     return 1 if maus else 0
 
 
+def _texto_xml(texto: str) -> str:
+    """Retira apenas os caracteres que o XML 1.0 não permite (p. ex. ESC da série)."""
+    return re.sub(r"[^\t\n\r\x20-\uD7FF\uE000-\uFFFD\U00010000-\U0010FFFF]", "", texto)
+
+
 def escrever_junit(caminho: Path, nome: str, resultados: list[dict]) -> None:
     """Relatório JUnit: um teste por cenário, com o tempo real da corrida em segundos."""
     suite = ET.Element("testsuite", {
-        "name": nome, "tests": str(len(resultados)),
+        "name": _texto_xml(nome), "tests": str(len(resultados)),
         "failures": str(sum(not r["passou"] for r in resultados)),
         "errors": "0", "skipped": "0",
         "time": str(sum(r["real_s"] for r in resultados)),
     })
     for r in resultados:
-        caso = ET.SubElement(suite, "testcase", {"name": r["nome"], "classname": nome, "time": str(r["real_s"])})
+        caso = ET.SubElement(suite, "testcase", {"name": _texto_xml(r["nome"]), "classname": _texto_xml(nome),
+                                               "time": str(r["real_s"])})
         if not r["passou"]:
             linhas = [*r["falhas"], *(f"{e['texto']} — {e['porque']}" if e["porque"] else e["texto"]
                                       for e in r["esperas"] if not e["passou"])]
             falha = ET.SubElement(caso, "failure", {"message": "Cenário falhou"})
-            falha.text = "\n".join(linhas)
+            falha.text = _texto_xml("\n".join(linhas))
     ET.indent(suite)
     ET.ElementTree(suite).write(caminho, encoding="utf-8", xml_declaration=True)
 
