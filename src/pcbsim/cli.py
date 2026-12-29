@@ -310,6 +310,7 @@ def _montar(amb, usada, bib, sch: Path, pcb: Path | None, usar_cobre: bool, cfg)
     amb.avisos += [board.Aviso("aviso", x, [], "config") for x in getattr(cfg, "leitura", None) or []]
     amb.avisos += [board.Aviso("aviso", f"Fichas de peças ignoradas: {x}", [], "config") for x in bib.erros]
     amb.pecas, amb.nao_reconhecidas = bib.relatorio(usada)
+    amb.nao_reconhecidas = [ref for ref in amb.nao_reconhecidas if eletrico.fonte_dc(usada.components[ref]) is None]
     from . import monitores, precarga
 
     amb.perifericos += [p for p in precarga.adc_isolados(usada, amb.mcu, bib) if p.ref not in {q.ref for q in amb.perifericos}]

@@ -223,6 +223,13 @@ na ficha ou dos valores elétricos da ficha. Uma fonte DC do KiCad com um valor 
 numérico (por exemplo, `VDC` ou `IDC`) fica de fora da netlist com um aviso: indica um
 número no valor ou `dc=` em `Sim.Params`.
 
+A solução DC também lê as fontes ideais `Sim.Device = V` e `I` com `Sim.Type` vazio ou
+`DC`. A tensão é a do terminal `+` em relação ao `-` e a corrente positiva vai do `+`
+para o `-`. Usa `Sim.Pins` para indicar os terminais (por exemplo, `1=- 2=+` para os
+trocar) ou deixa o campo vazio para seguir a ordem dos números dos pinos. O parâmetro
+`dc=` prevalece sobre o valor da peça. Com `Sim.Enable = 0`, a fonte fica de fora dos
+dois motores.
+
 Ficam de fora a indutância e a capacidade das pistas, a ondulação dos conversores
 comutados e os bits do SPI e do I2C. Os da porta série e do CAN só entram com uma ponta
 analógica lá perto (ver os [limites](#biblioteca-de-peças-e-modelo-elétrico)).

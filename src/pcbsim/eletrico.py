@@ -23,9 +23,10 @@ import re
 from collections import defaultdict
 from dataclasses import dataclass, field
 
+from . import sim_kicad
 from .biblioteca import Biblioteca, Reconhecido, _natural, nao_montado, so_montadas, textos_valor, valor_de
 from .board import Ambiente, Aviso, Periferico, _supply_voltage, cor_do_led, nome_familia, nome_gpio
-from .netlist import Netlist
+from .netlist import Component, Netlist
 from .nomes import e_massa
 
 VT = 0.025852  # tensão térmica a 27 °C
@@ -48,8 +49,18 @@ def _lexp(x: float) -> tuple[float, float]:
 
 
 class _Ctx:
-    def __init__(self, idx: dict[str, int], fixed: dict[str, float], V: list[float]):
+    def __init__(self, idx: dict[str, int], fixed: dict[str, float], V: list[float], elementos=()):
         self.idx, self.fixed, self.V = idx, fixed, V
+        # Análise nodal modificada: depois das tensões, uma incógnita de corrente por fonte ideal de tensão.
+        self.ramos: dict[str, int] = {}
+        self.i_fixas: dict[str, float] = {}
+        for el in elementos:
+            if isinstance(el, FonteDC) and el.tipo == "V":
+                self.ramos[el.ref] = len(V)
+                V.append(0.0)
+
+    def correntes_fontes(self) -> dict[str, float]:
+        return {**self.i_fixas, **{ref: self.V[k] for ref, k in self.ramos.items()}}
 
     def v(self, net: str) -> float:
         i = self.idx.get(net)
@@ -232,6 +243,46 @@ class Mosfet:
 
 
 @dataclass
+class FonteDC:
+    """Fonte ideal do KiCad. A corrente positiva vai de a (+) para b (-), como no SPICE."""
+
+    ref: str
+    a: str
+    b: str
+    tipo: str
+    valor: float
+
+    def corrente(self, c: _Ctx) -> float:
+        if self.tipo == "I":
+            return self.valor
+        return c.V[c.ramos[self.ref]] if self.ref in c.ramos else c.i_fixas.get(self.ref, 0.0)
+
+    def stamp(self, c: _Ctx, F, J):
+        i = self.corrente(c)
+        k = c.ramos.get(self.ref)
+        for net, sinal in ((self.a, 1), (self.b, -1)):
+            n = c.idx.get(net)
+            if n is not None:
+                F[n] += sinal * i
+                if k is not None:
+                    J[n][k] += sinal
+                    J[k][n] += sinal
+        if k is not None:
+            F[k] = c.v(self.a) - c.v(self.b) - self.valor
+
+
+def fonte_dc(comp: Component) -> FonteDC | None:
+    tipo = sim_kicad.tipo_fonte_dc(comp)
+    if not tipo or sim_kicad.desativado(comp) or nao_montado(comp):
+        return None
+    a, b = sim_kicad.ordem(comp, ["+", "-"])
+    if not a or not b or not a.net or not b.net:
+        return None
+    _, valor = sim_kicad.valor_dc(comp, tipo)
+    return FonteDC(comp.ref, a.net, b.net, tipo, valor) if valor is not None else None
+
+
+@dataclass
 class FonteCorrente:
     """Regulador de corrente de dois terminais (AL5809): passa `i` de `a` para `b` com pelo menos `v_min` entre os dois;
     com menos passa menos, e ao contrário nada."""
@@ -280,11 +331,11 @@ TOL_V, TOL_A = 1e-7, 1e-9  # convergiu: o último passo e a corrente que sobra e
 
 
 def _sistema(elements, ctx: _Ctx) -> tuple[list[float], list[list[float]]]:
-    """(corrente que sai de cada nó, derivadas) no ponto `ctx.V`."""
+    """Resíduos e derivadas: correntes dos nós e quedas das fontes ideais de tensão."""
     n = len(ctx.V)
     F = [GMIN * v for v in ctx.V]
     J = [[0.0] * n for _ in range(n)]
-    for i in range(n):
+    for i in range(len(ctx.idx)):
         J[i][i] = GMIN
     for el in elements:
         el.stamp(ctx, F, J)
@@ -306,6 +357,9 @@ def _newton(elements, ctx: _Ctx, iters: int) -> bool:
         if dx is None:
             return False
         for i, d in enumerate(dx):
+            if i >= len(ctx.idx):  # corrente de uma fonte, não uma tensão a limitar
+                V[i] += d
+                continue
             limite[i] = limite[i] * 0.5 if d * antes[i] < 0 else min(limite[i] * 1.5, PASSO_MAX_V)
             antes[i] = d
             V[i] += max(-limite[i], min(limite[i], d))
@@ -322,13 +376,13 @@ def _pseudo_transitorio(elements, ctx: _Ctx, iters: int) -> bool:
     V, g = ctx.V, 1.0  # g = C/Δt
     F, J = _sistema(elements, ctx)
     for _ in range(iters):
-        for i in range(len(V)):
+        for i in range(len(ctx.idx)):
             J[i][i] += g
         dx = _gauss(J, [-f for f in F])
         if dx is None:
             return False
         for i, d in enumerate(dx):
-            V[i] += max(-PASSO_MAX_V, min(PASSO_MAX_V, d))
+            V[i] += max(-PASSO_MAX_V, min(PASSO_MAX_V, d)) if i < len(ctx.idx) else d
         antes = max((abs(f) for f in F), default=0.0)
         F, J = _sistema(elements, ctx)
         agora = max((abs(f) for f in F), default=0.0)
@@ -343,10 +397,10 @@ def _pseudo_transitorio(elements, ctx: _Ctx, iters: int) -> bool:
 def solve(elements, nodes: list[str], fixed: dict[str, float], guess: dict[str, float] | None = None, iters: int = 600):
     """Resolve o circuito: (contexto com as tensões, convergiu)."""
     idx = {n: i for i, n in enumerate(nodes)}
-    ctx = _Ctx(idx, fixed, [(guess or {}).get(x, 0.0) for x in nodes])
+    ctx = _Ctx(idx, fixed, [(guess or {}).get(x, 0.0) for x in nodes], elements)
     if _newton(elements, ctx, iters):
         return ctx, True
-    outro = _Ctx(idx, fixed, [0.0] * len(nodes))
+    outro = _Ctx(idx, fixed, [0.0] * len(nodes), elements)
     if _pseudo_transitorio(elements, outro, 2 * iters):
         return outro, True
     return ctx, False
@@ -361,6 +415,7 @@ def correntes_rails(elementos, ctx: _Ctx) -> dict[str, float]:
     idx = {n: i for i, n in enumerate(nets)}
     fixos = {**ctx.fixed, **{n: ctx.v(n) for n in ctx.idx}}
     c2 = _Ctx(idx, fixos, [ctx.v(n) for n in nets])
+    c2.i_fixas = ctx.correntes_fontes()
     F = [0.0] * len(nets)
     J = [[0.0] * len(nets) for _ in nets]
     for el in elementos:
@@ -537,16 +592,20 @@ def _build(nl: Netlist, bib: Biblioteca, start: list[str], rails: dict[str, floa
     while queue:
         net = queue.pop()
         for comp, _pin in nl.members(net):
-            if comp.ref in seen_comp or comp.ref == mcu_ref:
+            if comp.ref in seen_comp or comp.ref == mcu_ref or sim_kicad.desativado(comp):
                 continue
-            r = bib.identificar(comp)
-            if r is None:
+            fonte = fonte_dc(comp)
+            r = None if fonte else bib.identificar(comp)
+            if fonte:
+                els = [fonte]
+            elif r is None:
                 circ.nao_reconhecidos.add(comp.ref)
                 continue
-            if r.tipo not in _SIMULA or nao_montado(comp):
+            elif r.tipo not in _SIMULA or nao_montado(comp):
                 continue
+            else:
+                els = _elements(comp, r, pior)
             seen_comp.add(comp.ref)
-            els = _elements(comp, r, pior)
             for el in els:
                 circ.elementos.append(el)
                 for attr in ("a", "b", "k", "c", "e", "d", "g", "s"):
@@ -554,6 +613,8 @@ def _build(nl: Netlist, bib: Biblioteca, start: list[str], rails: dict[str, floa
                     if isinstance(nn, str) and nn and nn not in rails and nn not in nets:
                         nets.add(nn)
                         queue.append(nn)
+            if r is None:
+                continue
             if r.tipo == "led":
                 circ.leds[comp.ref] = els[0]
             elif r.tipo == "rele" and els:
