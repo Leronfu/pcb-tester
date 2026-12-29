@@ -28,7 +28,9 @@ O veredicto nunca diz que a placa está boa: diz quantas provas passaram e quant
 - Peças sem ficha, sem modelo SPICE ou sem ficha térmica, e o consumo dos CIs que o modelo não tem.
 - LEDs e relés que é o circuito a ligar, e o firmware, até um cenário os ver a trabalhar.
 - Condensadores sem a tensão nominal no esquemático, ou entre duas massas.
-- Proteções contra descargas sem a tensão de rutura na ficha, e conectores que vão ter a peças que não são CIs.
+- Um condensador entre a massa e o lado isolado: a tensão entre os dois vem de fora da placa.
+- Proteções contra descargas sem a tensão de rutura na ficha, e conectores que vão ter a peças de que não se sabe o que aguentam.
+- Os cenários que ainda não acabaram (o motivo diz quantos faltam).
 - O que a NeoSim não faz: emissões (CISPR 32), distâncias entre pistas, medidas dos footprints, Wi-Fi e Bluetooth.
 
 ## Condensadores
@@ -37,6 +39,10 @@ A maior tensão da solução DC (repouso, cada saída a 0 e a 1, cada botão fec
 nominal: acima dela é um erro; acima de 80 % é um aviso (regra de projeto). Um condensador polarizado ao contrário é um
 erro. A nominal lê-se do valor (`10uF 25V`), de um campo (`Voltage`, `Tensão`...) ou do número do fabricante nas séries Samsung CL,
 Yageo CC e Murata GRM. Os picos ao ligar não contam.
+
+Quando a solução DC não dá a tensão (o BST e o SS de um conversor, as saídas isoladas de um CI), usa-se a tensão entre esses
+dois pinos que a ficha do CI traz da datasheet (`v_entre_pinos_v`). Com um sistema de tração, junta-se o caso com o acumulador
+ligado.
 
 ## Interferências
 
@@ -48,6 +54,10 @@ Só no `testar-placa` (não no `validar`). São estimativas com valores supostos
 - Com um TVS: calcula o pico de corrente e de tensão no pino do CI, com a indutância das pistas da placa até ao TVS, do TVS à
   massa e até ao CI. Limite: 1,33 A, o pico do ensaio HBM de 2 kV. Supostos: 1 Ω no díodo do pino, 0,5 nH no TVS e, se a ficha não
   a tem, 1 Ω de resistência dinâmica.
+- Pinos que o CI já aguenta: se a ficha dá os volts por contacto da IEC 61000-4-2 (`esd_contacto_v`) e são 8 kV ou mais, passa.
+- Atrás de mais de 1 kΩ: 8 kV / (330 Ω + R) contra os mesmos 1,33 A. Supõe que não salta um arco por cima das resistências.
+- No dreno de um MOSFET: o pico e a energia (1,2 µC · 1,3 · VDS máximo) contra a avalanche da ficha.
+- Com díodos de sinal às alimentações (BAT54S) em vez de um TVS: o pico contra o `ifsm_a`.
 - Numa alimentação: quanto ela sobe com os 1,2 µC da descarga na capacidade que tem à massa (limite de 0,5 V, suposto).
 
 **Retorno das pistas rápidas** (`retorno.py`): segue relógios, SPI, SDIO, USB, CAN, Ethernet e cristais (pelo nome da net ou do pino do

@@ -27,6 +27,7 @@ from pathlib import Path
 
 from .biblioteca import _natural, nao_montado
 from .board import Ambiente, nome_familia, nome_gpio
+from .nomes import e_massa
 
 ESTADOS = ("falhou", "ver", "nao_testado", "passou")  # do que interessa mais para o que interessa menos
 NOMES = {"falhou": "Falhou", "ver": "A ver", "nao_testado": "Não testado", "passou": "Passou"}
@@ -272,7 +273,8 @@ class _Provas:
             else:
                 self.junta("tensao", f"{t.ref} entre terminais", {"erro": "falhou", "aviso": "ver"}.get(t.estado, "passou"),
                            t.mensagem if t.estado != "ok" else f"{_v(t.v)}, com nominal de {_v(t.nominal)} ({t.de_onde}).", [t.ref], valor=t.v, limite=t.nominal, unidade="V",
-                           como=f"maior tensão da solução DC{t.quando or ' em repouso'}, entre todos os estados das saídas, dos botões e das entradas; os picos ao ligar não contam.")
+                           como=f"tensão da datasheet do {t.do_ci} (a solução DC não calcula esta net)." if t.do_ci else
+                           f"maior tensão da solução DC{t.quando or ' em repouso'}, entre todos os estados das saídas, dos botões e das entradas; os picos ao ligar não contam.")
 
     def correntes(self) -> None:
         from .energia import pior_caso
@@ -282,6 +284,9 @@ class _Provas:
         for c in med.get("correntes") or []:
             ref = c.nome.split(".")[0]
             vistas.add(ref)
+            if c.i_a < I_NADA_A and (con := self._ficha_sem_nada(ref)):
+                self.sem_teste("corrente", "Peças sem corrente", *self._o_que_ligar(con, ref))
+                continue
             if c.i_a < I_NADA_A:  # um zero não prova nada: a peça não chegou a trabalhar
                 self.sem_teste("corrente", "Peças sem corrente", "Em nenhum dos estados experimentados passou corrente nelas: não se viu o que aguentam (um díodo "
                                "de roda livre só conduz quando a bobina se desliga; uma saída de CI que não se simula conta como solta).", [ref],
@@ -340,6 +345,26 @@ class _Provas:
             else:
                 self.junta("corrente", f"Saída do {lig.ref}", "falhou" if i > lig.i_max else "passou", f"até {_i(i)}, com máximo de {_i(lig.i_max)}.{fora}", [lig.ref],
                            valor=i, limite=lig.i_max, unidade="A", como=f"soma dos consumos do rail {quando} (valores típicos das fichas).")
+
+    def _ficha_sem_nada(self, ref: str) -> str:
+        """O pino de conector ("J1.6") por onde passa toda a corrente desta peça, sem mais nada na net que a dê; "" se não há."""
+        for p in self.nl.components[ref].pins.values():
+            if not p.net or p.net in self.amb.rails or e_massa(p.net):
+                continue
+            outros = [(self.bib.tipo(c), f"{c.ref}.{q.number}") for c, q in self.nl.members(p.net) if c.ref != ref and not nao_montado(c)]
+            con = [pino for t, pino in outros if t == "conector"]
+            if con and all(t in ("conector", "diodo", "protecao", "mecanico") for t, _ in outros):
+                return con[0]
+        return ""
+
+    def _o_que_ligar(self, con: str, ref: str) -> tuple[str, list[str], str]:
+        """(motivo, peça, o que fazer) para uma peça que só trabalha com o que estiver ligado a esse conector."""
+        for p in self.amb.perifericos:
+            if p.tipo == "pre_carga" and con in [v for k, v in p.detalhes.items() if k.startswith("saida_")]:
+                return (f"Comandam bobinas de relés que estão fora da placa, e o .pcb_sim não diz a resistência delas ({p.ref}).", [ref],
+                        f"põe r_bobina_ohm nos parâmetros do {p.ref} no .pcb_sim, com o valor da datasheet do relé.")
+        return ("A corrente delas só vem de um conector que não tem nada ligado na simulação.", [ref],
+                "liga a fonte ou a carga desse conector na janela e testa outra vez.")
 
     def calor(self) -> None:
         temps = self.amb.medidas.get("temperaturas")
@@ -406,6 +431,7 @@ class _Provas:
         onde = {} if cb is None else {k: [round(sum(b[::2]) / 2, 3), round(sum(b[1::2]) / 2, 3)] for k, v in cb.pads().items() for b in [cb.itens[v[0]].bbox]}
         nome = lambda x: f"{x.pino} ({x.net.lstrip('/')})"  # noqa: E731
         sem: dict[str, list] = {}
+        aguentam: dict[str, list] = {}
         for x in linhas:
             ref, num = x.pino.split(".", 1)
             ponto = [onde[ref, num]] if (ref, num) in onde else []
@@ -429,6 +455,14 @@ class _Provas:
                            pontos=ponto)
             elif x.tipo == "rail":
                 sem.setdefault(ref, []).append((x, ponto))
+            elif x.tipo == "aguenta":
+                aguentam.setdefault(ref, []).append((x, ponto))
+            elif x.tipo == "grampo":
+                passa = x.i_a <= x.limite
+                self.junta("emc", f"Descarga no {nome(x)}", "passou" if passa else "ver",
+                           f"o {x.tvs} são díodos às alimentações e leva {_i(x.i_a)} de pico, com máximo de {_i(x.limite)}" + (
+                               "." if passa else f": não é uma proteção contra descargas. Põe um TVS ao pé do {ref}, ou uma resistência entre ele e o {x.tvs}."),
+                           [ref, x.tvs, *x.cis], valor=x.i_a, limite=x.limite, unidade="A", como=x.como, pontos=ponto)
             elif x.tipo == "tvs_sem_ficha":
                 self.sem_teste("emc", titulo, "A ficha da proteção não diz a tensão de rutura: não se sabe quanto deixa passar.", [x.tvs],
                                "guarda uma ficha com vbr_v e r_din_ohm da datasheet.")
@@ -440,6 +474,13 @@ class _Provas:
             else:
                 self.sem_teste("emc", titulo, "Os pinos destes conectores vão ter a peças que não são CIs (relés, LEDs, transístores, outros conectores): não se sabe o "
                                "que elas aguentam.", [ref])
+        for ref, xs in aguentam.items():
+            por: dict[str, list[str]] = {}
+            for x, _ in xs:
+                por.setdefault(x.motivo, []).append(nome(x))
+            self.junta("emc", f"Descargas no {ref} que as peças aguentam", "passou", "; ".join(f"{_lista(ns, 12)}: {m}" for m, ns in por.items()) + ".", [ref],
+                       como="; ".join(dict.fromkeys(["IEC 61000-4-2, 8 kV por contacto", *(x.como for x, _ in xs if x.como)])) + ".",
+                       pontos=[y for _, p in xs for y in p])
         for ref, xs in sem.items():
             quais = _lista([nome(x) + (f" → {', '.join(x.cis[:2])}" if x.cis and x.tipo == "sem" else "") for x, _ in xs], 12)
             pior = max((x.i_a for x, _ in xs if x.i_a), default=None)
@@ -494,7 +535,7 @@ class _Provas:
             self.junta("emc", titulo, "passou", f"{quais(boas)}: há plano por baixo em {_n(pct, 0)} % das pistas, e nenhum corte obriga o retorno a dar uma volta grande.",
                        como=como + " As pistas rápidas reconhecem-se pelo nome da net ou do pino do CI.")
 
-    def firmware(self, cenarios: list[str] | None, corridos: list[dict] | None) -> None:
+    def firmware(self, cenarios: list[str] | None, corridos: list[dict] | None, a_correr: bool = False) -> None:
         mcu = self.amb.mcu
         if mcu is not None:
             from .dc import _STRAPPING
@@ -511,7 +552,10 @@ class _Provas:
                        " | ".join(mal) if mal else f"as {len(r['esperas'])} esperas deram certo em {_n(r['simulado_s'], 1)} s simulados.",
                        como="simulação com o firmware e as ligações do cobre (pcbsim testar)." if mcu is not None else "simulação do circuito (pcbsim testar).")
         porfazer = [n for n in cenarios or [] if n not in feitos]
-        if porfazer:
+        if porfazer and a_correr:
+            n = len(porfazer)
+            self.sem_teste("firmware", "Cenários", f"Ainda estão a correr: {'falta' if n == 1 else 'faltam'} {n} de {len(cenarios)}.", falta="espera que acabem.")
+        elif porfazer:
             self.sem_teste("firmware", "Cenários", f"Há {len(porfazer)} por correr: {_lista([f'«{n}»' for n in porfazer], 5)}.",
                            falta="corre `pcbsim testar-placa --cenarios`.")
         elif not feitos:
@@ -586,9 +630,9 @@ class _Provas:
         return None
 
 
-def testar(amb: Ambiente, cenarios: list[str] | None = None, corridos: list[dict] | None = None) -> Resultado:
+def testar(amb: Ambiente, cenarios: list[str] | None = None, corridos: list[dict] | None = None, a_correr: bool = False) -> Resultado:
     """As provas de uma placa já montada (`cli._build`). `cenarios`: os nomes dos que o projeto tem; `corridos`:
-    os resultados do `testar.correr_todos` para os que já se correram."""
+    os resultados do `testar.correr_todos` para os que já se correram; `a_correr`: os outros ainda estão a correr."""
     p = _Provas(amb, corridos)
     if p.nl is None or p.bib is None:
         p.junta("modelo", "Circuito", "falhou", "Não se conseguiu montar o circuito da placa.")
@@ -605,7 +649,7 @@ def testar(amb: Ambiente, cenarios: list[str] | None = None, corridos: list[dict
         p.calor()
         p.circuito()
     p.interferencias()
-    p.firmware(cenarios, corridos)
+    p.firmware(cenarios, corridos, a_correr)
     p.modelo()
     notas = p.avisos()
     ordem = {a: i for i, a in enumerate(AREAS)}
@@ -687,7 +731,7 @@ class NaJanela:
                         "a_correr": self.a_correr, "feitos": len(corridos), "total": self.total, "quando": self.quando}
         with ctx.lock if hasattr(ctx, "lock") else threading.Lock():
             copia = copy.deepcopy(amb)  # as contas mexem nos relés da solução DC, e a simulação usa-a ao mesmo tempo
-        r = testar(copia, cenarios["nomes"] or None, corridos)
+        r = testar(copia, cenarios["nomes"] or None, corridos, cenarios["a_correr"])
         return {**r.para_dict(), "cenarios": cenarios}
 
     def _correr(self, f, compilar) -> None:

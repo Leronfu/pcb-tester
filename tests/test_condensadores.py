@@ -45,3 +45,12 @@ def test_sem_tensao_fica_por_testar(tmp_path):
     _, p = _placa(tmp_path, C("C1", "1n 2kV", "GND", "GND_ISO"), C("C2", "10u 25V", "+5V", "SOLTA"))
     assert "duas massas" in p["C1"].motivo and "solta" in p["C2"].motivo
     assert {x.estado for x in p.values()} == {"nao_testado"}
+
+
+def test_a_tensao_entre_dois_pinos_de_um_ci(tmp_path):
+    """O BST e o SS de um conversor: a solução DC não os vê, a datasheet dá o máximo (6 V)."""
+    u3 = peca("U3", "TPS62933DRLR", "Regulator_Switching:TPS62933", {
+        "1": ("RT", ""), "2": ("EN", "+5V"), "3": ("VIN", "+5V"), "4": ("GND", "GND"), "5": ("SW", "SW"), "6": ("BST", "BST"), "7": ("SS", "SS"), "8": ("FB", "FB")})
+    _, p = _placa(tmp_path, u3, C("C1", "100n 50V", "BST", "SW"), C("C2", "10n 5V", "SS"), C("C3", "10n 50V", "NADA"))
+    assert (p["C1"].estado, p["C1"].valor) == ("passou", 6.0) and "datasheet do U3, entre o BST e o SW" in p["C1"].como
+    assert p["C2"].estado == "falhou" and p["C3"].estado == "nao_testado"

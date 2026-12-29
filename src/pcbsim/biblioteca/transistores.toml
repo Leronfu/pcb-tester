@@ -94,13 +94,14 @@ pinos = { d = ["D"], g = ["G"], s = ["S"] }
 eletrico = { vgs_th_v = 1.0, vgs_on_v = 2.5, rds_on_ohm = 0.05, id_max_a = { "AO3400" = 5.7, "SI2302" = 2.1, "IRLML2502" = 4.2 } }
 
 [[peca]]
+# BUK9M15-60E (Nexperia, 19 set. 2016, p. 3): VDS 60 V; avalanche não repetitiva de 39 mJ a 47 A.
 id = "BUK9M15-60E"
 tipo = "nmos"
 descricao = "MOSFET N 60 V LFPAK33, nível lógico (Nexperia BUK9Mxx)"
 prioridade = 100
 reconhecer.valor = ["BUK9M\\d+-\\d+"]
 pinos = { d = ["D", "5"], g = ["G", "4"], s = ["S", "1"] }
-eletrico = { vgs_th_v = 1.7, vgs_on_v = 5.0, rds_on_ohm = 0.015, id_max_a = { "BUK9M15-60" = 47.0 } }
+eletrico = { vgs_th_v = 1.7, vgs_on_v = 5.0, rds_on_ohm = 0.015, id_max_a = { "BUK9M15-60" = 47.0 }, v_ds_max_v = { "BUK9M15-60" = 60.0 }, e_avalanche_j = { "BUK9M15-60" = 0.039 }, i_avalanche_a = { "BUK9M15-60" = 47.0 } }
 
 [[peca]]
 id = "pmos"

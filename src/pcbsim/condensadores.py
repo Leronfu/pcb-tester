@@ -47,6 +47,7 @@ class TensaoNoCondensador:
     v_inversa: float = 0.0  # num polarizado, quanto o + chega a ficar abaixo do -
     quando_inversa: str = ""
     sem_v: str = ""  # porque é que não há tensão
+    do_ci: str = ""  # a tensão não é da solução DC: é o máximo que este CI põe entre os dois pinos (ficha)
 
     @property
     def estado(self) -> str:
@@ -104,6 +105,7 @@ def tensoes(placa, amb: Ambiente, bib: Biblioteca, comandos: dict | None = None)
     from .biblioteca import nao_montado
 
     conds: dict[str, tuple[TensaoNoCondensador, str, str, bool]] = {}
+    isolada = (dc._tracao(placa, amb) or ("", "", 0.0))[1]
     for c in sorted(placa.nl.components.values(), key=lambda c: _natural(c.ref)):
         r = bib.identificar(c)
         if r is None or r.tipo != "condensador" or nao_montado(c):
@@ -115,6 +117,8 @@ def tensoes(placa, amb: Ambiente, bib: Biblioteca, comandos: dict | None = None)
             t.sem_v = "tem um terminal sem ligação"
         elif ab[0].net != ab[1].net and e_massa(ab[0].net) and e_massa(ab[1].net):
             t.sem_v = "está entre duas massas: a tensão entre elas vem de fora da placa"
+        elif isolada and {ab[0].net, ab[1].net} & {isolada} and any(e_massa(p.net) for p in ab):
+            t.sem_v = f"está entre a massa e o {isolada.lstrip('/')}, que é isolado dela: a tensão entre os dois vem de fora da placa"
     porver = {ref: x for ref, x in conds.items() if not x[0].sem_v}
     if porver:
         for quando, sol in dc.estados(placa, amb, comandos, externas=True):
@@ -127,10 +131,27 @@ def tensoes(placa, amb: Ambiente, bib: Biblioteca, comandos: dict | None = None)
                     t.v, t.quando = abs(d), quando
                 if polar and -d > 1.02 * t.v_inversa + 1e-6:
                     t.v_inversa, t.quando_inversa = -d, quando
-    for t, *_ in porver.values():
-        if t.v is None:
+    dos_cis = _entre_pinos(placa, bib) if any(x[0].v is None for x in porver.values()) else {}
+    for t, a, b, _ in porver.values():
+        if t.v is None and (x := dos_cis.get(frozenset((a, b)))):
+            t.v, t.do_ci = x
+        elif t.v is None:
             t.sem_v = "a solução DC não dá tensão a um dos terminais (net solta, ou a saída de um CI que não se simula)"
     return [x[0] for x in conds.values()]
+
+
+def _entre_pinos(placa, bib: Biblioteca) -> dict[frozenset, tuple[float, str]]:
+    """Par de nets -> (a maior tensão que um CI põe entre elas, de que pinos é): a bomba do BST, o SS, uma saída isolada."""
+    from .biblioteca import nao_montado
+
+    out: dict[frozenset, tuple[float, str]] = {}
+    for c in placa.nl.components.values():
+        r = bib.identificar(c) if not nao_montado(c) else None
+        for a, b, v in r.entre_pinos() if r is not None else []:
+            par = frozenset((a.net, b.net))
+            if a.net and b.net and len(par) == 2 and v > out.get(par, (0.0, ""))[0]:
+                out[par] = (v, f"{c.ref}, entre o {a.name or a.number} e o {b.name or b.number}")
+    return out
 
 
 def avisos(placa, amb: Ambiente, bib: Biblioteca, comandos: dict | None = None) -> list[Aviso]:
