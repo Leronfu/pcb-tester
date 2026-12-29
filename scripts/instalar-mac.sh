@@ -3,7 +3,7 @@
 # Fora do projeto porque em ~/Documents o macOS pode esconder os .pth.
 set -e
 cd "$(dirname "$0")/.."
-brew install libgcrypt glib pixman sdl2 libslirp ninja pkg-config
+brew install libgcrypt glib pixman sdl2 libslirp ninja pkg-config libngspice
 V="$HOME/.venvs/pcb-tester"
 python3 -m venv "$V"
 "$V"/bin/pip install -q -e '.[firmware,dev]'
