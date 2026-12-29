@@ -621,6 +621,14 @@ Without the window, for tests:
 `pcbsim simular pasta --sem-interface --entrada SW2=1@3 --entrada SW2=0@5`, or
 for an analog input, `--entrada J3.1=2.5@2` (volts).
 
+## Support the project
+
+NeoSim is free of charge and free software. If it saved you from ordering a faulty
+board, you can support its development with a one-time or monthly donation on
+[GitHub Sponsors](https://github.com/sponsors/rafaelandresmaio2005-ui). It is voluntary
+and gives nothing in return: the app is the same for everyone. Reporting bugs and
+[contributing](CONTRIBUTING.md) help too.
+
 ## Third-party code
 
 - The interface uses code from

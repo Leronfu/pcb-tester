@@ -49,6 +49,9 @@ window.ORCA_UI_STRINGS = {
   failed: "Não foi possível",
   ai_title: "IA (Claude Desktop)",
   ai_connect: "Ligar ao Claude Desktop",
+  donate_title: "Apoiar o NeoSim",
+  donate_note: "O NeoSim é gratuito. Os donativos são voluntários e fazem-se no browser.",
+  donate: "Fazer um donativo",
 };
 
 const Pcbsim = { dados: { projetos: [], preferencias: {} }, porCaminho: new Map(), nomeAtual: null };
@@ -177,6 +180,15 @@ function PcbsimClaudeLigar() {
         PcbsimClaudeEstado();
       }
     });
+}
+
+// --- donativos ----------------------------------------------------------------------------------
+// A página do GitHub Sponsors abre no browser do sistema; se não abrir, mostra-se o endereço.
+async function PcbsimDonativo() {
+  const api = pcbsimApi();
+  let abriu = false;
+  try { abriu = !!(api && await api.donativos()); } catch (_) { /* mostra-se o endereço */ }
+  if (!abriu) PcbsimAviso(T("donate_title", "Support NeoSim"), `Não consegui abrir o browser. A página dos donativos é ${Pcbsim.dados.donativos || "a do GitHub Sponsors"}`);
 }
 
 function PcbsimFiltrar() { PcbsimMostrarLista(); }

@@ -31,6 +31,11 @@ ESTATICOS = {
 }
 
 
+# Página dos donativos (a mesma do .github/FUNDING.yml). Abre no browser do sistema: os
+# pagamentos são todos lá, a app não recebe nem guarda nada.
+URL_DONATIVOS = "https://github.com/sponsors/rafaelandresmaio2005-ui"
+
+
 class Estado:
     """Ligação do Início à aplicação: o .pcb_sim escolhido e o projeto aberto."""
 
@@ -50,6 +55,7 @@ def _publico(esp: espaco.Espaco, estado: Estado | None = None) -> dict:
         "preferencias": {"tema": esp.preferencias.get("tema", "escuro")},
         "raiz": str(espaco.raiz()),
         "versao": __version__,
+        "donativos": URL_DONATIVOS,
         "aberto": estado.aberto() if estado is not None and estado.aberto is not None else None,
     }
 
@@ -253,6 +259,12 @@ class Api:
             return False
         subprocess.run(["open", "-R", caminho], check=False)
         return True
+
+    def donativos(self) -> bool:
+        """Abre a página dos donativos no browser do sistema (o endereço é fixo, não vem da página)."""
+        import webbrowser
+
+        return webbrowser.open(URL_DONATIVOS)
 
 
 def main() -> int:
