@@ -33,7 +33,7 @@ ESTADOS = ("falhou", "ver", "nao_testado", "passou")  # do que interessa mais pa
 NOMES = {"falhou": "Falhou", "ver": "A ver", "nao_testado": "Não testado", "passou": "Passou"}
 AREAS = {
     "cobre": "Cobre", "alimentacao": "Alimentação", "tensao": "Tensões", "corrente": "Correntes", "calor": "Calor",
-    "circuito": "Circuito", "emc": "Interferências", "firmware": "Firmware", "modelo": "Peças e ficheiros",
+    "circuito": "Circuito", "isolamento": "Isolamento TS/LV", "emc": "Interferências", "firmware": "Firmware", "modelo": "Peças e ficheiros",
 }
 # Tipo do aviso -> (área, título da prova quando não é de nenhuma medida)
 _DO_AVISO = {
@@ -72,6 +72,8 @@ class Prova:
         """Quanto falta para o limite, em % dele (negativo: passou)."""
         if self.valor is None or not self.limite or self.unidade == "°C":  # 0 °C não é "sem calor": a % não diz nada
             return None
+        if self.unidade == "mm":  # numa distância o limite é o mínimo
+            return 100 * (self.valor - self.limite) / self.limite
         return 100 * (self.limite - self.valor) / self.limite
 
     def para_dict(self) -> dict:
@@ -407,6 +409,92 @@ class _Provas:
                 self.junta("circuito", p.ref, "falhou" if p.ativo == "nunca" else "passou", texto, [p.ref],
                            como="circuito resolvido com o pino a 0 e a 1, com valores típicos e com os do limite da datasheet." if n else "solução DC com os rails da placa.")
 
+    def isolamento(self) -> None:
+        """As distâncias entre a alta tensão e a baixa tensão no cobre (`isolamento.py`)."""
+        from . import isolamento as iso
+
+        so_estas = "O NeoSim só mede as distâncias entre a alta tensão (TS) e a baixa tensão (LV): as outras, entre pistas (clearance), são do KiCad."
+        self.sem_teste("cobre", "Distâncias de isolamento", so_estas, falta="corre o DRC do KiCad. Se a placa tem alta tensão e as nets não o dizem "
+                       "(TS_POS, HV-), escreve-as em ts = [...] no [isolamento] do .pcb_sim.")
+        c = getattr(self.amb, "isolamento", None) or {}
+        titulo = "Distâncias TS/LV"
+        if self.amb.pcb is None:
+            if "ts" in iso.lados(self.nl, self.bib, self.amb.rails, c)[0].values():
+                self.sem_teste("isolamento", titulo, "Sem a PCB não se medem.", falta="indica a .kicad_pcb em [placa].")
+            return
+        try:
+            cb, z = _ler_pcb(str(self.amb.pcb), Path(self.amb.pcb).stat().st_mtime_ns)
+            r = iso.da_placa(self.nl, self.bib, cb, z, self.amb.pcb, self.amb.rails, c)
+            marcas = iso.marcas(self.amb.pcb) if r is not None else set()
+        except Exception as e:  # noqa: BLE001 — diz-se que não se sabe, em vez de calar
+            self.sem_teste("isolamento", titulo, f"A conta falhou ({type(e).__name__}: {e}).")
+            return
+        if r is None:
+            if c.get("ts"):
+                self.junta("isolamento", titulo, "falhou", f"Nenhuma net da placa é das que o [isolamento] dá como TS ({_lista(c['ts'])}), ou não há nenhuma de baixa tensão.")
+            return
+        self._distancias(r, marcas)
+
+    def _distancias(self, r, marcas: set[str]) -> None:
+        lim = r.limites
+        mal = "ver" if lim.suposta else "falhou"  # sem a tensão, o limite é o do pior caso: não se sabe se falha
+        base = (f"TS de {_n(lim.tensao_v, 0)} V" + (" (suposto, o máximo das regras: escreve tensao_v no [isolamento] do .pcb_sim)" if lim.suposta else "")
+                + f", {'com' if lim.revestida else 'sem'} revestimento; limites: {lim.origem}")
+        mm = lambda x: f"{_n(x)} mm"  # noqa: E731
+        curto = lambda n: n.lstrip("/")  # noqa: E731
+        trocos = lambda xs: [[*x.linha[k:k + 4]] for x in xs for k in range(0, len(x.linha) - 2, 2)]  # noqa: E731
+
+        def distancia(titulo, sitios, limite, estado, onde, como) -> None:
+            if not sitios:
+                self.junta("isolamento", titulo, "passou", f"nenhum sítio com menos de {mm(limite)} {onde}.", como=f"{como}; {base}.")
+                return
+            ditos = [f"{curto(x.ts)} a {mm(x.mm)} de {curto(x.lv)} ({x.camada}" + (", por cobre sem net" if x.solto else "") + ")" for x in sitios[:6]]
+            mais = f" e mais {len(sitios) - 6} sítios" if len(sitios) > 7 else " e mais 1 sítio" if len(sitios) == 7 else ""
+            self.junta("isolamento", titulo, estado, f"{'; '.join(ditos)}{mais}. O mínimo é {mm(limite)}.", valor=sitios[0].mm, limite=limite, unidade="mm",
+                       como=f"{como}; {base}.", linhas=trocos(sitios[:12]))
+
+        from .isolamento import RASGO_MM
+
+        distancia("No ar (clearance)", r.ar, lim.ar, mal, "no ar, na mesma face", "a direito entre o cobre de cada face; a máscara de solda não conta")
+        distancia("Pela superfície (creepage)", r.superficie, lim.superficie, mal, "pela superfície",
+                  f"caminho mais curto pelas faces da placa, à volta dos rasgos e furos com {_n(RASGO_MM, 1)} mm ou mais e pelos bordos"
+                  + (f" ({r.estreitos} rasgo{'s' if r.estreitos > 1 else ''} mais estreito{'s' if r.estreitos > 1 else ''} não conta{'m' if r.estreitos > 1 else ''})" if r.estreitos else ""))
+        dentro = "o limite dentro do FR4 é o da coluna do revestimento, por suposição" if "interior_mm" not in (self.amb.isolamento or {}) else "limite do .pcb_sim"
+        estado = "ver" if "interior_mm" not in (self.amb.isolamento or {}) else mal
+        distancia("Dentro da placa", sorted([*r.interior, *r.entre], key=lambda x: x.mm), lim.interior, estado, "nas camadas interiores nem de uma camada para outra",
+                  f"a direito na mesma camada interior, e entre camadas com a profundidade do empilhamento; {dentro}")
+        for ref, ts, lv in r.ligam:
+            self.junta("isolamento", f"{ref} liga os dois lados", "falhou", f"{ref} liga a {curto(ts)} (TS) à {curto(lv)} (LV): os dois lados não estão isolados um do outro.", [ref],
+                       como="as peças que não isolam, seguidas a partir de cada lado. Se uma das nets não é de alta tensão, escreve-a em lv = [...] no [isolamento].")
+        minimo = lim.superficie
+        for p in r.pecas:
+            perto = p.mm < minimo
+            self.junta("isolamento", f"{p.ref} sobre a barreira", "ver" if perto else "passou",
+                       f"os pads {p.pinos[0]} (TS) e {p.pinos[1]} (LV) estão a {mm(p.mm)}, " + (f"menos do que os {mm(minimo)} pela superfície: um rasgo por baixo não alonga o caminho pelo corpo "
+                       "da peça. Confirma o creepage do encapsulamento na datasheet, ou reveste esta zona." if perto else f"acima dos {mm(minimo)}."), [p.ref],
+                       valor=p.mm, limite=minimo, unidade="mm", como=f"a direito entre os pads dos dois lados; o NeoSim não sabe o creepage do corpo da peça nem o isolamento dentro dela; {base}.", linhas=[p.linha])
+        if r.furos:
+            fs = sorted(r.furos, key=lambda x: x[1])
+            self.junta("isolamento", "Furos de fixação", "ver", "; ".join(f"{ref} a {mm(d)} do cobre TS" for ref, d, _ in fs)
+                       + f": um parafuso de metal leva a caixa para dentro dos {mm(minimo)}. Muda o furo de sítio ou usa parafuso e anilhas de nylon.", [f[0] for f in fs],
+                       valor=fs[0][1], limite=minimo, unidade="mm", como=f"do bordo do furo ao cobre TS mais perto, a direito; a cabeça do parafuso ainda come mais; {base}.", linhas=[f[2] for f in fs])
+        if r.soltos:
+            n = len(r.soltos)
+            de = {}
+            for quem, _, _ in r.soltos:
+                de[{"via": "vias", "zona": "zonas", "pista": "pistas", "desenho": "desenhos"}.get(quem, quem)] = de.get({"via": "vias", "zona": "zonas", "pista": "pistas", "desenho": "desenhos"}.get(quem, quem), 0) + 1
+            quais = _lista([f"{k} {q}" if q in ("vias", "zonas", "pistas", "desenhos") else q for q, k in de.items()], 12)
+            self.junta("isolamento", "Cobre sem net junto ao TS", "ver", f"{quais}: fica a uma tensão que não se sabe e conta como metal no caminho até à LV. Liga-o a uma net do TS ou tira-o.",
+                       como=f"cobre sem net (ou de uma net sem lado) a menos de {mm(lim.interior)} do TS; {n} no total.", pontos=[[x, y] for _, x, y in r.soltos[:200]])
+        if r.polos:
+            self.junta("isolamento", "Entre polos do TS", "ver", "; ".join(f"{curto(x.ts)} a {mm(x.mm)} de {curto(x.lv)} ({x.camada})" for x in r.polos[:6])
+                       + f": entre as nets que saem por conectores pode estar a tensão toda do TS. As regras TS/LV não dão um limite para isto; compara-se com os {mm(lim.ar)} do ar.",
+                       valor=r.polos[0].mm, limite=lim.ar, unidade="mm", como="a direito, na mesma camada.", linhas=trocos(r.polos[:12]))
+        falta = [x for x in ("TS", "LV") if x not in marcas]
+        self.junta("isolamento", "Marcação na serigrafia", "ver" if falta else "passou",
+                   f"falta escrever {' e '.join(f'«{x}»' for x in falta)} na zona respetiva." if falta else "«TS» e «LV» estão escritos na placa.",
+                   como="textos da serigrafia dos dois lados; não se verifica se estão na zona certa nem se ela tem contorno (Formula Student, EV4.3.6).")
+
     def interferencias(self) -> None:
         """As descargas eletrostáticas nos conectores (`esd.py`) e o retorno das pistas rápidas (`retorno.py`)."""
         cb = z = None
@@ -588,7 +676,6 @@ class _Provas:
                            "dá-lhes um modelo SPICE na ficha ([peca.spice]).")
         if amb.mcu is not None and amb.mcu.familia.startswith("esp32"):
             self.sem_teste("firmware", "Wi-Fi e Bluetooth", "O QEMU não os simula.", [amb.mcu.ref], "experimenta na placa real.")
-        self.sem_teste("cobre", "Distâncias de isolamento", "O NeoSim não verifica distâncias entre pistas (clearance e creepage).", falta="corre o DRC do KiCad.")
         self.sem_teste("modelo", "Footprints", "O NeoSim não compara as medidas dos footprints com as das datasheets.", falta="confirma-os no KiCad.")
 
     # --- os avisos ---------------------------------------------------------------------
@@ -648,6 +735,7 @@ def testar(amb: Ambiente, cenarios: list[str] | None = None, corridos: list[dict
         p.correntes()
         p.calor()
         p.circuito()
+    p.isolamento()
     p.interferencias()
     p.firmware(cenarios, corridos, a_correr)
     p.modelo()

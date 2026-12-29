@@ -74,6 +74,7 @@ class ConfigSim:
     flash: str = ""
     externos: list[dict] | None = None  # None = usar os encontrados automaticamente
     pecas: list[dict] = field(default_factory=list)
+    isolamento: dict = field(default_factory=dict)  # tensão e distâncias mínimas entre TS e LV (`isolamento.limites`)
     notas: str = ""
     leitura: list[str] = field(default_factory=list)  # o que se escolheu ao ler uma pasta sem .pcb_sim (não vai para o ficheiro)
 
@@ -155,6 +156,11 @@ def de_dict(doc: dict, caminho: Path | None = None) -> ConfigSim:
     for i, p in enumerate(doc.get("peca", []), 1):
         if not p.get("id") or not p.get("tipo"):
             raise ErroPcbSim(f"a [[peca]] n.º {i} precisa de id e tipo (ver biblioteca/LEIA-ME.md)")
+    if "isolamento" in doc:
+        from .isolamento import erros_config
+
+        if mal := erros_config(doc["isolamento"]):
+            raise ErroPcbSim(mal)
     return ConfigSim(
         caminho=caminho,
         nome=doc.get("nome", "") or (caminho.stem if caminho else ""),
@@ -166,6 +172,7 @@ def de_dict(doc: dict, caminho: Path | None = None) -> ConfigSim:
         flash=fw.get("flash", ""),
         externos=[_limpo(e) for e in externos] if externos is not None else None,
         pecas=[dict(p) for p in doc.get("peca", [])],
+        isolamento=dict(doc.get("isolamento", {})),
         notas=doc.get("notas", ""),
     )
 
@@ -213,6 +220,8 @@ def para_dict(cfg: ConfigSim) -> dict:
     if cfg.flash:
         fw["flash"] = cfg.flash
     doc["firmware"] = fw
+    if cfg.isolamento:
+        doc["isolamento"] = cfg.isolamento
     if cfg.externos is not None:
         doc["externo"] = cfg.externos
     if cfg.pecas:
