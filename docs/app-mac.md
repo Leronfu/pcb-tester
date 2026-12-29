@@ -23,6 +23,11 @@ do GitHub Actions e põe o `.dmg` numa Release:
 O QEMU com o patch fica em cache no GitHub; só se recompila quando o patch, a versão
 do QEMU da Espressif ou a imagem do runner mudam.
 
+Quando o GitHub não tem um Mac livre em 15 minutos, cancela a corrida sem correr nenhum passo
+("The job was not acquired by Runner of type hosted"). O workflow `repetir dmg`
+(`.github/workflows/repetir-dmg.yml`) volta a lançá-la sozinho, até 12 tentativas (cerca de 3 h).
+Uma falha a sério não se repete, nem uma corrida com outra mais nova no mesmo ramo.
+
 Instalar a partir da Release (o `.dmg` fica em `~/Downloads`):
 
 ```sh
