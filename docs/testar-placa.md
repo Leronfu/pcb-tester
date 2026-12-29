@@ -31,7 +31,8 @@ O veredicto nunca diz que a placa está boa: diz quantas provas passaram e quant
 - Um condensador entre a massa e o lado isolado: a tensão entre os dois vem de fora da placa.
 - Proteções contra descargas sem a tensão de rutura na ficha, e conectores que vão ter a peças de que não se sabe o que aguentam.
 - Os cenários que ainda não acabaram (o motivo diz quantos faltam).
-- O que o NeoSim não faz: emissões (CISPR 32), distâncias entre pistas, medidas dos footprints, Wi-Fi e Bluetooth.
+- O que o NeoSim não faz: emissões (CISPR 32), distâncias entre pistas do mesmo lado (só mede as que há
+  entre TS e LV, ver abaixo), medidas dos footprints, Wi-Fi e Bluetooth.
 
 ## Condensadores
 
@@ -43,6 +44,39 @@ Yageo CC, Murata GRM e TDK série C. Os picos ao ligar não contam.
 Quando a solução DC não dá a tensão (o BST e o SS de um conversor, as saídas isoladas de um CI), usa-se a tensão entre esses
 dois pinos que a ficha do CI traz da datasheet (`v_entre_pinos_v`). Com um sistema de tração, junta-se o caso com o acumulador
 ligado.
+
+## Isolamento TS/LV
+
+Nas placas com alta tensão, mede no cobre as distâncias entre o lado TS e o lado LV (`isolamento.py`). O lado TS começa nas nets com
+nome de alta tensão (`TS_POS`, `HV-`, `DC_LINK+`, `+400V`), ou nas que o `[isolamento]` do `.pcb_sim` indicar, e segue pelas peças que
+não isolam. Sem nenhuma, só diz que não mediu.
+
+| Prova | O que mede |
+|---|---|
+| No ar (clearance) | a direito entre cobre da mesma face |
+| Pela superfície (creepage) | o caminho mais curto pelas faces, à volta dos rasgos e furos com 1,5 mm ou mais e pelos bordos da placa |
+| Dentro da placa | na mesma camada interior, e entre camadas pela profundidade do empilhamento |
+| `REF` liga os dois lados | uma peça que não isola (resistência, díodo, transístor) entre TS e LV |
+| `REF` sobre a barreira | a distância entre os pads TS e LV da mesma peça |
+| Furos de fixação | do bordo do furo ao cobre TS: um parafuso de metal leva a caixa até lá |
+| Cobre sem net junto ao TS | planos, vias e pads sem net: contam como metal no caminho |
+| Entre polos do TS | cobre da mesma camada de duas nets TS que saem por conectores |
+| Marcação na serigrafia | se «TS» e «LV» estão escritos |
+
+Os limites são os da tabela 3 da EV 4.3.6 (Formula Student Rules 2027 v1.1), pela tensão máxima do TS:
+
+| TS até | no ar | pela superfície | com revestimento |
+|---|---|---|---|
+| 50 V | 1,0 mm | 4 mm | 1,0 mm |
+| 150 V | 1,0 mm | 5 mm | 1,0 mm |
+| 300 V | 1,5 mm | 10 mm | 2,0 mm |
+| 600 V | 3,0 mm | 20 mm | 4,0 mm |
+
+Sem `tensao_v` no `.pcb_sim`, supõe 600 V (o máximo das regras) e o que fica abaixo do limite é «a ver», não uma falha. Com ela, falha.
+
+A máscara de solda não conta como revestimento (EV 4.3.6). O que supõe: dentro do FR4, para o qual as regras não dão limite, usa-se a coluna do revestimento (por isso dá sempre «a ver», menos com
+`interior_mm`); uma net que vai a um conector pode ter a tensão toda do TS. O que não vê: o creepage do corpo das peças e o isolamento
+dentro delas, as cabeças dos parafusos, a caixa, e se o revestimento está bem aplicado.
 
 ## Interferências
 

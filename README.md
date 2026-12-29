@@ -395,9 +395,11 @@ O `pcbsim testar-placa` diz o que passou, o que falhou e o que ficou por testar,
 - as tensões e as correntes contra os máximos das fichas, e a tensão e a polaridade dos condensadores;
 - as tolerâncias das resistências e a temperatura de cada peça;
 - as interferências, por estimativa: descargas eletrostáticas nos conectores e pistas rápidas sobre cortes no
-  plano de massa. Dão pontos a ver, nunca uma falha, e não substituem o ensaio.
+  plano de massa. Dão pontos a ver, nunca uma falha, e não substituem o ensaio;
+- nas placas com alta tensão, as distâncias entre o lado TS e o lado LV, no ar e pela superfície, contra os limites da
+  Formula Student ou os do `[isolamento]` do `.pcb_sim`.
 
-Não verifica emissões nem distâncias de isolamento. O código de saída é 1 se alguma prova falhou. Pormenores em
+Não verifica emissões nem as distâncias entre pistas do mesmo lado (para isso há o DRC do KiCad). O código de saída é 1 se alguma prova falhou. Pormenores em
 [docs/testar-placa.md](docs/testar-placa.md).
 
 ```sh

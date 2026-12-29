@@ -102,6 +102,7 @@ class Ambiente:
     pcb: object = None  # a .kicad_pcb de onde vêm as ligações, ou None (cli._build)
     quedas: object = None  # quedas.Quedas: a resistência das pistas e o que ela faz à placa (cli._build; None sem PCB)
     rails: dict[str, float] = field(default_factory=dict)  # tensão de cada alimentação
+    isolamento: dict = field(default_factory=dict)  # o [isolamento] do .pcb_sim (tensão do TS e distâncias mínimas)
     medidas: dict = field(default_factory=dict)  # o que as verificações do cli._montar mediram, para o testar_placa.py
     sem_fonte_ok: set[str] = field(default_factory=set)  # nets de fontes desligadas no .pcb_sim (ex.: USB por ligar)
 
