@@ -14,6 +14,9 @@ def C(ref, valor, a, b="GND", lib="Device:C", **campos):
     ("10uF 25V", {}, 25), ("100nF/6.3V/X5R", {}, 6.3), ("10u", {"Voltage": "16"}, 16), ("10u", {"Tensão": "35 V"}, 35), ("1n 2kV", {}, 2000),
     ("CL10B104KB8NNNC", {}, 50), ("100n", {"MPN": "CL21A106KAYNNNE"}, 25), ("100n", {"MPN": "CC0603KRX7R9BB104"}, 50),
     ("100n", {"MPN": "GRM188R71H104KA93D"}, 50), ("10u", {"MPN": "GRM21BR61E106KA73L"}, 25), ("100n", {"Description": "Capacitor 100nF 50V X7R"}, 50),
+    ("100n", {"MPN": "C1608X7R1H104K080AA"}, 50), ("1u", {"MPN": "C2012X7R1E105K125AB"}, 25), ("10u", {"MPN": "C1608X5R0J106M080AB"}, 6.3),
+    ("1n", {"MPN": "C3216X7R2J102K115AA"}, 630), ("C1608X7R1H104K080AA", {}, 50),
+    ("100n", {"MPN": "C0603C104K5RACTU"}, None), ("100n", {"MPN": "CGA3E2X7R1H104K080AA"}, None), ("100n", {"MPN": "C1608X7R9Z104K080AA"}, None),
     ("10u", {}, None), ("100n", {"Datasheet": "https://x/50V.pdf"}, None), ("4n7", {"MPN": "XPTO50V9"}, None),
 ])
 def test_nominal(valor, campos, v):

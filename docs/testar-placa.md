@@ -38,7 +38,7 @@ O veredicto nunca diz que a placa está boa: diz quantas provas passaram e quant
 A maior tensão da solução DC (repouso, cada saída a 0 e a 1, cada botão fechado, cada entrada no máximo, tudo ligado) contra a
 nominal: acima dela é um erro; acima de 80 % é um aviso (regra de projeto). Um condensador polarizado ao contrário é um
 erro. A nominal lê-se do valor (`10uF 25V`), de um campo (`Voltage`, `Tensão`...) ou do número do fabricante nas séries Samsung CL,
-Yageo CC e Murata GRM. Os picos ao ligar não contam.
+Yageo CC, Murata GRM e TDK série C. Os picos ao ligar não contam.
 
 Quando a solução DC não dá a tensão (o BST e o SS de um conversor, as saídas isoladas de um CI), usa-se a tensão entre esses
 dois pinos que a ficha do CI traz da datasheet (`v_entre_pinos_v`). Com um sistema de tração, junta-se o caso com o acumulador

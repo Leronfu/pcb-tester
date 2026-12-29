@@ -34,6 +34,15 @@ _SERIES = [
     (re.compile(r"^GRM\w{2,3}[1-9A-F](?:R\d|C\d|[5CX]\w|\w\w)(\d[A-Z]|YA)(?:\d{3}|\dR\d)[A-Z]", re.I),
      {"0E": 2.5, "0G": 4, "0J": 6.3, "1A": 10, "1C": 16, "1E": 25, "YA": 35, "1H": 50, "1J": 63, "1K": 80, "2A": 100, "2E": 250, "2W": 450,
       "2J": 630, "3A": 1000}),
+    # TDK, série C (não a CGA, automóvel): C, tamanho, característica térmica, dois caracteres da tensão, capacidade e tolerância.
+    # Códigos dos catálogos (mesma pasta: _general_en até 75 V, _midvoltage_en de 100 a 630 V, _highvoltage_en de 1 a 3 kV):
+    # https://product.tdk.com/system/files/dam/doc/product/capacitor/ceramic/mlcc/catalog/mlcc_commercial_general_en.pdf
+    # https://product.tdk.com/system/files/dam/doc/product/capacitor/ceramic/mlcc/catalog/mlcc_commercial_midvoltage_en.pdf
+    # https://product.tdk.com/system/files/dam/doc/product/capacitor/ceramic/mlcc/catalog/mlcc_commercial_highvoltage_en.pdf
+    (re.compile(r"^C(?:0402|0510|0603|1005|1608|2012|3216|3225|4520|4532|5750|7563)(?:C0G|NP0|CH|JB|SL|X5R|X5S|X6S|X7R|X7S|X7T|X8R|X8L|Y5V)"
+                r"([0-3][A-Z])(?:\d{3}|\dR\d)[A-Z]", re.I),
+     {"0E": 2.5, "0G": 4, "0J": 6.3, "1A": 10, "1C": 16, "1E": 25, "1V": 35, "1H": 50, "1N": 75, "2A": 100, "2E": 250, "2V": 350,
+      "2W": 450, "2J": 630, "3A": 1000, "3B": 1250, "3D": 2000, "3F": 3000}),
 ]
 
 
