@@ -32,8 +32,9 @@ encomendar. Importa o projeto KiCad, compila o projeto do microcontrolador, corr
 no QEMU da Espressif e mostra a placa física em 3D numa janela própria, com os
 periféricos externos num painel. As ligações vêm do cobre da PCB e cada componente
 tem um modelo elétrico, resolvido em DC e, com o ngspice, no tempo: uma pista em
-falta ou um valor errado fazem a placa falhar. A IA que a pessoa escolher pode preparar o ambiente, correr testes e explicar
-os resultados (via MCP); a simulação e o passa/falha nunca dependem dela.
+falta ou um valor errado fazem a placa falhar. A IA que a pessoa escolher pode
+preparar o ambiente, correr testes e explicar os resultados (via MCP); a simulação e o
+passa/falha nunca dependem dela.
 
 O que vem a seguir está no [ROADMAP](ROADMAP.md). Para contribuir, ver
 [CONTRIBUTING.md](CONTRIBUTING.md).
