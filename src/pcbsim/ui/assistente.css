@@ -29,9 +29,9 @@ body.com-assistente #Barra { margin-right: calc(-1 * var(--assistente-l)); }
 #ass-conversa pre { margin: 0 0 8px; padding: 8px 10px; background: var(--panel2); border: 1px solid var(--line); border-radius: 6px; font: 11px/1.5 var(--mono); overflow-x: auto; }
 #ass-conversa pre code { background: none; padding: 0; font: inherit; }
 #ass-conversa .nota { color: var(--muted); font-size: 12px; }
-#ass-conversa .erro { color: var(--err); font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
+#ass-conversa .erro { color: var(--erro-texto); font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
 #ass-conversa .passo { display: flex; gap: 6px; color: var(--muted); font-size: 12px; }
-#ass-conversa .passo.mau { color: var(--warn); }
+#ass-conversa .passo.mau { color: var(--warn-texto); }
 #ass-conversa .pensar { color: var(--muted); font-size: 12px; }
 
 #ass-conversa .vazio { display: flex; flex-direction: column; gap: 10px; color: var(--muted); }
@@ -54,14 +54,7 @@ body.com-assistente #Barra { margin-right: calc(-1 * var(--assistente-l)); }
   background: var(--bg-color); color: var(--ink); font: 13px/1.4 -apple-system, BlinkMacSystemFont, sans-serif; -webkit-user-select: text; user-select: text; }
 #ass-escrever textarea:disabled { opacity: .5; }
 
-/* As regras de largura do app.html contam a janela toda: com o painel aberto, a placa tem menos
-   380 px, por isso as mesmas regras entram 380 px mais cedo. */
+/* As abas medem-se a si próprias (app.html); a miniatura da placa ainda conta a janela toda. */
 @media (max-width: 1510px) {
-  body.com-assistente #Abas .Inst span { display: none; }
-  body.com-assistente #Abas .Inst { padding: 0 6px; }
   body.com-assistente #view.EmPagina > canvas, body.com-assistente #view.EmPagina #mini-placa { display: none !important; }
-}
-@media (max-width: 1240px) {
-  body.com-assistente #Abas .Aba:not(.Sel) .Nome { display: none; }
-  body.com-assistente #Abas .Aba { padding: 2px 11px 0; }
 }

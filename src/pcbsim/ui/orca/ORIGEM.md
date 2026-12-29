@@ -11,9 +11,9 @@ para a app do pcbsim ficar com o aspeto do OrcaSlicer.
 
 | Ficheiro aqui | Original no OrcaSlicer | Alterado? |
 |---|---|---|
-| `global.css` | `resources/web/include/global.css` | Sim: acrescentados os temas forçados pelo atributo `data-tema` (escuro/claro escolhido na app); cor de destaque azul `#2F7FD8` (escuro `#2466B0`) em vez do verde `#009688` (`--main-color*`, `--focus-bg-*`) |
+| `global.css` | `resources/web/include/global.css` | Sim: acrescentados os temas forçados pelo atributo `data-tema` (escuro/claro escolhido na app); cor de destaque azul `#2F7FD8` (`--main-color`, por baixo de texto branco: `#2A72C4` no claro e `#2466B0` no escuro) em vez do verde `#009688` (`--main-color*`, `--focus-bg-*`) |
 | `home.css` | `resources/web/homepage/css/home.css` | Sim: as duas cores fixas `#009688` passaram a `var(--main-color-fixed)` |
-| `home.js` | `resources/web/homepage/js/home.js` | Sim: sem contas, nuvem, modelos em destaque e plug-ins; cartões com miniatura da placa e etiquetas, textos escapados, menu de contexto, confirmação antes de limpar a lista |
+| `home.js` | `resources/web/homepage/js/home.js` | Sim: sem contas, nuvem, modelos em destaque e plug-ins; cartões com miniatura da placa e estado, textos escapados, botões que se usam com o teclado, menu de contexto, confirmação antes de limpar a lista |
 | `i18n.js` | `resources/web/include/i18n.js` | Não (os textos em português estão em `../ponte.js`) |
 | `jquery-3.6.0.min.js` | `resources/web/include/jquery-3.6.0.min.js` | Não (jQuery, licença MIT) |
 | `img/i4.png`, `img/i5.png` | `resources/web/homepage/img/` | Sim: recoloridos de `#009688` para `#2F7FD8` (o mesmo alfa) |

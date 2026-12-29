@@ -100,7 +100,13 @@ def test_logotipo_le_se_para_o_icns():
     icone = _icone_py()
     lado, ops = icone.operacoes((UI / "logotipo.svg").read_text(encoding="utf-8"))
     assert lado == 1024
-    assert ops[0]["forma"] == "rect" and "gradiente" in ops[0]["fill"]
+    fundo = ops[0]
+    assert fundo["forma"] == "contorno" and "gradiente" in fundo["fill"]
+    # os cantos contínuos ficam na área de 824 da grelha do macOS e iguais nos quatro cantos (rodados 90°)
+    fins = [tuple(p[-2:]) for p in fundo["passos"]]
+    assert {min(x for x, _ in fins), min(y for _, y in fins)} == {100} and {max(x for x, _ in fins), max(y for _, y in fins)} == {924}
+    for x, y in fins:
+        assert any(abs(1024 - y - a) < 0.02 and abs(x - b) < 0.02 for a, b in fins)
     pista = [o for o in ops if o["forma"] == "path"]
     assert len(pista) == 1 and pista[0]["stroke"][:3] == pytest.approx((0x2F / 255, 0x7F / 255, 0xD8 / 255))
     assert pista[0]["pontos"][0] == (232, 620) and pista[0]["pontos"][-1] == (792, 404)
@@ -111,6 +117,9 @@ def test_logotipo_recusa_o_que_o_icns_nao_desenha():
     base = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10">{}</svg>'
     with pytest.raises(ValueError):
         icone.operacoes(base.format('<path d="M1 1 C2 2 3 3 4 4" stroke="#000000" stroke-linecap="round" stroke-linejoin="round"/>'))
+    for d in ('M1 1 L2 2 L3 1', 'M1 1 Q2 2 3 3 Z', 'M1 1 L2 2 Z M3 3 L4 4 Z'):  # aberto, comando a mais, dois contornos
+        with pytest.raises(ValueError):
+            icone.operacoes(base.format(f'<path d="{d}" fill="#000000"/>'))
     with pytest.raises(ValueError):
         icone.operacoes(base.format('<text>x</text>'))
     with pytest.raises(ValueError):

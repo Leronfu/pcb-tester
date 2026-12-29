@@ -142,6 +142,9 @@ def serve(sim, host: str = "127.0.0.1", port: int = 0, editor=None) -> Threading
                 n = enviados[0]  # antes de ler o estado: um evento a mais não faz mal, um a menos perdia-se
                 body = json.dumps({**ctx.estado(), "n": n}, ensure_ascii=False).encode()
                 self._send(200, body, "application/json; charset=utf-8")
+            elif path == "/tempo":  # leve: a janela pede-o a cada segundo, que com a placa quieta não há eventos
+                sim = ctx.atual()
+                self._json(200, {"t": sim.tempo() if sim is not None else None})
             elif path == "/placa":
                 self._send(200, json.dumps(ctx.placa() or {}, ensure_ascii=False).encode(), "application/json; charset=utf-8")
             elif path == "/eventos":

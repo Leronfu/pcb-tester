@@ -31,7 +31,7 @@ O veredicto nunca diz que a placa está boa: diz quantas provas passaram e quant
 - Um condensador entre a massa e o lado isolado: a tensão entre os dois vem de fora da placa.
 - Proteções contra descargas sem a tensão de rutura na ficha, e conectores que vão ter a peças de que não se sabe o que aguentam.
 - Os cenários que ainda não acabaram (o motivo diz quantos faltam).
-- O que a NeoSim não faz: emissões (CISPR 32), distâncias entre pistas, medidas dos footprints, Wi-Fi e Bluetooth.
+- O que o NeoSim não faz: emissões (CISPR 32), distâncias entre pistas, medidas dos footprints, Wi-Fi e Bluetooth.
 
 ## Condensadores
 

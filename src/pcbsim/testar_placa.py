@@ -421,7 +421,7 @@ class _Provas:
                 fazer(cb, z)
             except Exception as e:  # noqa: BLE001
                 self.sem_teste("emc", titulo, f"A conta falhou ({type(e).__name__}: {e}).")
-        self.sem_teste("emc", "Emissões", "A NeoSim não calcula o que a placa irradia (CISPR 32).", falta="mede num laboratório, ou com uma sonda de campo próximo.")
+        self.sem_teste("emc", "Emissões", "O NeoSim não calcula o que a placa irradia (CISPR 32).", falta="mede num laboratório, ou com uma sonda de campo próximo.")
 
     def _descargas(self, cb, z) -> None:
         from . import esd
@@ -541,7 +541,7 @@ class _Provas:
             from .dc import _STRAPPING
 
             if mcu.familia not in _STRAPPING:
-                self.sem_teste("firmware", "Pinos de arranque", f"A NeoSim não verifica os pinos de arranque do {nome_familia(mcu.familia)}.", [mcu.ref])
+                self.sem_teste("firmware", "Pinos de arranque", f"O NeoSim não verifica os pinos de arranque do {nome_familia(mcu.familia)}.", [mcu.ref])
             elif not any(a.tipo == "strapping" and a.gravidade != "info" for a in self.amb.avisos):
                 self.junta("firmware", "Pinos de arranque", "passou", "O circuito deixa-os no nível de que o chip precisa para arrancar.", [mcu.ref],
                            como="solução DC com o pull interno de cada pino, os botões soltos e as saídas em entrada.")
@@ -584,12 +584,12 @@ class _Provas:
             c = self.nl.components.get(ref)
             if c is None or ref in sem_ficha or nao_montado(c) or self.bib.tipo(c) in _NAO_SAO_CIRCUITO:
                 continue
-            self.sem_teste("modelo", "Peças fora do circuito", f"A NeoSim não simula o que fazem: {'sem modelo SPICE' if 'sem modelo SPICE' in porque else porque}.", [ref],
+            self.sem_teste("modelo", "Peças fora do circuito", f"O NeoSim não simula o que fazem: {'sem modelo SPICE' if 'sem modelo SPICE' in porque else porque}.", [ref],
                            "dá-lhes um modelo SPICE na ficha ([peca.spice]).")
         if amb.mcu is not None and amb.mcu.familia.startswith("esp32"):
             self.sem_teste("firmware", "Wi-Fi e Bluetooth", "O QEMU não os simula.", [amb.mcu.ref], "experimenta na placa real.")
-        self.sem_teste("cobre", "Distâncias de isolamento", "A NeoSim não verifica distâncias entre pistas (clearance e creepage).", falta="corre o DRC do KiCad.")
-        self.sem_teste("modelo", "Footprints", "A NeoSim não compara as medidas dos footprints com as das datasheets.", falta="confirma-os no KiCad.")
+        self.sem_teste("cobre", "Distâncias de isolamento", "O NeoSim não verifica distâncias entre pistas (clearance e creepage).", falta="corre o DRC do KiCad.")
+        self.sem_teste("modelo", "Footprints", "O NeoSim não compara as medidas dos footprints com as das datasheets.", falta="confirma-os no KiCad.")
 
     # --- os avisos ---------------------------------------------------------------------
     def avisos(self) -> list[str]:

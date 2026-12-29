@@ -1,4 +1,4 @@
-/* Do OrcaSlicer (resources/web/include/global.css, AGPL-3.0, ver ORIGEM.md). Alterado pelo pcbsim: temas forçados (data-tema) e cor de destaque azul (#2F7FD8 em vez do #009688 do Orca; focus-bg-* recalculados). */
+/* Do OrcaSlicer (resources/web/include/global.css, AGPL-3.0, ver ORIGEM.md). Alterado pelo pcbsim: temas forçados (data-tema) e cor de destaque azul (#2F7FD8 em vez do #009688 do Orca; focus-bg-* recalculados; no tema claro #2A72C4, para o texto branco se ler). */
 /*----ORCA UNIFIED STYLING FOR ALL CONTROLS----*/
 
 /*////////////////////////////*/
@@ -17,8 +17,8 @@
 	{"#EEEEEE", "#4C4C55"} sidebar
 	{"#FEFFFF", "#242428"} bg color-
 	*/
-	--main-color			: #2F7FD8;
-	--main-color-hover		: #4A93E3;
+	--main-color			: #2A72C4;
+	--main-color-hover		: #2F7FD8;
 	--main-color-fixed		: #2F7FD8;
 	--bg-color				: #FFFFFF;
 	--bg-color-secondary	: #F4F4F4;
@@ -84,8 +84,8 @@ html { color-scheme: light; }
 	{"#EEEEEE", "#4C4C55"} sidebar
 	{"#FEFFFF", "#242428"} bg color-
 	*/
-	--main-color			: #2F7FD8;
-	--main-color-hover		: #4A93E3;
+	--main-color			: #2A72C4;
+	--main-color-hover		: #2F7FD8;
 	--main-color-fixed		: #2F7FD8;
 	--bg-color				: #FFFFFF;
 	--bg-color-secondary	: #F4F4F4;

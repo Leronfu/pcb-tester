@@ -1,4 +1,4 @@
-// Abas por cima da vista da placa: Placa · Energia · Cobre · Calor · Firmware · Testes.
+// Abas por cima da vista da placa: Placa, Energia, Cobre, Calor, Firmware e Testes.
 //
 // Cada aba regista-se com `registarAba({ id, nome, icone, pagina, abrir, fechar })`:
 //   id      um dos de ORDEM (é ela que manda na posição, não a ordem do registo)

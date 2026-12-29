@@ -7,16 +7,16 @@
    ferramentas de ImGuiWrapper.cpp (#FAFAFA / #393C42); títulos do painel lateral de
    Plater.cpp (#F8F8F8 → #F1F1F1, 30 px).
    Cores do pcbsim (2026-12-05, escolha do Rafael): destaque azul #2F7FD8 em vez do verde
-   #009688 do Orca, e barra cinzento-ardósia neutra em vez do #3B4446 esverdeado.
+   #009688 do Orca (#2A72C4 por baixo de texto branco no tema claro, para se ler), e barra cinzento-ardósia neutra em vez do #3B4446 esverdeado.
    --ok-color e --info-color são do pcbsim (estados dos periféricos); --icone-* são as cores
    dos ícones dos cartões por categoria (regras em icones/LEIA-ME.md). */
 
 :root {
-  --barra-bg: #353A40; --barra-sel: #2F7FD8; --barra-hover: #4A5058; --barra-fg: #FEFEFE;
-  --acao-bg: #2F7FD8; --acao-hover: #4A93E3; --acao-premido: #2468B5;
+  --barra-bg: #353A40; --barra-sel: #2A72C4; --barra-hover: #4A5058; --barra-fg: #FEFEFE;
+  --acao-bg: #2A72C4; --acao-hover: #2F7FD8; --acao-premido: #2468B5;
   --vista-bg: #E7E7E7; --ferramentas-bg: #FAFAFA;
   --titulo-bg: linear-gradient(#F8F8F8, #F1F1F1); --separador: #E4E4E4;
-  --ok-color: #00AE42; --info-color: #139FC0;
+  --link-texto: #2466B0; --ok-texto: #007A33; --warn-texto: #B84A14; --erro-texto: #C73232; --ok-color: #00AE42; --info-color: #139FC0;
   --icone-energia: #C98A12; --icone-saida: #2F7FD8; --icone-entrada: #8A5CD6; --icone-comunicacao: #139FC0;
 }
 @media (prefers-color-scheme: dark) {
@@ -25,16 +25,16 @@
     --acao-bg: #2466B0; --acao-hover: #2F7FD8; --acao-premido: #1D5591;
     --vista-bg: #54545A; --ferramentas-bg: #393C42;
     --titulo-bg: linear-gradient(#36363C, #36363B); --separador: #4C4C55;
-    --ok-color: #4CC774; --info-color: #34BED8;
+    --link-texto: #6FB0F5; --ok-texto: #4CC774; --warn-texto: #F07E4A; --erro-texto: #FF8A7A; --ok-color: #4CC774; --info-color: #34BED8;
     --icone-energia: #E6B04A; --icone-saida: #5A9BE6; --icone-entrada: #B592F2; --icone-comunicacao: #34BED8;
   }
 }
 :root[data-tema="claro"] {
-  --barra-bg: #353A40; --barra-sel: #2F7FD8; --barra-hover: #4A5058;
-  --acao-bg: #2F7FD8; --acao-hover: #4A93E3; --acao-premido: #2468B5;
+  --barra-bg: #353A40; --barra-sel: #2A72C4; --barra-hover: #4A5058;
+  --acao-bg: #2A72C4; --acao-hover: #2F7FD8; --acao-premido: #2468B5;
   --vista-bg: #E7E7E7; --ferramentas-bg: #FAFAFA;
   --titulo-bg: linear-gradient(#F8F8F8, #F1F1F1); --separador: #E4E4E4;
-  --ok-color: #00AE42; --info-color: #139FC0;
+  --link-texto: #2466B0; --ok-texto: #007A33; --warn-texto: #B84A14; --erro-texto: #C73232; --ok-color: #00AE42; --info-color: #139FC0;
   --icone-energia: #C98A12; --icone-saida: #2F7FD8; --icone-entrada: #8A5CD6; --icone-comunicacao: #139FC0;
 }
 :root[data-tema="escuro"] {
@@ -42,7 +42,7 @@
   --acao-bg: #2466B0; --acao-hover: #2F7FD8; --acao-premido: #1D5591;
   --vista-bg: #54545A; --ferramentas-bg: #393C42;
   --titulo-bg: linear-gradient(#36363C, #36363B); --separador: #4C4C55;
-  --ok-color: #4CC774; --info-color: #34BED8;
+  --link-texto: #6FB0F5; --ok-texto: #4CC774; --warn-texto: #F07E4A; --erro-texto: #FF8A7A; --ok-color: #4CC774; --info-color: #34BED8;
   --icone-energia: #E6B04A; --icone-saida: #5A9BE6; --icone-entrada: #B592F2; --icone-comunicacao: #34BED8;
 }
 
@@ -93,6 +93,7 @@
 .Fundo[hidden] { display: none; }
 .Dialogo { width: min(560px, 92vw); background: var(--bg-color); color: var(--fg-color-text); border-radius: 6px; box-shadow: var(--menu-shadow);
   font: 14px/1.4 system-ui, -apple-system, "Helvetica Neue", sans-serif; overflow: hidden; }
+@supports (corner-shape: squircle) { .Dialogo { corner-shape: squircle; border-radius: 16px; } }
 .Dialogo .Titulo { padding: 12px 20px; background: var(--titulo-bg); border-bottom: 1px solid var(--separador); font-weight: 700; }
 .Dialogo .Texto { padding: 14px 20px 0; color: var(--fg-color-label); font-size: 13px; }
 .Dialogo .Campos { padding: 14px 20px; display: flex; flex-direction: column; gap: 12px; }
@@ -104,7 +105,7 @@
 .Dialogo input[type=text]:focus { background: var(--focus-bg-box); }
 .Dialogo .Botoes { height: var(--dialog-button-sizer-height); padding: 0 20px 0 0; display: flex; align-items: center; justify-content: flex-end;
   border-top: 1px solid var(--separador); }
-.Dialogo .Botoes .Erro { flex: 1; padding-left: 20px; color: var(--alert-color); font-size: 13px; }
+.Dialogo .Botoes .Erro { flex: 1; padding-left: 20px; color: var(--erro-texto); font-size: 13px; }
 .Dialogo .Botoes .Ocupado { flex: 1; padding-left: 20px; color: var(--fg-color-label); font-size: 13px; }
 .Dialogo .ButtonTypeChoice, .Dialogo .ButtonTypeWindow { cursor: pointer; user-select: none; -webkit-user-select: none; }
 .Dialogo .ButtonStyleDisabled { pointer-events: none; }

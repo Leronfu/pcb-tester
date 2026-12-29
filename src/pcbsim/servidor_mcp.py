@@ -32,7 +32,7 @@ INSTRUCOES = """\
 pcbsim simula uma PCB desenhada no KiCad com o firmware real do MCU (ESP32/ESP32-S3 no
 QEMU, STM32 no Renode). O teu papel é preparar o projeto de simulação (.pcb_sim), testar
 a placa e explicar o que falhou e o que ficou por testar. A simulação corre sem IA; o
-utilizador vê-a na janela da NeoSim.
+utilizador vê-a na janela do NeoSim.
 
 O pcbsim tira as ligações do cobre e encontra sozinho o MCU, as peças e o que chega
 aos conectores, mas NÃO sabe o que o firmware faz com cada pino nem o que vai estar

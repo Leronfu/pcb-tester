@@ -85,7 +85,7 @@ def monitores(nl: Netlist, mcu: Mcu | None, bib) -> tuple[list[Periferico], list
         if mcu is None:
             continue  # sem firmware não há quem o leia
         if mcu.familia not in MAQUINAS:
-            avisos.append(Aviso("aviso", f"{nome}: a NeoSim só o simula com um ESP32; o firmware não o vai encontrar no I2C.", [comp.ref], "firmware"))
+            avisos.append(Aviso("aviso", f"{nome}: o NeoSim só o simula com um ESP32; o firmware não o vai encontrar no I2C.", [comp.ref], "firmware"))
             continue
         det = {"nome": f"{comp.ref} {comp.value} (monitor de corrente)", "indice": len(out)}
         for papel in ("in_mais", "in_menos", "vbus", "vcc", "gnd"):
@@ -113,7 +113,7 @@ def monitores(nl: Netlist, mcu: Mcu | None, bib) -> tuple[list[Periferico], list
         if igual is not None:
             falta.append(f"tem o mesmo endereço (0x{det['endereco']:02X}) do {igual.ref}")
         if len(out) >= MAX_MONITORES:
-            falta.append(f"a NeoSim simula até {MAX_MONITORES} INA226")
+            falta.append(f"o NeoSim simula até {MAX_MONITORES} INA226")
         s = shunt(nl, bib, net["in_mais"], net["in_menos"]) if net["in_mais"] and net["in_menos"] else None
         if s is not None:
             det.update(shunts=s[0], shunt_ohm=s[3], shunt_mais=s[1], shunt_menos=s[2])
@@ -121,7 +121,7 @@ def monitores(nl: Netlist, mcu: Mcu | None, bib) -> tuple[list[Periferico], list
             avisos.append(Aviso("aviso", f"{nome}: não encontro a resistência de medida entre o IN+ e o IN−" +
                                 (" (estão na mesma net: lê sempre 0 A)." if net["in_mais"] == net["in_menos"] else "."), [comp.ref], "firmware"))
         if net["alerta"] and (g := _trace_to_gpio(nl, mcu, net["alerta"], comp.ref)[0]) is not None:
-            avisos.append(Aviso("aviso", f"{nome}: o ALERT vai ao GPIO{g}, mas a NeoSim não mexe nesse pino. O firmware vê os alertas só ao ler o "
+            avisos.append(Aviso("aviso", f"{nome}: o ALERT vai ao GPIO{g}, mas o NeoSim não mexe nesse pino. O firmware vê os alertas só ao ler o "
                                 "registo Mask/Enable.", [comp.ref], "firmware"))
         det["avaria"] = "; ".join(falta)
         if falta:
