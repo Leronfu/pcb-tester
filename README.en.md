@@ -223,7 +223,9 @@ the board uses the DC solution.
 
 Parts without a model are listed in a message at startup. Each part's model comes from
 KiCad's `Sim.*` fields (DC current sources included), from the manufacturer's model in
-the entry, or from the entry's electrical values.
+the entry, or from the entry's electrical values. A KiCad DC source with a
+non-numeric value (for example, `VDC` or `IDC`) is left out of the netlist with a
+warning: give a number in the value or `dc=` in `Sim.Params`.
 
 Trace inductance and capacitance, the ripple of switching converters, and SPI and I2C
 bits are left out. Serial port and CAN bits only enter with an analog probe nearby (see

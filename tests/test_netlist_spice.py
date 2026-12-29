@@ -149,6 +149,59 @@ def test_fonte_de_corrente_dc_do_kicad():
     assert any("Sim.Device I ainda não é lido" in aviso for aviso in ns.avisos)
 
 
+def _fonte_dc_kicad(dev, valor, params=""):
+    from pcbsim.board import Ambiente
+    from pcbsim.netlist import Component, Netlist, Pin
+
+    def peca(ref, valor, lib, a, b, **campos):
+        return Component(ref, valor, lib, pins={"1": Pin("1", "", a), "2": Pin("2", "", b)}, fields=campos)
+
+    x = peca("X1", valor, f"Simulation_SPICE:{dev}DC", "/A", "GND",
+             **{"Sim.Device": dev, "Sim.Type": "DC", "Sim.Params": params})
+    r = peca("R1", "1k", "Device:R", "/B", "GND", **{"Sim.Device": "R"})
+    v = peca("V2", "5", "Simulation_SPICE:VDC", "/B", "GND",
+             **{"Sim.Device": "V", "Sim.Type": "DC"})
+    return netlist_spice.gerar(Netlist({c.ref: c for c in (x, r, v)}), biblioteca.Biblioteca.carregar(),
+                               Ambiente(None, [], []), {"GND": 0.0})
+
+
+@pytest.mark.parametrize("dev,valor,params,lido", [
+    ("V", "VDC", "", "VDC"),
+    ("I", "IDC", "", "IDC"),
+    ("V", "5", "dc=VDC", "VDC"),
+    ("I", "2m", "dc=IDC", "IDC"),
+    ("V", "", "", ""),
+])
+def test_fonte_dc_sem_valor_numerico(dev, valor, params, lido):
+    ns = _fonte_dc_kicad(dev, valor, params)
+    assert not any(l.startswith(dev + "X1 ") for l in ns.texto.splitlines())
+    assert "X1" in ns.omitidos and "X1" not in ns.origem
+    assert any("X1" in a and repr(lido) in a and "dc=" in a and "Sim.Params" in a for a in ns.avisos)
+    assert "RR1 B 0 1000" in ns.texto and "VV2 B 0 DC 5" in ns.texto
+
+
+@pytest.mark.parametrize("dev,valor,params,esperado", [
+    ("V", "3V3", "", "3.3"),
+    ("V", "-3V3", "", "-3.3"),
+    ("I", "IDC", "dc=2m", "0.002"),
+    ("I", "5", "", "5"),          # Ampere sem sufixo: o valor_si não o lê.
+    ("I", "-2e-3", "", "-2e-3"),  # Notação científica aceite pelo ngspice.
+    ("V", "2mil", "", "2mil"),    # Sufixo próprio do SPICE.
+])
+def test_fonte_dc_com_valor_numerico(dev, valor, params, esperado):
+    ns = _fonte_dc_kicad(dev, valor, params)
+    assert f"{dev}X1 A 0 DC {esperado}" in ns.texto.splitlines()
+    assert ns.origem["X1"] == "Sim.*" and "X1" not in ns.omitidos and not ns.avisos
+
+
+@needs_ngspice
+@pytest.mark.parametrize("dev", ["V", "I"])
+def test_fonte_dc_invalida_nao_impede_ngspice(dev):
+    ns = _fonte_dc_kicad(dev, dev + "DC")
+    resultado = spice.Ngspice.carregar().correr(ns.texto, "op")
+    assert resultado["B"][0] == pytest.approx(5)
+
+
 @needs_ngspice
 @pytest.mark.parametrize("pinos,volts", [("1=+ 2=-", 2.0), ("1=- 2=+", -2.0)])
 def test_fonte_de_corrente_no_ngspice(pinos, volts):

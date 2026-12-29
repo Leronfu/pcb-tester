@@ -219,7 +219,9 @@ solução DC.
 
 As peças sem modelo aparecem numa mensagem ao arrancar. O modelo de cada peça vem dos
 campos `Sim.*` do KiCad (também as fontes de corrente contínua), do modelo do fabricante
-na ficha ou dos valores elétricos da ficha.
+na ficha ou dos valores elétricos da ficha. Uma fonte DC do KiCad com um valor não
+numérico (por exemplo, `VDC` ou `IDC`) fica de fora da netlist com um aviso: indica um
+número no valor ou `dc=` em `Sim.Params`.
 
 Ficam de fora a indutância e a capacidade das pistas, a ondulação dos conversores
 comutados e os bits do SPI e do I2C. Os da porta série e do CAN só entram com uma ponta

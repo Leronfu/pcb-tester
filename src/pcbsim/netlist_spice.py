@@ -523,12 +523,18 @@ class _Gerador:
                 return False
             a, b = ordem(["+", "-"])
             dc = re.search(r"(?i)(?:^|\s)dc=(\S+)", params)
-            v = dc.group(1) if dc else comp.value
-            if a is None or b is None or not v:
+            v = (dc.group(1) if dc else comp.value).strip()
+            if a is None or b is None:
                 return False
             si = valor_si(v.lstrip("+-"), "A" if dev == "I" else "V")
             if si is not None and v.startswith("-"):
                 si = -si
+            # O ngspice também aceita números que o valor_si não lê (5 A sem unidade,
+            # notação científica ou sufixos SPICE). Mas um texto como VDC dá erro na netlist toda.
+            if si is None and not re.fullmatch(r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?[A-Za-z]*", v):
+                self.r.omitidos[ref] = "valor DC inválido"
+                self.r.avisos.append(f"{ref}: valor DC {v!r} inválido; indica dc= em Sim.Params ou um número no valor da peça.")
+                return True  # peça tratada: não se tenta outro modelo da ficha
             self.linhas.append(f"{dev}{ref} {a} {b} DC {v if si is None else _num(si)}")
         elif dev in ("SUBCKT", "SPICE") and nome and lib:
             portas = _subckt_portas(caminho, nome) or []
