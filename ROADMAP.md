@@ -44,6 +44,11 @@ Plano em [docs/planos/2026-12-04-plano-stm32-instrumentos-termica.md](docs/plano
 - Mais periféricos no catálogo e mais fichas de peças na biblioteca. *Ajuda bem-vinda.*
 - Importação de outros formatos (Altium, Eagle, EasyEDA).
 - Verificação de distâncias de isolamento (clearance/creepage) entre alta e baixa tensão.
+- Conta opcional na NeoSim (só para saber quem usa a app; sincronizar ou partilhar
+  projetos precisaria de um servidor). Estudado em dez 2026 e adiado enquanto a app for
+  de uso interno: começar pelo GitHub (device flow, sem servidor nem segredo), depois o
+  Google (browser do sistema com PKCE); a Apple exige conta paga, domínio e servidor. A
+  app continua a simular sem conta e sem internet, e a conta não dá acesso a nenhuma IA.
 - README e documentação completos em inglês. *Ajuda bem-vinda.*
 
 ## Fora do âmbito (por agora)
