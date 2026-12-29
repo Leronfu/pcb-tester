@@ -1384,6 +1384,7 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--passo-ms", type=_positivo, metavar="MS", help="passo do relógio (como no simular)")
     s.add_argument("--detalhes", action="store_true", help="mostra tudo o que se verificou, e não só o que falhou")
     s.add_argument("--json", metavar="FICHEIRO", help="escreve também o resultado em JSON")
+    s.add_argument("--junit", metavar="FICHEIRO", help="escreve o relatório dos cenários em JUnit XML para o CI")
     s.add_argument("--sem-kicad-cli", action="store_true")
     s.add_argument("--interno", nargs=2, help=argparse.SUPPRESS)
     s.set_defaults(fn=lambda args: testar.comando(args))
