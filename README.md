@@ -165,7 +165,10 @@ Exemplos:
 Com a libngspice (`brew install libngspice`), a placa toda corre no ngspice a par do
 firmware no QEMU, passo a passo: os pinos do MCU comandam o circuito, e o que o firmware
 lê (níveis, ADC, reset pelo EN, queda da alimentação) é a tensão que o ngspice dá no pino.
-As peças sem modelo aparecem numa mensagem ao arrancar. Ficam de fora os parasitas das
+As peças sem modelo aparecem numa mensagem ao arrancar. Uma fonte DC do KiCad
+com um valor não numérico (por exemplo, `VDC` ou `IDC`) fica de fora da netlist
+com um aviso: indica um número no valor ou `dc=` em `Sim.Params`.
+Ficam de fora os parasitas das
 pistas, a ondulação dos conversores comutados e os bits dos barramentos (CAN, SPI, I2C,
 UART). `--circuito-dc` volta à solução DC.
 
