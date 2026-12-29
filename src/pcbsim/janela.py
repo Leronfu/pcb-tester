@@ -217,7 +217,7 @@ class Aplicacao:
             pasta = Path(p.cfg.caminho).parent
             origens = [p.sch.parent, p.cfg.pcb_path.parent if p.cfg.pcb else None, p.fw]
             if any(o is not None and espaco._dentro(pasta, Path(o)) for o in origens):
-                e["so_leitura"] = (f"{pasta} é a pasta do KiCad ou do firmware: a NeoSim não grava lá. criar_pcb_sim com projeto = "
+                e["so_leitura"] = (f"{pasta} é a pasta do KiCad ou do firmware: o NeoSim não grava lá. criar_pcb_sim com projeto = "
                                    f"\"{p.sch.parent}\" faz um .pcb_sim novo no espaço de trabalho ({espaco.raiz()}).")
         return e
 

@@ -97,7 +97,7 @@ function vazio() {
   } else if (c.problema) { v.append(el("p", "", c.problema)); linha.append(verificar); v.append(linha); }
   else if (!c.sessao) {
     const entrar = el("button", "mini prim", "Iniciar sessão no Terminal"); entrar.onclick = () => agir("/assistente/entrar");
-    v.append(el("p", "", `O ${c.programa} está instalado, mas sem sessão iniciada. A sessão inicia-se nele; a NeoSim não vê a tua palavra-passe.`));
+    v.append(el("p", "", `O ${c.programa} está instalado, mas sem sessão iniciada. A sessão inicia-se nele; o NeoSim não vê a tua palavra-passe.`));
     linha.append(entrar, verificar); v.append(linha);
   } else {
     v.append(el("p", "", `O ${c.nome} vê o projeto aberto, os avisos e a porta série, e pode medir na placa. Para gravar ou descarregar alguma coisa, pede-te autorização.`),
@@ -129,7 +129,7 @@ function mostrar(d) {
   const c = S.ia, pronto = !!(c && c.instalado && !c.antigo && !c.problema && c.sessao);
   const programa = c && c.instalado ? `${c.programa} ${c.versao}` : "", paga = c && c.conta ? c.conta + (c.paga_a_parte ? " (paga à parte)" : "") : "";
   conta.textContent = programa && (paga || programa); // o programa e a versão só no título: com «Conversa nova» não cabia tudo
-  conta.title = [programa, programa && paga].filter(Boolean).join(" · ");
+  conta.title = [programa, programa && paga].filter(Boolean).join(", ");
   nova.hidden = !S.mensagens.length;
   texto.disabled = !pronto;
   enviar.textContent = S.ocupado ? "Parar" : "Enviar";

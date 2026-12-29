@@ -1,9 +1,10 @@
 <!-- Logótipo do pcbsim: uma pista em onda quadrada entre duas vias (regras em icones/LEIA-ME.md).
      Fonte única do ícone da app: empacotar/mac/icone.py lê este ficheiro e só percebe
-     rect, circle, path (M/H/V/L absolutos) e um linearGradient vertical de duas paragens. -->
+     rect, circle, path (pistas com M/H/V/L; formas cheias também com C e Z; tudo absoluto) e um
+     linearGradient vertical de duas paragens. O fundo tem os cantos contínuos da Apple (raio 185), não arcos. -->
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
   <defs><linearGradient id="fundo" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2E3539"/><stop offset="1" stop-color="#1A1E21"/></linearGradient></defs>
-  <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#fundo)"/>
+  <path d="M641.2 100 C722.63 100 763.34 100 800.06 112.12 L807.17 113.86 C855.03 131.28 892.72 168.97 910.14 216.83 C924 260.66 924 301.37 924 382.8 L924 641.2 C924 722.63 924 763.34 911.88 800.06 L910.14 807.17 C892.72 855.03 855.03 892.72 807.17 910.14 C763.34 924 722.63 924 641.2 924 L382.8 924 C301.37 924 260.66 924 223.94 911.88 L216.83 910.14 C168.97 892.72 131.28 855.03 113.86 807.17 C100 763.34 100 722.63 100 641.2 L100 382.8 C100 301.37 100 260.66 112.12 223.94 L113.86 216.83 C131.28 168.97 168.97 131.28 216.83 113.86 C260.66 100 301.37 100 382.8 100 Z" fill="url(#fundo)"/>
   <circle cx="252" cy="252" r="10" fill="#FFFFFF" fill-opacity="0.07"/>
   <circle cx="512" cy="252" r="10" fill="#FFFFFF" fill-opacity="0.07"/>
   <circle cx="772" cy="252" r="10" fill="#FFFFFF" fill-opacity="0.07"/>

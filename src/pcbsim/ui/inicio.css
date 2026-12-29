@@ -14,15 +14,13 @@ body { flex-direction: column; }
 #Marca b { display: block; font-size: 16px; line-height: 20px; color: var(--fg-color-text); }
 #EspacoTrabalho { margin-top: auto; padding: 16px 18px; border-top: 1px solid var(--border-color); font-size: 12px; line-height: 17px; }
 #EspacoTrabalho .TituloLado { font-weight: 700; color: var(--fg-color-text); margin-bottom: 4px; }
-#EspacoTrabalho .Caminho { font: 11px/15px ui-monospace, "SF Mono", Menlo, monospace; color: var(--fg-color-label); word-break: break-all; user-select: text; -webkit-user-select: text; }
+#EspacoTrabalho .Caminho { font: 12px/16px ui-monospace, "SF Mono", Menlo, monospace; color: var(--fg-color-label); word-break: break-all; user-select: text; -webkit-user-select: text; }
 #EspacoTrabalho .Nota { color: color-mix(in srgb, var(--fg-color-label) 72%, var(--bg-color)); margin-top: 8px; overflow-wrap: anywhere; }
 #Donativos { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border-color); }
 #Donativos .Nota { margin-top: 2px; margin-bottom: 8px; }
-#Donativo { border: 0; font-family: inherit; cursor: pointer; }
-#Donativo:focus-visible { outline: 2px solid var(--main-color); outline-offset: 2px; }
 #ClaudeDesktop { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border-color); }
 #ClaudeDesktop .Nota { margin-top: 2px; margin-bottom: 8px; }
-#ClaudeDesktop .Nota.Problema { color: var(--warn-color); }
+#ClaudeDesktop .Nota.Problema { color: var(--warn-texto); }
 #ClaudeLigar { display: inline-block; }
 #Marca .Versao { font-size: 12px; line-height: 16px; color: color-mix(in srgb, var(--fg-color-label) 72%, var(--bg-color)); }
 
@@ -32,9 +30,9 @@ body { flex-direction: column; }
 
 #RecentTitleBlock .EspacoTitulo { flex: 1; }
 #RecentClearAllBtn { margin-right: 12px; }
-#Procurar { width: 220px; height: 26px; padding: 0 10px; border: 1px solid var(--border-color); border-radius: 13px; font-size: 13px;
+#Procurar { width: 220px; height: 26px; padding: 0 10px; border: 1px solid var(--border-color); border-radius: 6px; font-size: 13px;
   background: var(--bg-color); color: var(--fg-color-text); user-select: text; -webkit-user-select: text; }
-#Procurar:hover, #Procurar:focus { outline: none; border-color: var(--main-color); }
+#Procurar:hover, #Procurar:focus { outline: 1px solid var(--main-color); border-color: var(--main-color); }
 
 #SemProjetos { margin: 18px 0; padding: 40px 20px; text-align: center; border: 1px dashed var(--border-color); border-radius: 13px; }
 #SemProjetos .TextS1 { font-weight: 700; margin-bottom: 6px; }
@@ -45,17 +43,41 @@ body { flex-direction: column; }
 .FileItem img { object-fit: contain; padding: 14px; box-sizing: border-box; }
 .FileItem.FileMissing .FileImg img { opacity: .35; }
 .FileItem.FileMissing .FileName { color: var(--fg-color-disabled); }
-/* O estado fica em cima e o MCU em baixo, para não taparem a placa em duas linhas */
-.FileTags { position: absolute; inset: 8px; display: flex; flex-direction: column-reverse; align-items: flex-start; justify-content: flex-end; gap: 4px; pointer-events: none; }
-.FileTag:not(.ok):not(.err):not(.aviso) { margin-top: auto; }
-.FileTag:not(.ok):not(.err):not(.aviso) ~ .FileTag { margin-top: 0; }
-.FileTag { font: 600 11px/18px system-ui, -apple-system, sans-serif; padding: 0 7px; border-radius: 9px; color: var(--fg-color-text);
-  background: var(--bg-color); box-shadow: inset 0 0 0 1px var(--border-color); }
-/* O estado é um ponto de cor ao lado do texto: o texto lê-se bem nos dois temas */
-.FileTag.err::before, .FileTag.ok::before, .FileTag.aviso::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 5px; border-radius: 50%; }
-.FileTag.err::before { background: var(--alert-color); }
-.FileTag.ok::before { background: var(--ok-color); }
-.FileTag.aviso::before { background: var(--warn-color); }
+/* Por baixo da miniatura: nome, estado e quando se abriu. Com o rato ou o teclado no cartão, os botões tomam o
+   lugar das duas últimas linhas (no Orca, também o do nome). */
+.FileItem .FileName { flex: 0 1 auto; padding: 0; border: 0; background: none; font-family: inherit; text-align: left; cursor: pointer; }
+.FileTags, .FileDate { height: 18px; font-size: 12px; line-height: 18px; }
+.FileTags { display: flex; gap: 10px; overflow: hidden; color: var(--fg-color-label); }
+.FileTag { flex: none; }
+.FileTag.err { color: var(--erro-texto); }
+.FileTag.ok { color: var(--ok-texto); }
+.FileTag.aviso { color: var(--warn-texto); }
+.FileItem:hover .FileNamePack { display: flex; }
+/* Escondidos sem display: none, senão o Tab não chegava a eles */
+.FileItem .FileActions, .FileItem:hover .FileActions { display: flex; justify-content: space-between; margin-top: 1px; min-height: 0; height: 35px; }
+.FileItem:not(:hover):not(:has(:focus-visible)) .FileActions { position: absolute; opacity: 0; pointer-events: none; }
+.FileItem:hover .FileTags, .FileItem:has(:focus-visible) .FileTags, .FileItem:has(:focus-visible) .FileDate { display: none; }
+.FileActions .ButtonTypeWindow { height: 32px; line-height: 23px; border-radius: 10px; }
+
+/* Botões a sério (o Orca usa div e span): o aspeto vem das classes ButtonStyle/ButtonType */
+button[class*="ButtonStyle"] { border: 0; font-family: inherit; white-space: nowrap; cursor: pointer; }
+.FileActions button[class*="ButtonStyle"] { border: 4px solid var(--bg-color); }
+button.ButtonTypeWindow { border-radius: 6px; }
+button.MenuItem { font: inherit; text-align: left; color: inherit; background: none; }
+button.MenuItem:hover { background-color: var(--focus-bg-box); }
+button.MenuItem span { display: block; }
+button.MenuItem .MenuIcon { display: flex; }
+#Corpo button:focus-visible, .Dialogo button:focus-visible { outline: 2px solid var(--link-texto); outline-offset: 2px; }
+#Corpo .FileItem button:focus-visible { outline-offset: -4px; }
+/* O nome é que abre o projeto: com o teclado, assinala-se a miniatura, como com o rato */
+#Corpo .FileItem .FileName:focus-visible { outline: none; text-decoration: underline; text-underline-offset: 3px; }
+.FileItem:has(.FileName:focus-visible) .FileImg { box-shadow: inset 0 0 0 2px var(--link-texto); }
+
+/* Cantos contínuos, como os da Apple (ver o app.html) */
+@supports (corner-shape: squircle) {
+  .MenuItem, .FileImg, #SemProjetos { corner-shape: squircle; border-radius: 17px; }
+  #recnet_context_menu { corner-shape: squircle; border-radius: 9px; }
+}
 
 /* Menu de contexto: o #recnet_context_menu que o OrcaSlicer tem comentado, com as cores do global.css */
 #recnet_context_menu { position: fixed; display: none; z-index: 40; min-width: 190px; padding: 6px; border-radius: 6px;

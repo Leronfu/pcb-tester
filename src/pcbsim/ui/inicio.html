@@ -45,7 +45,7 @@
 		<div id="ClaudeDesktop">
 			<div class="TituloLado" data-i18n="ai_title">AI (Claude Desktop)</div>
 			<div class="Nota" id="ClaudeEstado"></div>
-			<span class="ButtonStyleRegular ButtonTypeWindow" id="ClaudeLigar" onclick="PcbsimClaudeLigar()" data-i18n="ai_connect">Connect to Claude Desktop</span>
+			<button type="button" class="ButtonStyleRegular ButtonTypeWindow" id="ClaudeLigar" onclick="PcbsimClaudeLigar()" data-i18n="ai_connect">Connect to Claude Desktop</button>
 		</div>
 		<div id="Donativos">
 			<div class="TituloLado" data-i18n="donate_title">Support NeoSim</div>
@@ -59,27 +59,27 @@
 <div id="ContentBoard" class="thin-scroll" board="recent">
     <div style="height: 14px;"></div>
 	<div id="MenuArea">
-		<div class="MenuItem" onClick="OnClickNewProject()">
-			<div class="MenuIcon"><img src="orca/img/i4.png"></div>
-			<div>
-				<div class="TextS1" data-i18n="new_project">New Project</div>
-				<div class="MenuDesc" data-i18n="create_new_project">Create new project</div>
-			</div>
-		</div>
-		<div class="MenuItem" onClick="OnClickOpenProject()">
-			<div class="MenuIcon"><img src="orca/img/i5.png"></div>
-			<div>
-				<div class="TextS1" data-i18n="open_project">Open Project</div>
-				<div class="MenuDesc">.pcb_sim</div>
-			</div>
-		</div>
+		<button type="button" class="MenuItem" onClick="OnClickNewProject()">
+			<span class="MenuIcon"><img src="orca/img/i4.png"></span>
+			<span>
+				<span class="TextS1" data-i18n="new_project">New Project</span>
+				<span class="MenuDesc" data-i18n="create_new_project">Create new project</span>
+			</span>
+		</button>
+		<button type="button" class="MenuItem" onClick="OnClickOpenProject()">
+			<span class="MenuIcon"><img src="orca/img/i5.png"></span>
+			<span>
+				<span class="TextS1" data-i18n="open_project">Open Project</span>
+				<span class="MenuDesc">.pcb_sim</span>
+			</span>
+		</button>
 	</div>
 
 	<div id="RecentFileArea">
 		<div id="RecentTitleBlock">
 		    <div id="RecentTitle" class="Content-Title TextS1" data-i18n="recently_opened">Recently opened</div>
 			<div class="EspacoTitulo"></div>
-			<div id="RecentClearAllBtn" class="ButtonStyleRegular ButtonTypeWindow" onClick="OnDeleteAllRecentFiles()" data-i18n="clear_all">Clear all</div>
+			<button type="button" id="RecentClearAllBtn" class="ButtonStyleRegular ButtonTypeWindow" onClick="OnDeleteAllRecentFiles()" data-i18n="clear_all">Clear all</button>
 			<input type="search" id="Procurar" placeholder="Search" data-i18n-placeholder="search" oninput="PcbsimFiltrar()">
 		</div>
 		<div id="SemProjetos" hidden>
@@ -107,15 +107,15 @@
 		<div class="Texto" data-i18n="import_kicad_desc">NeoSim reads the schematic and the PCB copper and creates the simulation project (.pcb_sim) in the workspace.</div>
 		<div class="Campos">
 			<label><span data-i18n="kicad_folder">KiCad project folder (or the .kicad_pro)</span>
-				<span class="Linha"><input type="text" id="KPasta" placeholder="~/…/projeto"><span class="ButtonStyleRegular ButtonTypeWindow" onclick="PcbsimEscolher('escolher_kicad', 'KPasta')" data-i18n="choose">Choose…</span></span></label>
+				<span class="Linha"><input type="text" id="KPasta" placeholder="~/…/projeto"><button type="button" class="ButtonStyleRegular ButtonTypeWindow" onclick="PcbsimEscolher('escolher_kicad', 'KPasta')" data-i18n="choose">Choose…</button></span></label>
 			<label><span data-i18n="firmware_folder">Firmware folder (optional, when it is not inside the KiCad folder)</span>
-				<span class="Linha"><input type="text" id="KFirmware" placeholder="platformio.ini / sketch .ino"><span class="ButtonStyleRegular ButtonTypeWindow" onclick="PcbsimEscolher('escolher_pasta', 'KFirmware')" data-i18n="choose">Choose…</span></span></label>
+				<span class="Linha"><input type="text" id="KFirmware" placeholder="platformio.ini / sketch .ino"><button type="button" class="ButtonStyleRegular ButtonTypeWindow" onclick="PcbsimEscolher('escolher_pasta', 'KFirmware')" data-i18n="choose">Choose…</button></span></label>
 			<label><span data-i18n="project_name">Project name (optional)</span>
 				<span class="Linha"><input type="text" id="KNome" placeholder="" data-i18n-placeholder="project_name_hint"></span></label>
 		</div>
 		<div class="Botoes"><span class="Erro" id="KErro"></span><span class="Ocupado" id="KOcupado" hidden data-i18n="reading_board">Reading the board…</span>
-			<span class="ButtonStyleRegular ButtonTypeChoice" onclick="PcbsimCancelarKicad()" data-i18n="cancel">Cancel</span>
-			<span class="ButtonStyleConfirm ButtonTypeChoice" id="KOk" onclick="PcbsimImportarKicad()" data-i18n="import">Import</span></div>
+			<button type="button" class="ButtonStyleRegular ButtonTypeChoice" onclick="PcbsimCancelarKicad()" data-i18n="cancel">Cancel</button>
+			<button type="button" class="ButtonStyleConfirm ButtonTypeChoice" id="KOk" onclick="PcbsimImportarKicad()" data-i18n="import">Import</button></div>
 	</div>
 </div>
 
@@ -125,8 +125,8 @@
 		<div class="Texto" data-i18n="open_pcb_sim_desc">The file stays where it is and is added to the project list.</div>
 		<div class="Campos"><label><span>.pcb_sim</span><span class="Linha"><input type="text" id="PFicheiro"></span></label></div>
 		<div class="Botoes"><span class="Erro" id="PErro"></span>
-			<span class="ButtonStyleRegular ButtonTypeChoice" onclick="PcbsimFechar('DlgPcbsim')" data-i18n="cancel">Cancel</span>
-			<span class="ButtonStyleConfirm ButtonTypeChoice" onclick="PcbsimAcrescentar()" data-i18n="add">Add</span></div>
+			<button type="button" class="ButtonStyleRegular ButtonTypeChoice" onclick="PcbsimFechar('DlgPcbsim')" data-i18n="cancel">Cancel</button>
+			<button type="button" class="ButtonStyleConfirm ButtonTypeChoice" onclick="PcbsimAcrescentar()" data-i18n="add">Add</button></div>
 	</div>
 </div>
 
@@ -135,8 +135,8 @@
 		<div class="Titulo" data-i18n="rename_title">Rename project</div>
 		<div class="Campos"><label><span data-i18n="name">Name</span><span class="Linha"><input type="text" id="NNome"></span></label></div>
 		<div class="Botoes"><span class="Erro" id="NErro"></span>
-			<span class="ButtonStyleRegular ButtonTypeChoice" onclick="PcbsimFechar('DlgNome')" data-i18n="cancel">Cancel</span>
-			<span class="ButtonStyleConfirm ButtonTypeChoice" onclick="PcbsimRenomear()" data-i18n="save">Save</span></div>
+			<button type="button" class="ButtonStyleRegular ButtonTypeChoice" onclick="PcbsimFechar('DlgNome')" data-i18n="cancel">Cancel</button>
+			<button type="button" class="ButtonStyleConfirm ButtonTypeChoice" onclick="PcbsimRenomear()" data-i18n="save">Save</button></div>
 	</div>
 </div>
 
@@ -145,8 +145,8 @@
 		<div class="Titulo" id="AvisoTitulo"></div>
 		<div class="Texto" id="AvisoTexto" style="padding-bottom: 14px"></div>
 		<div class="Botoes"><span class="Erro"></span>
-			<span class="ButtonStyleRegular ButtonTypeChoice" id="AvisoCancelar" onclick="PcbsimFechar('DlgAviso')" data-i18n="cancel">Cancel</span>
-			<span class="ButtonStyleConfirm ButtonTypeChoice" id="AvisoOk">OK</span></div>
+			<button type="button" class="ButtonStyleRegular ButtonTypeChoice" id="AvisoCancelar" onclick="PcbsimFechar('DlgAviso')" data-i18n="cancel">Cancel</button>
+			<button type="button" class="ButtonStyleConfirm ButtonTypeChoice" id="AvisoOk">OK</button></div>
 	</div>
 </div>
 </body>

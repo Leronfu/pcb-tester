@@ -51,6 +51,14 @@ function Set_RecentFile_MouseRightBtn_Event()
 			OnExploreRecentFile();
 		return false; // Block events from parent
 	});
+	// pcbsim: com o teclado (Enter ou Espaço num botão) só há click, com detail a 0; o rato já tratou de tudo no mousedown
+	$(".FileItem button").click(function(e){
+		if(e.detail !== 0) return;
+		RightBtnFilePath=$(this).closest(".FileItem").attr("fpath");
+		if($(this).hasClass("FileActionsReveal")) OnExploreRecentFile();
+		else if($(this).hasClass("FileActionsRemove")) OnDeleteRecentFile();
+		else OnOpenRecentFile( encodeURI(RightBtnFilePath) );
+	});
 	$(".FileActionsRemove").mousedown(function(e){
 		RightBtnFilePath=$(this).attr('fpath');
 		if(e.which == 1)
@@ -98,7 +106,7 @@ function EscHtml( s )
 	return String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 }
 
-/*---- pcbsim: etiquetas por cima da miniatura (MCU, erros do cobre, sem firmware) ----*/
+/*---- pcbsim: linha por baixo do nome (MCU, erros e avisos, sem firmware) ----*/
 function FileTags( OneFile )
 {
 	let sHtml='';
@@ -128,14 +136,15 @@ function ShowRecentFileList( pList )
 
 		let TmpHtml='<div class="FileItem'+(isExist ? '' : ' FileMissing')+'"  fpath="'+EscHtml(sPath)+'"  >'+
 						'<a class="FileTip" title="'+EscHtml(sPath)+'"></a>'+
-						'<div class="FileImg" ><img src="'+EscHtml(sImg)+'" onerror="this.onerror=null;this.src=\'sem-placa.svg\';"  alt=""  />'+FileTags(OneFile)+'</div>'+
-						'<div class="FileNamePack"><div class="FileName TextS1">'+EscHtml(sName)+'</div></div>'+
+						'<div class="FileImg" ><img src="'+EscHtml(sImg)+'" onerror="this.onerror=null;this.src=\'sem-placa.svg\';"  alt=""  /></div>'+
+						'<div class="FileNamePack"><button type="button" class="FileName TextS1">'+EscHtml(sName)+'</button></div>'+
+						FileTags(OneFile)+
 						'<div class="FileDate">'+EscHtml(sTime)+'</div>'+
 						'<div class="FileActions">'+
-							'<div class="FileActionsReveal '+btnStyle+' ButtonTypeWindow trans" fpath="'+EscHtml(btnPath)+'" data-i18n="show_in_folder">Show in folder</div>'+
-							'<div class="FileActionsRemove ButtonStyleAlert ButtonTypeWindow" fpath="'+EscHtml(sPath)+'" data-i18n-title="remove">'+
-								'<div class="icon16"></div>'+
-							'</div>'+
+							'<button type="button" class="FileActionsReveal '+btnStyle+' ButtonTypeWindow trans"'+(isExist ? '' : ' disabled')+' fpath="'+EscHtml(btnPath)+'" data-i18n="show_in_folder">Show in folder</button>'+
+							'<button type="button" class="FileActionsRemove ButtonStyleAlert ButtonTypeWindow" fpath="'+EscHtml(sPath)+'" data-i18n-title="remove" aria-label="'+EscHtml(T("remove", "Remove from list"))+'">'+
+								'<span class="icon16"></span>'+
+							'</button>'+
 						'</div>'+
 			    	'</div>';
 

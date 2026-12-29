@@ -3,8 +3,8 @@
     python icone.py <saída.icns>        (precisa do pyobjc e do iconutil)
 
 O SVG é a fonte única do logótipo (regras em `src/pcbsim/ui/icones/LEIA-ME.md`). Aqui só se
-percebe o que o logótipo usa: `rect` (com `rx`), `circle`, `path` com M/H/V/L absolutos e um
-`linearGradient` vertical de duas paragens. `operacoes()` não precisa do AppKit (testada em
+percebe o que o logótipo usa: `rect` (com `rx`), `circle`, `path` (uma pista com M/H/V/L, ou uma forma
+cheia sem traço com M/L/C/Z, tudo absoluto) e um `linearGradient` vertical de duas paragens. `operacoes()` não precisa do AppKit (testada em
 `tests/test_icones.py`); o desenho com o AppKit está em `desenhar()`.
 """
 
@@ -53,6 +53,21 @@ def _caminho(d: str) -> list[tuple[float, float]]:
     return pontos
 
 
+def _contorno(d: str) -> list[tuple]:
+    """O `d` de uma forma cheia, só com M/L/C/Z absolutos -> [("M"|"L", x, y), ("C", x1, y1, x2, y2, x, y), ...]."""
+    passos: list[tuple] = []
+    for cmd, args in re.findall(r"([A-Za-z])([^A-Za-z]*)", d):
+        nums = [float(n) for n in re.findall(r"-?\d+(?:\.\d+)?", args)]
+        if cmd == "Z":
+            continue
+        if cmd not in ("M", "L", "C") or len(nums) != (6 if cmd == "C" else 2):
+            raise ValueError(f"comando de path não suportado numa forma cheia: {cmd!r} (usa M/L/C/Z absolutos)")
+        passos.append((cmd, *nums))
+    if not passos or passos[0][0] != "M" or d.count("M") != 1 or not d.rstrip().endswith("Z"):
+        raise ValueError("uma forma cheia é um só contorno fechado (M ... Z)")
+    return passos
+
+
 def operacoes(svg: str) -> tuple[float, list[dict]]:
     """Lê o SVG do logótipo: (lado do viewBox, lista de operações de desenho por ordem)."""
     raiz = ET.fromstring(svg)
@@ -85,6 +100,8 @@ def operacoes(svg: str) -> tuple[float, list[dict]]:
         elif tag == "circle":
             ops.append({"forma": "circle", "cx": float(el.get("cx")), "cy": float(el.get("cy")),
                         "r": float(el.get("r")), "fill": preenchimento(el)})
+        elif tag == "path" and el.get("stroke") is None:
+            ops.append({"forma": "contorno", "passos": _contorno(el.get("d", "")), "fill": preenchimento(el)})
         elif tag == "path":
             if el.get("stroke-linecap") != "round" or el.get("stroke-linejoin") != "round":
                 raise ValueError("as pistas do logótipo têm extremidades e cantos redondos")
@@ -136,6 +153,18 @@ def desenhar(lado: int, svg: str | None = None):
         elif op["forma"] == "circle":
             r = Foundation.NSMakeRect(op["cx"] - op["r"], op["cy"] - op["r"], 2 * op["r"], 2 * op["r"])
             encher(AppKit.NSBezierPath.bezierPathWithOvalInRect_(r), op["fill"])
+        elif op["forma"] == "contorno":
+            p = AppKit.NSBezierPath.bezierPath()
+            for cmd, *n in op["passos"]:
+                *controlo, fim = [Foundation.NSMakePoint(n[i], n[i + 1]) for i in range(0, len(n), 2)]
+                if cmd == "M":
+                    p.moveToPoint_(fim)
+                elif cmd == "L":
+                    p.lineToPoint_(fim)
+                else:
+                    p.curveToPoint_controlPoint1_controlPoint2_(fim, *controlo)
+            p.closePath()
+            encher(p, op["fill"])
         else:
             p = AppKit.NSBezierPath.bezierPath()
             (x0, y0), *resto = op["pontos"]

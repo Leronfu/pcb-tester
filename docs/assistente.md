@@ -6,7 +6,7 @@ aberto, os avisos, os periféricos e o fim da porta série, e usa as ferramentas
 temperaturas, ler o `.pcb_sim`, ver os pinos no firmware.
 
 A simulação não depende dele. Sem nenhuma IA instalada, o painel diz o que falta e o resto da app funciona. Os
-números e o passa/falha vêm sempre da NeoSim.
+números e o passa/falha vêm sempre do NeoSim.
 
 ## Como funciona
 
@@ -14,7 +14,7 @@ números e o passa/falha vêm sempre da NeoSim.
 painel (assistente.js) → /assistente/enviar → assistente.py → motor (ia_claude.py) → claude -p → pcbsim mcp
 ```
 
-- A NeoSim arranca o **Claude Code que já está instalado** no Mac, tal como a Anthropic o publica. Procura-o em
+- O NeoSim arranca o **Claude Code que já está instalado** no Mac, tal como a Anthropic o publica. Procura-o em
   `PCBSIM_CLAUDE`, no `PATH`, em `~/.local/bin`, `/opt/homebrew/bin` e `/usr/local/bin`. Versão mínima: 2.1.259.
 - Cada mensagem é um processo `claude -p` com a saída em JSON por linhas; `--resume` continua a mesma conversa.
 - A pasta de trabalho é `~/.pcbsim/assistente/`, vazia, e nunca a da placa.
@@ -41,7 +41,7 @@ a pôr em `SEM_PERGUNTAR`.
 
 Fonte: <https://code.claude.com/docs/en/legal-and-compliance>, lida a 28 dez 2026.
 
-- A sessão inicia-se no próprio Claude Code (`claude auth login`, que o painel abre no Terminal). A NeoSim não pede,
+- A sessão inicia-se no próprio Claude Code (`claude auth login`, que o painel abre no Terminal). O NeoSim não pede,
   não lê nem guarda credenciais, e não tem nenhum "entrar com o Claude" seu.
 - O uso conta para os limites da subscrição de quem iniciou a sessão. Se o Claude Code estiver a
   usar uma chave da API (no ambiente, ou de um início de sessão com a consola), cada mensagem é paga à parte. O painel
@@ -50,13 +50,13 @@ Fonte: <https://code.claude.com/docs/en/legal-and-compliance>, lida a 28 dez 202
 - Pode dizer-se que a app corre o Claude Code, mas "Claude" não pode dar nome a uma função nem ao logótipo. Por isso o
   painel se chama Assistente.
 
-**Antes de distribuir a NeoSim a outras pessoas**, é preciso aceitar os termos comerciais da Anthropic para correr o
+**Antes de distribuir o NeoSim a outras pessoas**, é preciso aceitar os termos comerciais da Anthropic para correr o
 Claude Code num produto, e cada pessoa entra com a conta dela. A mesma página diz que quem desenvolve produtos deve usar
 uma chave da API; se houver dúvida, perguntar à Anthropic antes.
 
 ## Outras IAs
 
-As ferramentas da NeoSim já são MCP, por isso cada IA entra com um motor novo (interface no cabeçalho do
+As ferramentas do NeoSim já são MCP, por isso cada IA entra com um motor novo (interface no cabeçalho do
 `assistente.py`) e a escolha aparece no painel quando houver mais do que uma. Lido nas páginas oficiais a 28 dez 2026;
 nenhuma destas está feita nem experimentada.
 
