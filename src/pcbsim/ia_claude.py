@@ -196,7 +196,7 @@ def _traduzir(ev: dict) -> Iterator[dict]:
     if tipo == "system" and ev.get("subtype") == "init":
         estados = {s.get("name"): s.get("status") for s in ev.get("mcp_servers") or []}
         if estados.get("pcbsim") not in ("connected", "pending"):
-            yield {"tipo": "aviso", "texto": "As ferramentas da NeoSim não arrancaram: o Claude não consegue ver a placa."}
+            yield {"tipo": "aviso", "texto": "As ferramentas do NeoSim não arrancaram: o Claude não consegue ver a placa."}
     elif tipo == "stream_event":
         e = ev.get("event") or {}
         if e.get("type") == "content_block_delta" and (e.get("delta") or {}).get("type") == "text_delta":

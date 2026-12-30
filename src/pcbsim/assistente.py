@@ -30,7 +30,7 @@ from pathlib import Path
 from . import espaco
 
 SEM_PERGUNTAR = (  # só leem ou calculam; uma ferramenta nova fica a pedir autorização até entrar aqui
-    "formato", "listar_perifericos", "procurar_componente", "modelos_spice_em_falta", "modelos3d_em_falta", "medir",
+    "formato", "listar_perifericos", "procurar_componente", "modelos_spice_em_falta", "modelos3d_em_falta", "propor_modelo3d", "medir",
     "netlist_spice", "temperaturas", "inspecionar_placa", "pinos_firmware", "ler_pcb_sim", "validar_pcb_sim",
     "testar_placa",
 )
@@ -39,12 +39,12 @@ MAX_ESTADO = 12_000  # do estado da janela que vai com cada mensagem
 MAX_DETALHE = 6_000  # do que se mostra de um pedido de autorização
 
 INSTRUCOES = """\
-És o assistente da NeoSim, um simulador de placas de circuito impresso (PCB). Respondes num painel estreito ao \
+És o assistente do NeoSim, um simulador de placas de circuito impresso (PCB). Respondes num painel estreito ao \
 lado da placa, em português de Portugal, de forma direta e curta: primeiro a conclusão, depois o porquê. Usa \
 parágrafos e listas simples, sem tabelas.
 
 Regras:
-- Os números e o passa/falha vêm sempre das ferramentas da NeoSim ou do estado da janela. Nunca inventes valores, \
+- Os números e o passa/falha vêm sempre das ferramentas do NeoSim ou do estado da janela. Nunca inventes valores, \
 pinos nem resultados; se não deu para verificar, diz isso. Separa o confirmado do que é suposição.
 - A simulação usa as ligações do cobre da PCB, não as do esquemático.
 - As pastas do KiCad e do firmware são só de leitura. As correções à placa sugeres tu e aplica-as o utilizador no KiCad.
@@ -215,7 +215,7 @@ class Assistente:
             if self._ocupado:
                 raise ErroAssistente("espera pela resposta, ou carrega em Parar")
             if self._impossivel:
-                entrada = f"(A NeoSim não chegou a pedir autorização para o que querias gravar: {self._impossivel})\n\n{entrada}"
+                entrada = f"(O NeoSim não chegou a pedir autorização para o que querias gravar: {self._impossivel})\n\n{entrada}"
             r = self._motor.responder(entrada, self._sessao, autorizadas)
             self._resposta, self._ocupado, self._parado = r, True, False
             self._pedido, self._impossivel = [], ""

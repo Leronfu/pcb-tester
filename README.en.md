@@ -405,6 +405,7 @@ calculation behind each value. It checks:
 - the copper connections against the schematic, the supplies and shorts;
 - voltages and currents against the maximums in the entries, and the voltage and polarity
   of capacitors;
+- the clamping voltage of each TVS against the maximum of the parts it protects;
 - resistor tolerances and the temperature of each part;
 - interference, as an estimate: electrostatic discharge at the connectors and fast traces
   over gaps in the ground plane. These give points to look at, never a failure, and do not
@@ -417,6 +418,7 @@ Details in [docs/testar-placa.md](docs/testar-placa.md) (in Portuguese).
 pcbsim testar-placa examples/reles-4-canais
 pcbsim testar-placa examples/reles-4-canais --resumo      # without the list of passed tests
 pcbsim testar-placa examples/sem-mcu --cenarios           # also runs the project's scenarios
+pcbsim testar-placa examples/sem-mcu --comparar antes.json  # only what changed since that result
 ```
 
 ### Scenarios and faults
@@ -564,7 +566,7 @@ and run tests, while the simulation continues to run without AI. The tools:
 | Measuring | `medir` (multimeter), `temperaturas`, `netlist_spice` |
 | Preparing the `.pcb_sim` | `formato`, `listar_perifericos`, `criar_pcb_sim`, `ler_pcb_sim`, `validar_pcb_sim`, `escrever_pcb_sim` |
 | Parts and datasheets | `procurar_componente`, `ler_datasheet`, `guardar_ficha` (kept in the library for the next boards), `modelos_spice_em_falta` |
-| 3D models | `modelos3d_em_falta`, `associar_modelo3d` |
+| 3D models | `modelos3d_em_falta`, `associar_modelo3d`, `propor_modelo3d`, `guardar_modelo3d` (only after you confirm the dimensions) |
 
 `escrever_pcb_sim` validates before writing and returns errors for the AI to correct; with
 errors it does not save, unless `forcar = true`. No tool writes inside the KiCad or
@@ -591,8 +593,11 @@ the official KiCad library, which is downloaded once and cached. STEP files are
 read in the window itself with occt-import-js (`src/pcbsim/modelos3d.py`,
 `ui/occt-worker.js`).
 
-For parts without a model (custom footprints or unavailable models), there is a
-library of manually associated models. In the window, **N sem modelo** (bottom
+For parts without a model (custom footprints or unavailable models), pcbsim creates a
+box or a cylinder when it generates the `.pcb_sim`, sized from the footprint. The height
+is marked as assumed until you confirm it.
+
+There is also a library of manually associated models. In the window, **N sem modelo** (bottom
 right) lists them by footprint, with **Importar STEP…**. The model is stored in
 `~/.pcbsim/biblioteca/modelos3d/` and serves every board with the same footprint.
 It can also be associated by MPN or by reference in the project library. Parts
@@ -601,6 +606,8 @@ without a model keep the simple generated shape for their type.
 ```sh
 pcbsim modelos3d pasta                                   # where each model comes from and which are missing
 pcbsim modelos3d pasta --importar rele.step --para K1    # associate it with K1's footprint
+pcbsim modelos3d pasta --criar                           # create the missing ones (as when generating the .pcb_sim)
+pcbsim modelos3d pasta --para C3 --altura 12.5           # confirm the height of C3
 ```
 
 `modelos3d.toml` format and options: [docs/modelos3d.md](docs/modelos3d.md).

@@ -175,7 +175,8 @@ class Espaco:
         O .pcb_sim é escrito em <raiz>/<id>/<id>.pcb_sim; a pasta do KiCad e a do
         firmware só são lidas. Com `analisar`, os periféricos externos encontrados
         ficam já no ficheiro (como no `pcbsim criar`). `notas` recebe o que se escolheu
-        entre vários (firmwares, esquemáticos); fica também nas notas do .pcb_sim. `cancelado()`
+        entre vários (firmwares, esquemáticos), que fica também nas notas do .pcb_sim, e o resumo
+        dos modelos 3D criados para as peças que não têm nenhum. `cancelado()`
         vê-se antes de escrever: se for verdade, não fica nada no disco nem na lista.
         """
         from . import cli, kicad
@@ -238,6 +239,10 @@ class Espaco:
             from . import componentes
 
             componentes.registar_seguro(nl, sch, amb.pecas)  # índice de componentes e datasheets
+            from . import criar_modelos3d
+
+            if texto := criar_modelos3d.ao_gerar(cfg, nl, sch, pcb):  # as peças sem modelo 3D
+                notas.append(texto)
         origem = {"tipo": "kicad", "pasta": str(pasta_kicad), "firmware": str(fw) if fw else ""}
         return self._novo(nome, f, resumo, pid=pid, origem=origem)
 

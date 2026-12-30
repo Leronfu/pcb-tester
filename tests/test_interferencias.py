@@ -3,7 +3,7 @@
 import math
 
 import pytest
-from placas import ESP, J, R, ambiente, com_pcb, peca, pista
+from placas import ESP, LDO, LED, NMOS, J, R, ambiente, com_pcb, peca, pista
 
 from pcbsim import esd, nomes, testar_placa
 
@@ -80,7 +80,7 @@ def CON(ref, **pinos):
 
 def test_pinos_sem_protecao_ditos_um_a_um(tmp_path):
     amb = ambiente(tmp_path, J("J1", "+3V3"), ESP({4: "DADOS", 5: "PERTO"}), CON("J2", a="DADOS", b="GND", c="LONGE"),
-                   R("R1", "100", "LONGE", "PERTO"), CON("J3", a="NADA", b="GND"), R("R2", "1k", "NADA", "GND"))
+                   R("R1", "100", "LONGE", "PERTO"), CON("J3", a="NADA", b="GND"), LED("D9", "NADA", "GND"))
     p = {x.titulo: x for x in provas(amb)}
     j2 = p["Pinos do J2 sem proteção"]
     assert j2.estado == "ver" and "J2.1 (DADOS) → U1" in j2.motivo and "J2.3 (LONGE) → U1" in j2.motivo and "J2.2" not in j2.motivo
@@ -147,7 +147,7 @@ def test_linha_que_atravessa_o_tvs_nao_tem_ramal(tmp_path):
                   pista("+3V3", 0.5, (40, 10), (40, 5)), plano(), pista("FORA", 0.25, (0, 0), (10, 0)), pista("DENTRO", 0.25, (13, 0), (40, 0)),
                   *(via("GND", *p) for p in ((50, 10), (50, 5), (0, 10), (10, 3))))
     (p,) = provas(amb, "Descarga no J2.1")
-    assert p.refs == ["J2", "D1", "U1"] and "D1: 6,0 V" in p.como
+    assert p.refs == ["J2", "D1", "U1"] and "D1: 7,2 V" in p.como  # o transil (6,1 V) e o díodo da linha (1,1 V), em série
     assert float(p.como.split("com ")[1].split()[0].replace(",", ".")) < 2  # só o TVS e a via
 
 
@@ -166,6 +166,56 @@ def test_a_capacidade_do_rail_segura_a_descarga(tmp_path, valor, estado):
     amb = ambiente(tmp_path, J("J1", "+3V3"), ESP({}), peca("C1", valor, "Device:C", {"1": ("", "+3V3"), "2": ("", "GND")}))
     p = provas(amb, "Descarga no J1.1")[0]
     assert p.estado == estado and p.valor == pytest.approx(1.2e-6 / {"100n": 100e-9, "10u": 10e-6}[valor])
+
+
+def test_o_usblc6_no_vbus_so_tem_o_transil(tmp_path):
+    """6,1 V + 0,5 Ω · 16 A, sem o díodo que há em série nas linhas de dados: 14,1 V, mais 9,1 V do que os 5 V."""
+    d1 = peca("D1", "USBLC6-2SC6", "Power_Protection:USBLC6-2SC6", {"1": ("I/O1", ""), "2": ("GND", "GND"), "5": ("VBUS", "+5V")})
+    p = provas(ambiente(tmp_path, J("J1", "+5V"), LDO(), ESP({}), d1), "Descarga no J1.1")[0]
+    assert p.valor == pytest.approx(9.1) and "D1" in p.refs
+
+
+def test_so_resistencias_nao_ha_nada_que_se_estrague(tmp_path):
+    amb = ambiente(tmp_path, J("J1", "+3V3"), ESP({}), CON("J3", a="NADA", b="GND"), R("R2", "1k", "NADA", "GND"))
+    (p,) = provas(amb, "J3")
+    assert p.estado == "passou" and "não chega a nenhum semicondutor" in p.motivo
+
+
+@pytest.mark.parametrize("valor, estado", [("22k", "passou"), ("4k7", "nao_testado")])
+def test_ci_atras_de_uma_resistencia_grande(tmp_path, valor, estado):
+    """8 kV / (330 Ω + R) contra 1,33 A: passa com 22 kΩ e não com 4,7 kΩ."""
+    amb = ambiente(tmp_path, J("J1", "+3V3"), ESP({4: "PERTO"}), CON("J3", a="LONGE", b="GND"), R("R2", valor, "LONGE", "PERTO"))
+    p = next(x for x in provas(amb) if "J3" in x.refs)
+    assert p.estado == estado
+    if estado == "passou":
+        assert "U1 há 22 kΩ em série" in p.motivo and "358,3 mA" in p.como
+
+
+@pytest.mark.parametrize("valor, estado", [("BUK9M15-60EX", "passou"), ("2N7002", "nao_testado")])
+def test_dreno_de_mosfet_precisa_da_avalanche_na_ficha(tmp_path, valor, estado):
+    amb = ambiente(tmp_path, J("J1", "+3V3"), ESP({4: "PORTA"}), CON("J3", a="CARGA", b="GND"), NMOS("Q1", valor, "CARGA", "PORTA", "GND"))
+    p = next(x for x in provas(amb) if "J3" in x.refs)
+    assert p.estado == estado and ("avalanche" in p.motivo) == (estado == "passou")
+
+
+def test_bat54s_nao_e_protecao_contra_descargas(tmp_path):
+    """A ficha do projeto só dá o tipo; o pico vem da do pcbsim."""
+    (tmp_path / "pcbsim-biblioteca").mkdir()
+    (tmp_path / "pcbsim-biblioteca" / "x.toml").write_text(
+        '[[peca]]\nid = "x"\ntipo = "protecao"\nprioridade = 110\nreconhecer.valor = ["^BAT54S"]\npinos = { a = ["1"], k = ["2"], com = ["3"] }\n')
+    d = peca("D1", "BAT54S", "Diode:BAT54S", {"1": ("A", "GND"), "2": ("K", "+3V3"), "3": ("COM", "SINAL")})
+    amb = ambiente(tmp_path, J("J1", "+3V3"), ESP({4: "SINAL"}), CON("J3", a="SINAL", b="GND"), d)
+    (p,) = provas(amb, "Descarga no J3.1")
+    assert p.estado == "ver" and p.limite == 0.6 and p.valor == pytest.approx(30, rel=0.01) and "TVS" in p.motivo
+
+
+def test_transceiver_com_a_descarga_garantida(tmp_path):
+    u4 = peca("U4", "TCAN334DR", "Interface_CAN_LIN:TCAN334", {"1": ("TXD", "TX"), "2": ("GND", "GND"), "3": ("VCC", "+3V3"), "4": ("RXD", "RX"),
+                                                               "5": ("SHDN", "GND"), "6": ("CANL", "L"), "7": ("CANH", "H"), "8": ("STB", "GND")})
+    amb = ambiente(tmp_path, J("J1", "+3V3"), ESP({4: "TX", 5: "RX"}), CON("J3", a="H", b="L", c="RX"), u4)
+    m = {p.estado: p.motivo for p in provas(amb) if "J3" in p.refs}
+    assert "J3.1 (H), J3.2 (L)" in m["passou"] and "12 kV" in m["passou"]
+    assert "J3.3 (RX)" in m["ver"]  # do lado da lógica não há garantia
 
 
 # --- o retorno ----------------------------------------------------------------------------------------------------

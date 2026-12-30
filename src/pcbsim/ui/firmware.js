@@ -16,7 +16,7 @@ function tensao(p) {
 
 function naPlaca(p) {
   if (!p.ligado) return '<span class="Mau">sem ligação na placa</span>';
-  if (p.na_placa.length) return p.na_placa.map((x) => `<button type="button" data-ref="${esc(x.ref)}">${esc(x.texto)}</button>`).join("");
+  if (p.na_placa.length) return p.na_placa.map((x) => `<button type="button" data-ref="${esc(x.ref)}">${esc(x.texto.split(" · ").join(", "))}</button>`).join("");
   return p.refs.map((r) => `<button type="button" data-ref="${esc(r)}">${esc(r)}</button>`).join("");
 }
 

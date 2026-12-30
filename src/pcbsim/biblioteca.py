@@ -118,10 +118,20 @@ class Peca:
         return True
 
 
+# O que se compara com um limite ou só descreve a peça: não muda as ligações nem o modelo dela.
+HERDADOS = {"v_max_alim_v", "v_max_pino_v", "v_max_entrada_v", "if_max_a", "ic_max_a", "id_max_a", "icc_a", "vbr_v", "vbr_max_v", "v_rwm_v", "r_din_ohm",
+            "ifsm_a", "v_ds_max_v", "e_avalanche_j", "i_avalanche_a"}
+_PRIORIDADE_PROPRIA = 90  # as fichas do pcbsim de uma peça em concreto; abaixo disto são genéricas
+
+# Os nomes que as fichas dão aos pinos de alimentação e de massa de um CI.
+PAPEIS_ALIM, PAPEIS_MASSA = ("vcc", "alimentacao", "dvdd", "vdd"), ("gnd", "massa", "dgnd", "vee")
+
+
 @dataclass
 class Reconhecido:
     comp: Component
     peca: Peca
+    base: Peca | None = None  # a ficha do pcbsim para a mesma peça, quando ganhou uma do projeto ou do utilizador
 
     @property
     def tipo(self) -> str:
@@ -131,6 +141,39 @@ class Reconhecido:
         """O pino deste papel: o da unidade ou, se ela não o tem, o comum a todas."""
         u = self.peca.unidades[unidade] if self.peca.unidades else {}
         return resolve_pin(self.comp, u.get(papel) or self.peca.pinos.get(papel, []))
+
+    def alimentacao(self) -> tuple[Pin | None, Pin | None]:
+        """Os pinos de alimentação e de massa de um CI."""
+        return tuple(next((p for x in papeis if (p := self.pino(x)) is not None), None) for papeis in (PAPEIS_ALIM, PAPEIS_MASSA))
+
+    def entre_pinos(self) -> list[tuple[Pin, Pin, float]]:
+        """`v_entre_pinos_v` da ficha: a maior tensão que o próprio CI põe entre dois pinos dele."""
+        for peca in (self.peca, self.base):
+            if peca is not None and (lista := peca.eletrico.get("v_entre_pinos_v")):
+                eu = Reconhecido(self.comp, peca)
+                return [(a, b, float(v)) for x, y, v in lista if (a := eu.pino(x)) is not None and (b := eu.pino(y)) is not None]
+        return []
+
+    def esd_contacto(self, pino: str) -> float:
+        """`esd_contacto_v` da ficha: os volts da IEC 61000-4-2 por contacto que o CI aguenta neste pino (0 = não diz)."""
+        return self.do_pino("esd_contacto_v", pino) or 0.0
+
+    def v_max_pino(self, pino: str) -> float | None:
+        """`v_max_pinos_v` da ficha: o máximo absoluto deste pino em relação à massa (None = não diz)."""
+        return self.do_pino("v_max_pinos_v", pino)
+
+    def do_pino(self, chave: str, pino: str) -> float | None:
+        """O número que uma tabela {papel: número} da ficha dá a este pino."""
+        for peca in (self.peca, self.base):
+            if peca is not None and (tabela := peca.eletrico.get(chave)):
+                eu = Reconhecido(self.comp, peca)
+                return next((float(v) for papel, v in tabela.items() if (p := eu.pino(papel)) is not None and p.number == pino), None)
+        return None
+
+    def bidirecional(self) -> bool:
+        """`bidirecional` da ficha de um TVS: true, ou a expressão regular dos valores que conduzem igual nos dois sentidos."""
+        b = next((p.eletrico["bidirecional"] for p in (self.peca, self.base) if p is not None and "bidirecional" in p.eletrico), None)
+        return b is True or bool(b) and any(re.search(b, t, re.I) for t in textos_valor(self.comp) if t)
 
     def unidades(self) -> list[dict[str, Pin | None]]:
         mapas = [{**self.peca.pinos, **u} for u in self.peca.unidades or [{}]]
@@ -169,8 +212,13 @@ class Reconhecido:
         É um número, ou uma tabela {expressão regular do valor/MPN: número} quando a ficha
         junta peças com máximos diferentes (AMS1117 e LM1117 na mesma ficha). Sem número
         para esta peça, None: o máximo não se verifica (não se inventa um valor).
+
+        Uma ficha do projeto feita só para dar um modelo SPICE não os traz: vêm da ficha do
+        pcbsim da mesma peça (`base`).
         """
         v = self.peca.eletrico.get(chave)
+        if v is None and self.base is not None and chave in HERDADOS:
+            v = self.base.eletrico.get(chave)
         if isinstance(v, dict):
             textos = [t for t in textos_valor(self.comp) if t]
             for padrao, x in v.items():
@@ -230,6 +278,7 @@ class Biblioteca:
         self.pecas = pecas
         self.erros: list[str] = []  # fichas do utilizador ou do projeto que não se conseguem ler (não entram)
         self._cache: dict[tuple, Peca | None] = {}
+        self._bases: dict[tuple, Peca | None] = {}
         self._simbolos: dict[tuple, Peca | None] = {}  # as peças sem ficha, reconhecidas pelo símbolo
         self._reles: dict[tuple, Peca] = {}
 
@@ -275,12 +324,21 @@ class Biblioteca:
                 if s > score:
                     best, score = p, s
             self._cache[key] = best
+            self._bases[key] = self._base(best, comp)
         peca = self._cache[key] or self._pelo_simbolo(comp, key)
         if peca is None:
             return None
         if peca.tipo == "rele" and "v_bobina_v" not in peca.eletrico:
             peca = self._com_a_bobina(peca, comp)
-        return Reconhecido(comp, peca)
+        return Reconhecido(comp, peca, self._bases.get(key))
+
+    def _base(self, peca: Peca | None, comp: Component) -> Peca | None:
+        """A ficha do pcbsim desta peça em concreto, pelo valor ou pelo MPN (uma genérica não serve), se a que ganhou é de fora."""
+        if peca is None or peca.origem.startswith(DE_FABRICA):
+            return None
+        suas = [p for p in self.pecas if p.origem.startswith(DE_FABRICA) and p.prioridade >= _PRIORIDADE_PROPRIA and p.pontua(comp)
+                and any(x.search(t) for x in p._re.get("valor", []) for t in textos_valor(comp) if t)]
+        return max(suas, key=lambda p: p.prioridade, default=None)
 
     def _pelo_simbolo(self, comp: Component, key: tuple) -> Peca | None:
         """A ficha feita a partir do símbolo (`simbolo.peca`), que não depende das nets."""

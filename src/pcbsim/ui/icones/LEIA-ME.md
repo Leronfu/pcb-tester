@@ -57,10 +57,10 @@ comunicação é a cor de "info".
 
 ## Logótipo
 
-- Ficheiro: `../logotipo.svg` (1024 × 1024, quadrado com cantos de raio 185 na área de 824 da
-  grelha dos ícones do macOS). É a fonte única: o `empacotar/mac/icone.py` gera dele o `.icns`
-  da app e do `.dmg`. Só pode ter `rect`, `circle`, `path` com M/H/V/L absolutos e um gradiente
-  vertical de duas paragens (o `icone.py` recusa o resto).
+- Ficheiro: `../logotipo.svg` (1024 × 1024, quadrado com cantos contínuos, os da Apple, de raio 185
+  na área de 824 da grelha dos ícones do macOS). É a fonte única: o `empacotar/mac/icone.py` gera dele o `.icns`
+  da app e do `.dmg`. Só pode ter `rect`, `circle`, `path` (pistas com M/H/V/L, formas cheias
+  com M/L/C/Z, em coordenadas absolutas) e um gradiente vertical de duas paragens (o `icone.py` recusa o resto).
 - Desenho: uma pista em onda quadrada, com cantos a 45°, entre duas vias, sobre grafite
   (`#2E3539` → `#1A1E21`); pista e vias em `#2F7FD8`.
 - Marca sem fundo, para a janela: `pcbsim.svg` (a mesma pista na grelha de 24, com `currentColor`).

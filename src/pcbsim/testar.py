@@ -19,6 +19,7 @@ import sys
 import tempfile
 import time
 import tomllib
+import xml.etree.ElementTree as ET
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -975,6 +976,8 @@ def comando(args) -> int:
         raise SystemExit("Indica o ficheiro de cenários (.toml), o .pcb_sim ou a pasta do projeto.")
     alvo = Path(args.alvo).resolve()
     try:
+        if args.junit and (args.condensadores or args.avarias):
+            raise ErroCenario("--junit é para corridas de cenários, não para --avarias nem --condensadores")
         if args.condensadores:
             return _varrer_condensadores(ler(alvo if alvo.suffix == ".toml" else ficheiro_do_projeto(alvo)), args)
         if args.avarias:
@@ -1025,7 +1028,34 @@ def _cenarios(f: Ficheiro, args) -> int:
     print(f"Registo de cada corrida em {pasta_de_trabalho(f.projeto) / 'testar'}")
     if args.json:
         Path(args.json).write_text(json.dumps({"ficheiro": str(f.caminho), "cenarios": por_ordem}, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    if args.junit:
+        escrever_junit(Path(args.junit), f.caminho.name, por_ordem)
     return 1 if maus else 0
+
+
+def _texto_xml(texto: str) -> str:
+    """Retira apenas os caracteres que o XML 1.0 não permite (p. ex. ESC da série)."""
+    return re.sub(r"[^\t\n\r\x20-\uD7FF\uE000-\uFFFD\U00010000-\U0010FFFF]", "", texto)
+
+
+def escrever_junit(caminho: Path, nome: str, resultados: list[dict]) -> None:
+    """Relatório JUnit: um teste por cenário, com o tempo real da corrida em segundos."""
+    suite = ET.Element("testsuite", {
+        "name": _texto_xml(nome), "tests": str(len(resultados)),
+        "failures": str(sum(not r["passou"] for r in resultados)),
+        "errors": "0", "skipped": "0",
+        "time": str(sum(r["real_s"] for r in resultados)),
+    })
+    for r in resultados:
+        caso = ET.SubElement(suite, "testcase", {"name": _texto_xml(r["nome"]), "classname": _texto_xml(nome),
+                                               "time": str(r["real_s"])})
+        if not r["passou"]:
+            linhas = [*r["falhas"], *(f"{e['texto']} — {e['porque']}" if e["porque"] else e["texto"]
+                                      for e in r["esperas"] if not e["passou"])]
+            falha = ET.SubElement(caso, "failure", {"message": "Cenário falhou"})
+            falha.text = _texto_xml("\n".join(linhas))
+    ET.indent(suite)
+    ET.ElementTree(suite).write(caminho, encoding="utf-8", xml_declaration=True)
 
 
 def _mostrar(r: dict, detalhes: bool) -> None:

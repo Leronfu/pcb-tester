@@ -108,7 +108,9 @@ function PcbsimEtiquetas(p) {
   if (r.mcu) t.push({ text: r.mcu });
   const cobre = r.ilhas_cobre != null; // null: sem .kicad_pcb, só as ligações do esquemático
   if (r.erros) t.push({ text: `${r.erros} erro${r.erros > 1 ? "s" : ""}`, kind: "err" });
-  else if (r.erros === 0) t.push(cobre ? { text: "cobre OK", kind: "ok" } : { text: "só esquemático", kind: "aviso" });
+  else if (r.avisos) t.push({ text: `${r.avisos} aviso${r.avisos > 1 ? "s" : ""}`, kind: "aviso" });
+  else if (r.erros === 0 && cobre) t.push({ text: "sem avisos", kind: "ok" });
+  if (r.erros != null && !cobre) t.push({ text: "só esquemático", kind: "aviso" });
   if (r.firmware === false && r.mcu) t.push({ text: "sem firmware", kind: "aviso" });
   return t;
 }
@@ -397,7 +399,7 @@ async function PcbsimMudarTema() {
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && kicadPedido) PcbsimCancelarKicad();
   if (e.key === "Escape") document.querySelectorAll(".Fundo").forEach((f) => (f.hidden = true));
-  if (e.key === "Enter") {
+  if (e.key === "Enter" && !(e.target.closest && e.target.closest("button"))) { // num botão, o Enter é desse botão
     const aberto = [...document.querySelectorAll(".Fundo")].find((f) => !f.hidden);
     const ok = aberto && aberto.querySelector(".ButtonStyleConfirm");
     if (ok) ok.click();

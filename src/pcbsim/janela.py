@@ -146,7 +146,8 @@ def ler_projeto(alvo, *, so_esquema: bool = False, sem_kicad_cli: bool = False) 
         print(f"Placa: {pcb_3d.name} ({len(placa['componentes'])} componentes)")
         assoc = cli._modelos_associados(placa, cfg, nl, sch)
         if assoc:
-            print(f"Modelos 3D associados à mão: {len(assoc)} componente(s)")
+            criados = sum(bool(c["modelos"][0].get("criado")) for c in placa["componentes"] if c["ref"] in assoc)
+            print(f"Modelos 3D: {len(assoc) - criados} componente(s) com um associado à mão, {criados} com um criado pelo pcbsim")
     else:
         print("Aviso: não há .kicad_pcb ao lado do esquemático; a vista 3D fica vazia.")
     p.nl, p.editor, p.placa, p.aviso_qemu = nl, editor, placa, aviso_qemu
@@ -217,7 +218,7 @@ class Aplicacao:
             pasta = Path(p.cfg.caminho).parent
             origens = [p.sch.parent, p.cfg.pcb_path.parent if p.cfg.pcb else None, p.fw]
             if any(o is not None and espaco._dentro(pasta, Path(o)) for o in origens):
-                e["so_leitura"] = (f"{pasta} é a pasta do KiCad ou do firmware: a NeoSim não grava lá. criar_pcb_sim com projeto = "
+                e["so_leitura"] = (f"{pasta} é a pasta do KiCad ou do firmware: o NeoSim não grava lá. criar_pcb_sim com projeto = "
                                    f"\"{p.sch.parent}\" faz um .pcb_sim novo no espaço de trabalho ({espaco.raiz()}).")
         return e
 
@@ -617,6 +618,28 @@ class Api(inicio.Api):
             res["aviso"] = (f"o modelo ficou na tua biblioteca, mas o {ref} usa outro, associado na biblioteca do projeto "
                             f"({modelos3d.dir_projeto(cfg.pasta) / modelos3d.TOML})")
         return res
+
+    def confirmar_altura3d(self, ref: str, altura: str) -> dict:
+        """Confirma a altura (mm) da peça `ref` na biblioteca do projeto. Devolve os modelos e as
+        alturas das peças a que se aplica, para a janela os pôr."""
+        from . import criar_modelos3d, modelos3d
+
+        p = self._app.projeto
+        placa = p.placa if p is not None else None
+        if not placa:
+            return {"erro": f"não há {ref} na placa"}
+        try:
+            mm = cli._numero(str(altura), "altura")
+        except modelos3d.ErroModelo:
+            return {"erro": "Escreve a altura em mm, só o número (ex.: 12,5)."}
+        cfg = p.editor.cfg
+        try:
+            pasta = criar_modelos3d.pasta_do_projeto(cfg, p.sch, Path(placa["fonte"]))
+            r = criar_modelos3d.confirmar(placa, pasta, modelos3d.mpns(p.nl, p.sch.parent), ref, {"altura_mm": mm}, "confirmada na janela")
+        except (modelos3d.ErroModelo, OSError) as e:
+            return {"erro": str(e).replace("altura_mm", "a altura")}
+        p.gravado("modelos3d.toml")
+        return {"componentes": {c["ref"]: {k: c[k] for k in ("modelos", "altura", "altura_estado")} for c in placa["componentes"] if c["ref"] in r["refs"]}}
 
     def _abrir_ficheiro(self, caminho: str) -> None:
         """Um .pcb_sim aberto no Finder com a janela aberta (app_mac): abre-o no Preparar."""

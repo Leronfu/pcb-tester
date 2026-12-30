@@ -6,6 +6,7 @@ corre cada um com o firmware real e as ligações do cobre, e diz quais passam.
 ```sh
 pcbsim testar examples/sem-mcu                      # usa o cenarios.toml da pasta
 pcbsim testar placa.cenarios.toml --cenario normal  # só os que têm "normal" no nome
+pcbsim testar placa.cenarios.toml --junit resultados.xml  # relatório para o CI
 pcbsim testar placa.pcb_sim --avarias               # estraga cópias da placa (ver em baixo)
 pcbsim testar placa.pcb_sim --condensadores         # os cenários com cada condensador errado (ver em baixo)
 ```
@@ -14,6 +15,12 @@ O código de saída é 0 se passaram todos e 1 se algum falhou ou o ficheiro tem
 `<projeto>.cenarios.toml` ou `cenarios.toml` ao lado do `.pcb_sim`. O registo de cada corrida (série, periféricos e
 avisos com os instantes) fica em `.pcbsim/testar/`, ao lado do projeto; `--json F` escreve o resultado para outro
 programa ler e `--detalhes` mostra também o que passou.
+
+`--junit F` escreve um relatório JUnit XML com um teste por cenário corrido, o nome, o tempo real em
+segundos e as razões das falhas. Pode juntar-se a `--json F`: ambos são escritos mesmo se houver
+cenários que falham, sem mudar o código de saída. O XML omite os caracteres que o XML 1.0 não permite
+(p. ex. ESC nos registos da série); o JSON conserva os dados originais. É para corridas de cenários, não para os modos
+`--avarias` nem `--condensadores`.
 
 O firmware compila-se uma vez. Cada cenário corre num processo à parte, com metade dos núcleos do computador
 ocupados (`-j N` muda) e com o relógio determinístico: o mesmo cenário dá sempre o mesmo resultado. Com `--rapido`

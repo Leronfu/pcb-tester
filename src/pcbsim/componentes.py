@@ -98,7 +98,13 @@ CREATE TABLE IF NOT EXISTS uso (
 
 
 class ErroComponentes(Exception):
-    pass
+    codigo: int | None = None  # a resposta HTTP do servidor, se foi ele que recusou (ex.: 404)
+
+    @classmethod
+    def do_servidor(cls, texto: str, codigo: int | None) -> "ErroComponentes":
+        e = cls(texto)
+        e.codigo = codigo
+        return e
 
 
 def raiz() -> Path:
@@ -534,7 +540,7 @@ def descarregar(url: str) -> bytes:
                 raise ErroComponentes(f"{url}: o ficheiro tem mais de {LIMITE_PDF // 2**20} MB")
             dados = r.read(LIMITE_PDF + 1)
     except urllib.error.HTTPError as e:
-        raise ErroComponentes(f"{url}: o servidor respondeu {e.code} ({e.reason})") from None
+        raise ErroComponentes.do_servidor(f"{url}: o servidor respondeu {e.code} ({e.reason})", e.code) from None
     except urllib.error.URLError as e:
         if isinstance(e.reason, ssl.SSLCertVerificationError) and shutil.which("curl"):
             return _curl(url)
@@ -552,8 +558,31 @@ def _curl(url: str) -> bytes:
         r = subprocess.run(["curl", "-fsSL", "--max-time", str(TEMPO_LIMITE_S), "--max-filesize", str(LIMITE_PDF),
                             "-A", AGENTE, "-o", str(f), url], capture_output=True, text=True)
         if r.returncode != 0 or not f.exists():
-            raise ErroComponentes(f"{url}: a descarga falhou ({r.stderr.strip() or f'curl saiu com {r.returncode}'})")
+            http_ = re.search(r"returned error: (\d{3})", r.stderr)
+            raise ErroComponentes.do_servidor(f"{url}: a descarga falhou ({r.stderr.strip() or f'curl saiu com {r.returncode}'})",
+                                              int(http_[1]) if http_ else None)
         return f.read_bytes()
+
+
+def existe(url: str, prazo_s: float = 5.0) -> bool | None:
+    """O servidor tem este ficheiro? Só pergunta (HEAD), não o descarrega. None quando não se
+    sabe: sem rede, ou qualquer resposta que não seja o ficheiro nem um 404."""
+    pedido = urllib.request.Request(url, method="HEAD", headers={"User-Agent": AGENTE})
+    try:
+        with urllib.request.urlopen(pedido, timeout=prazo_s) as r:
+            codigo, tipo = r.status, r.headers.get("Content-Type") or ""
+    except urllib.error.HTTPError as e:
+        codigo, tipo = e.code, ""
+    except (OSError, http.client.HTTPException) as e:
+        if not (isinstance(getattr(e, "reason", None), ssl.SSLCertVerificationError) and shutil.which("curl")):
+            return None
+        r = subprocess.run(["curl", "-sIL", "--max-time", str(prazo_s), "-A", AGENTE, "-o", os.devnull, "-w", "%{http_code} %{content_type}", url],
+                           capture_output=True, text=True)
+        codigo, _, tipo = r.stdout.strip().partition(" ")
+        codigo = int(codigo) if codigo.isdigit() else 0
+    if codigo == 404:
+        return False
+    return True if codigo == 200 and "html" not in tipo else None  # uma página (ex.: de início de sessão) não é o ficheiro
 
 
 def registar_seguro(nl: Netlist, sch: Path, pecas: dict[str, str] | None = None) -> str:

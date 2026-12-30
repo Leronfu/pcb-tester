@@ -520,8 +520,8 @@ def tensoes_maximas(nl: Netlist, bib: Biblioteca, amb: Ambiente, rails: dict[str
             ver(comp.ref, "na bobina", rail, v, frac * vnom if frac and vnom else None, lambda m: (
                 f"Sobretensão: a bobina de {_vg(vnom)} do {comp.ref} fica com {_vg(v)} ({rail.lstrip('/')}) quando liga, "  # noqa: B023
                 f"acima do máximo admissível ({_vg(m)}, {frac * 100:.0f} % da nominal)."))  # noqa: B023
-        elif (pin := r.pino("vcc")) is not None and pin.net in rails:
-            baixo = r.pino("gnd") or r.pino("vee")
+        elif r.tipo != "mcu" and (pin := r.alimentacao()[0]) is not None and pin.net in rails:
+            baixo = r.alimentacao()[1]
             v = rails[pin.net] - (rails.get(baixo.net, 0.0) if baixo is not None else 0.0)
             ver(comp.ref, "na alimentação", pin.net, v, r.limite("v_max_alim_v"), lambda m: (
                 f"Sobretensão: o {comp.ref} ({comp.value or r.peca.id}) recebe {_vg(v)} na alimentação "  # noqa: B023

@@ -236,6 +236,35 @@ passa a RUN ao fim de 1 s), `CAN=desligado@3` (fio do CAN cortado), `TS=f2_abert
 `TS=colados=pre@2`, `TS=acumulador_v=400@2`. Na janela, o cartão do nó CAN deixa
 editar as mensagens e o do sistema de tração liga e desliga as falhas.
 
+## `[isolamento]`: distâncias entre alta e baixa tensão
+
+Opcional. Só o usa o [`testar-placa`](testar-placa.md), nas placas com um lado de alta tensão (TS).
+
+```toml
+[isolamento]
+tensao_v = 600        # tensão máxima do TS; escolhe os limites. Sem ela supõe-se 600 V e nada falha, fica "a ver"
+revestida = false     # true: a placa leva conformal coating
+ts = ["TS_POS"]       # opcional: as nets TS, em vez das que o nome denuncia (aceita * no nome)
+lv = ["HV_EN"]        # opcional: nets que não são TS, apesar do nome
+ar_mm = 3.0           # opcional: distâncias mínimas em vez das da tabela
+superficie_mm = 20.0
+interior_mm = 4.0     # entre camadas e nas camadas interiores
+```
+
+As outras nets TS encontram-se a partir destas, pelas peças que não isolam. Acima de 600 V as três distâncias são obrigatórias:
+as regras da Formula Student não as dão.
+
+## `[tvs]`: corrente de pico esperada nos TVS
+
+Opcional. Só o usa o [`testar-placa`](testar-placa.md), para saber a que tensão cada TVS limita. Sem ele supõem-se 16 A (uma descarga
+eletrostática de 8 kV, aos 30 ns) e o que só falhar por causa disso fica «a ver».
+
+```toml
+[tvs]
+i_pico_a = 20                      # em todos os TVS (A)
+# i_pico_a = { D1 = 20, D3 = 5 }   # ou um valor por TVS; os outros ficam com o suposto
+```
+
 ## `[[peca]]`: fichas de peças que não estão na biblioteca
 
 Mesmo formato das fichas da biblioteca (`src/pcbsim/biblioteca/LEIA-ME.md`). As

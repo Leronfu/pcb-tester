@@ -74,17 +74,17 @@ function textoNo(n, v) {
   const topo = (a, b) => `<span class="topo"><b>${esc(a)}</b><b class="val">${b}</b></span>`;
   switch (n.tipo) {
     case "fonte": case "bateria":
-      return topo(n.nome, watts(n.p_w)) + linha(n.tipo === "bateria" ? "Bateria" : "Fonte no conector") + linha(`${volts(n.v)} · ${amperes(n.i_a)}`, "num");
+      return topo(n.nome, watts(n.p_w)) + linha(n.tipo === "bateria" ? "Bateria" : "Fonte no conector") + linha(`${volts(n.v)}, ${amperes(n.i_a)}`, "num");
     case "regulador": {
       const rend = n.p_w > 0 ? Math.round((100 * (n.p_w - n.perda_w)) / n.p_w) : 0;
       const uso = n.i_max_a ? Math.min(100, (100 * n.i_a) / n.i_max_a) : null;
-      return topo(n.nome, `${rend} %`) + linha(`${esc(n.valor)} · perde ${watts(n.perda_w)}`) + linha(`${volts(v(n.de))} → ${volts(n.v)}`, "num") +
+      return topo(n.nome, `${rend} %`) + linha(`${esc(n.valor)}, perde ${watts(n.perda_w)}`) + linha(`${volts(v(n.de))} → ${volts(n.v)}`, "num") +
         (uso == null ? linha(amperes(n.i_a), "num") : `<span class="uso${uso >= 100 ? " mau" : ""}"><i style="width:${uso.toFixed(1)}%"></i></span>` + linha(`${amperes(n.i_a)} de ${amperes(n.i_max_a)}`, "num"));
     }
     case "passagem":
       return topo(n.nome, "") + linha(n.perda_w >= 0.0005 ? `perde ${watts(n.perda_w)}` : esc(n.valor));
     case "mcu":
-      return topo(n.nome, watts(n.p_w)) + linha(esc(n.valor)) + linha(`${volts(v(n.de))}${n.i_a ? " · " + amperes(n.i_a) : ""}`, "num") + linha("consumo da tabela, não medido");
+      return topo(n.nome, watts(n.p_w)) + linha(esc(n.valor)) + linha(`${volts(v(n.de))}${n.i_a ? ", " + amperes(n.i_a) : ""}`, "num") + linha("consumo da tabela, não medido");
     case "outras":
       return topo(n.nome, watts(n.p_w)) + linha(esc(n.refs.slice(0, 5).join(", ") + (n.refs.length > 5 ? "…" : "")));
     case "resto":
@@ -94,7 +94,7 @@ function textoNo(n, v) {
         `<span class="refs">${n.pecas.slice(0, 6).map((r) => `<button type="button" data-ref="${esc(r)}">${esc(r)}</button>`).join("")}${n.pecas.length > 6 ? `<span>e mais ${n.pecas.length - 6}</span>` : ""}</span>` +
         linha(`Ligada${n.pecas.length > 1 ? "s, juntam" : ", junta"} ${watts(n.p_max_w - n.p_w)}`);
     default:
-      return topo(n.nome, watts(n.p_w)) + linha((n.partes || []).length > 1 ? n.partes.slice(0, 2).map((p) => `${esc(p.ref)} ${watts(p.p_w)}`).join(" · ") : esc(n.valor)) +
+      return topo(n.nome, watts(n.p_w)) + linha((n.partes || []).length > 1 ? n.partes.slice(0, 2).map((p) => `${esc(p.ref)} ${watts(p.p_w)}`).join(", ") : esc(n.valor)) +
         linha(n.i_a ? amperes(n.i_a) : "", "num");
   }
 }

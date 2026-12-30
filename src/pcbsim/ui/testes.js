@@ -6,10 +6,11 @@ const maiuscula = (t) => t.slice(0, 1).toUpperCase() + t.slice(1);
 const ponto = (t) => (/[.!?…]$/.test(t) ? t : `${t}.`);
 
 const svg = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
-const ICONES = {
+export const ICONES = {
   falhou: svg('<circle cx="12" cy="12" r="9.5"/><path d="m8.5 8.5 7 7M15.5 8.5l-7 7"/>'),
   ver: svg('<circle cx="12" cy="12" r="9.5"/><path d="M12 7v6M12 16.5v.1"/>'),
   nao_testado: svg('<circle cx="12" cy="12" r="9.5" stroke-dasharray="3.4 2.6"/><path d="M8.5 12h7"/>'),
+  info: svg('<circle cx="12" cy="12" r="9.5"/><path d="M12 11.5V17M12 7.5v.1"/>'),
   passou: svg('<path d="m5 12.5 4.5 4.5L19 7.5"/>'),
 };
 const TITULOS = { falhou: "Falhou", ver: "A ver", nao_testado: "Não testado", passou: "Passou" };

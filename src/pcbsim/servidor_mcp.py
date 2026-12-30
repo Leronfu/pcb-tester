@@ -32,7 +32,7 @@ INSTRUCOES = """\
 pcbsim simula uma PCB desenhada no KiCad com o firmware real do MCU (ESP32/ESP32-S3 no
 QEMU, STM32 no Renode). O teu papel é preparar o projeto de simulação (.pcb_sim), testar
 a placa e explicar o que falhou e o que ficou por testar. A simulação corre sem IA; o
-utilizador vê-a na janela da NeoSim.
+utilizador vê-a na janela do NeoSim.
 
 O pcbsim tira as ligações do cobre e encontra sozinho o MCU, as peças e o que chega
 aos conectores, mas NÃO sabe o que o firmware faz com cada pino nem o que vai estar
@@ -88,9 +88,15 @@ fora do ngspice e como lhes dar um modelo a partir da datasheet (`guardar_ficha`
 `modelo_spice`). Um modelo do fabricante ganha a um feito por ti; um feito por ti usa
 só valores da datasheet, com a página.
 
-Modelos 3D (opcional, só para a vista): `modelos3d_em_falta` diz que peças ficam sem
-modelo na janela. Se o utilizador tiver o STEP do fabricante (um ficheiro local ou um
-endereço direto), `associar_modelo3d` junta-o à biblioteca.
+Modelos 3D (só para a vista e para medir folgas, não mudam a simulação): o `criar_pcb_sim`
+já cria uma caixa ou um cilindro para cada footprint sem modelo, com a altura suposta, e
+lista-os. `modelos3d_em_falta` diz o estado de cada peça. Se o utilizador tiver o STEP do
+fabricante (um ficheiro local ou um endereço direto), `associar_modelo3d` junta-o à
+biblioteca e ganha ao criado. Para as alturas supostas, lê o desenho mecânico na datasheet
+(`ler_datasheet`) e chama `propor_modelo3d` com cada medida e a página dela: não grava
+nada. Mostra a proposta ao utilizador e espera que ele confirme as medidas; só depois
+chama `guardar_modelo3d` com o código da proposta. Nunca confirmes por ele, e não
+inventes uma medida que a datasheet não traz: essa fica suposta.
 """
 
 
@@ -150,7 +156,7 @@ def recusa_certa(nome: str, a: dict) -> str:
             destino = Path(os.path.expanduser(a["destino"])).resolve()
             pasta = _caminho(a.get("projeto") or "")
             sch, pcb, fw = pasta, None, None
-        elif nome == "escrever_cenarios" or (nome == "associar_modelo3d" and (a.get("ref") or a.get("biblioteca") == "projeto")):
+        elif nome in ("escrever_cenarios", "guardar_modelo3d") or (nome == "associar_modelo3d" and (a.get("ref") or a.get("biblioteca") == "projeto")):
             cfg, sch, pcb, fw, _ = _projeto(_caminho(a.get("projeto") or ""))
             if not cfg.caminho:
                 return ""
@@ -444,12 +450,14 @@ def t_criar_pcb_sim(a: dict) -> str:
                 break
         else:
             try:
-                proj = esp.importar_kicad(pasta, nome=nome)
+                extra: list[str] = []
+                proj = esp.importar_kicad(pasta, nome=nome, notas=extra)
             except espaco.ErroEspaco as e:
                 raise ErroFerramenta(str(e))
             esp.guardar()
             f = Path(proj["placas"][0]["pcb_sim"])
-            return f"Criado {f} (espaço de trabalho do pcbsim; aparece no Início).{escolhas}\n\n```toml\n{f.read_text(encoding='utf-8')}```"
+            modelos = "".join(f"\n\n{n}" for n in extra if n not in notas)
+            return f"Criado {f} (espaço de trabalho do pcbsim; aparece no Início).{escolhas}{modelos}\n\n```toml\n{f.read_text(encoding='utf-8')}```"
     destino = Path(os.path.expanduser(a["destino"])).resolve()
     if destino.suffix != projeto_sim.EXTENSAO:
         destino = destino / f"{nome or pasta.name}{projeto_sim.EXTENSAO}"
@@ -466,7 +474,10 @@ def t_criar_pcb_sim(a: dict) -> str:
     cfg.externos = projeto_sim.externos_para_criar(amb, fw)
     f = projeto_sim.guardar(cfg)
     componentes.registar_seguro(nl, sch, amb.pecas)
-    return f"Criado {f}.{escolhas}\n\n```toml\n{f.read_text(encoding='utf-8')}```"
+    from . import criar_modelos3d
+
+    modelos = criar_modelos3d.ao_gerar(cfg, nl, sch, pcb)
+    return f"Criado {f}.{escolhas}{chr(10) * 2 + modelos if modelos else ''}\n\n```toml\n{f.read_text(encoding='utf-8')}```"
 
 
 def t_ler_pcb_sim(a: dict) -> str:
@@ -760,6 +771,7 @@ def t_modelos3d_em_falta(a: dict) -> str:
         linhas.append(f"Erro na biblioteca de modelos: {e}")
     dados = {
         "faltam": faltam,
+        "criados": [{**i, "mpn": mpns.get(i["ref"], "")} for i in itens if i["estado"] == "criado"],
         "associados": [i for i in itens if i["estado"] == "associado"],
         "biblioteca_utilizador": str(modelos3d.dir_utilizador()),
         "biblioteca_projeto": str(modelos3d.dir_projeto(cfg.pasta)),
@@ -811,6 +823,57 @@ def t_associar_modelo3d(a: dict) -> str:
         texto += f"\nNeste projeto usam-no: {', '.join(usam) if usam else 'nenhum componente (outra associação ganha a esta?)'}."
     return texto + ("\nSe ficar fora do sítio na janela, acerta offset_mm e rotacao_graus (como no KiCad) e volta a associar "
                     "com substituir = true, ou edita o modelos3d.toml.")
+
+
+def _proposta_modelo3d(a: dict):
+    """(resultado de criar_modelos3d.preparar, argumentos para o confirmar) de propor/guardar_modelo3d."""
+    from . import criar_modelos3d, modelos3d
+
+    cfg, sch, pcb, placa, nl, _ = _placa_com_modelos(_caminho(a.get("projeto", "")))
+    pedidas = a.get("medidas")
+    if not isinstance(pedidas, dict) or not pedidas:
+        raise ErroFerramenta("medidas é um objeto, ex.: {\"altura_mm\": {\"valor\": 12.5, \"pagina\": 3}}")
+    datasheet = str(a.get("datasheet") or "").strip()
+    if not datasheet:
+        raise ErroFerramenta("falta a datasheet (o endereço, ou o MPN com que a leste)")
+    medidas, paginas = {}, []
+    for k, v in pedidas.items():
+        pag = v.get("pagina") if isinstance(v, dict) else None
+        if not isinstance(pag, int) or isinstance(pag, bool) or pag < 1:
+            raise ErroFerramenta(f"{k}: diz o valor em mm e a página da datasheet onde está, ex.: {{\"valor\": 12.5, \"pagina\": 3}}")
+        medidas[k] = v.get("valor")
+        paginas.append(f"{k.removesuffix('_mm')} p. {pag}")
+    try:
+        pasta = criar_modelos3d.pasta_do_projeto(cfg, sch, pcb)
+        args = (placa, pasta, modelos3d.mpns(nl, sch.parent), a.get("para") or "", medidas, f"{datasheet}: {', '.join(paginas)}", a.get("forma") or "")
+        return criar_modelos3d.preparar(*args), args
+    except modelos3d.ErroModelo as e:
+        raise ErroFerramenta(str(e))
+
+
+def t_propor_modelo3d(a: dict) -> str:
+    """Medidas lidas na datasheet para o modelo 3D de uma peça. Não grava nada."""
+    from . import criar_modelos3d
+
+    r, _ = _proposta_modelo3d(a)
+    return (f"Proposta para {', '.join(r['refs'])} (ainda não gravei nada):\n{criar_modelos3d.descrever(r)}\nFonte: {r['fonte']}\n\n"
+            f"Código da proposta: {criar_modelos3d.codigo(r)}\nMostra estas medidas, com as páginas, ao utilizador. Só depois de ele as "
+            "confirmar, chama guardar_modelo3d com os mesmos argumentos e este código.")
+
+
+def t_guardar_modelo3d(a: dict) -> str:
+    """Grava uma proposta do propor_modelo3d que o utilizador confirmou."""
+    from . import criar_modelos3d, modelos3d
+
+    r, args = _proposta_modelo3d(a)
+    if a.get("codigo") != criar_modelos3d.codigo(r):
+        raise ErroFerramenta("o código não é o desta proposta (as medidas mudaram, ou ainda não chamaste propor_modelo3d): "
+                             "propõe outra vez e mostra as medidas ao utilizador antes de gravar")
+    try:
+        r = criar_modelos3d.confirmar(*args)
+    except modelos3d.ErroModelo as e:
+        raise ErroFerramenta(str(e))
+    return f"Gravado para {', '.join(r['refs'])} em {modelos3d.dir_projeto(args[1]) / modelos3d.TOML}:\n{criar_modelos3d.descrever(r)}"
 
 
 def _solucao(a: dict):
@@ -1102,6 +1165,19 @@ _P = lambda d: {"type": "string", "description": d}  # noqa: E731
 _REFS = lambda d: {"type": "array", "items": {"type": "string"}, "description": d}  # noqa: E731
 _TRES = lambda d: {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3, "description": d}  # noqa: E731
 
+_MODELO3D = {
+    "projeto": _P("O .pcb_sim"),
+    "para": _P("Referência da peça (ex.: C3); vale para todas as peças com o mesmo footprint"),
+    "medidas": {"type": "object", "description": "Medidas do corpo em mm, cada uma com a página: largura_mm (X do footprint), comprimento_mm "
+                "(Y do footprint) e altura_mm (acima da placa, com a peça montada). Só as que a datasheet traz. Numa peça que já "
+                "tem modelo, só altura_mm.",
+                "properties": {k: {"type": "object", "properties": {"valor": {"type": "number"}, "pagina": {"type": "integer"}},
+                                   "required": ["valor", "pagina"]} for k in ("largura_mm", "comprimento_mm", "altura_mm")},
+                "additionalProperties": False},
+    "datasheet": _P("Endereço da datasheet, ou o MPN com que a leste"),
+    "forma": {"type": "string", "enum": ["caixa", "cilindro"], "description": "Se a do footprint não serve (opcional)"},
+}
+
 FERRAMENTAS = {
     "testar_placa": (
         t_testar_placa,
@@ -1223,6 +1299,20 @@ FERRAMENTAS = {
          "escala": {"type": ["number", "array"], "items": {"type": "number"}, "description": "Escala: um número ou [x, y, z]"},
          "substituir": {"type": "boolean", "description": "Troca o modelo já associado à mesma chave (por omissão, não)"}},
         ["ficheiro"],
+    ),
+    "propor_modelo3d": (
+        t_propor_modelo3d,
+        "Prepara o modelo 3D de uma peça que não tem nenhum (ou só um criado pelo pcbsim) com as medidas lidas na datasheet, cada uma com "
+        "a página, ou só a altura de uma peça que já tem modelo. Não grava nada: devolve as medidas para mostrares ao utilizador e um código.",
+        _MODELO3D,
+        ["projeto", "para", "medidas", "datasheet"],
+    ),
+    "guardar_modelo3d": (
+        t_guardar_modelo3d,
+        "Grava uma proposta do propor_modelo3d na biblioteca do projeto, ao lado do .pcb_sim. Só depois de o utilizador ter visto e "
+        "confirmado as medidas: passa os mesmos argumentos e o código da proposta.",
+        {**_MODELO3D, "codigo": _P("O código que o propor_modelo3d devolveu")},
+        ["projeto", "para", "medidas", "datasheet", "codigo"],
     ),
     "medir": (
         t_medir,

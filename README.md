@@ -400,17 +400,21 @@ O `pcbsim testar-placa` diz o que passou, o que falhou e o que ficou por testar,
 
 - as ligações do cobre contra o esquemático, a alimentação e os curtos;
 - as tensões e as correntes contra os máximos das fichas, e a tensão e a polaridade dos condensadores;
+- a tensão a que cada TVS limita contra o máximo das peças que protege;
 - as tolerâncias das resistências e a temperatura de cada peça;
 - as interferências, por estimativa: descargas eletrostáticas nos conectores e pistas rápidas sobre cortes no
-  plano de massa. Dão pontos a ver, nunca uma falha, e não substituem o ensaio.
+  plano de massa. Dão pontos a ver, nunca uma falha, e não substituem o ensaio;
+- nas placas com alta tensão, as distâncias entre o lado TS e o lado LV, no ar e pela superfície, contra os limites da
+  Formula Student ou os do `[isolamento]` do `.pcb_sim`.
 
-Não verifica emissões nem distâncias de isolamento. O código de saída é 1 se alguma prova falhou. Pormenores em
+Não verifica emissões nem as distâncias entre pistas do mesmo lado (para isso há o DRC do KiCad). O código de saída é 1 se alguma prova falhou. Pormenores em
 [docs/testar-placa.md](docs/testar-placa.md).
 
 ```sh
 pcbsim testar-placa examples/reles-4-canais
 pcbsim testar-placa examples/reles-4-canais --resumo      # sem a lista das que passaram
 pcbsim testar-placa examples/sem-mcu --cenarios           # corre também os cenários do projeto
+pcbsim testar-placa examples/sem-mcu --comparar antes.json  # só o que mudou desde esse resultado
 ```
 
 ### Cenários e avarias
@@ -549,7 +553,7 @@ e correr testes, e a simulação continua a correr sem IA. As ferramentas:
 | Medir | `medir` (multímetro), `temperaturas`, `netlist_spice` |
 | Preparar o `.pcb_sim` | `formato`, `listar_perifericos`, `criar_pcb_sim`, `ler_pcb_sim`, `validar_pcb_sim`, `escrever_pcb_sim` |
 | Peças e datasheets | `procurar_componente`, `ler_datasheet`, `guardar_ficha` (fica na biblioteca para as próximas placas), `modelos_spice_em_falta` |
-| Modelos 3D | `modelos3d_em_falta`, `associar_modelo3d` |
+| Modelos 3D | `modelos3d_em_falta`, `associar_modelo3d`, `propor_modelo3d`, `guardar_modelo3d` (só depois de confirmares as medidas) |
 
 O `escrever_pcb_sim` valida antes de escrever e devolve os erros para a IA corrigir; com
 erros não grava, a não ser com `forcar = true`. Nenhuma ferramenta escreve dentro da
@@ -575,8 +579,11 @@ a biblioteca oficial do KiCad, que é descarregada uma vez e fica na cache. O ST
 lido na própria janela com o occt-import-js (`src/pcbsim/modelos3d.py`,
 `ui/occt-worker.js`).
 
-Para as peças que ficam sem modelo (footprints próprios, ou modelos que não existem),
-há uma biblioteca de modelos associados à mão. Na janela, **N sem modelo** (canto
+Para as peças que ficam sem modelo (footprints próprios, ou modelos que não existem), o
+pcbsim cria uma caixa ou um cilindro ao gerar o `.pcb_sim`, com o tamanho do footprint. A
+altura fica marcada como suposta até a confirmares.
+
+Também há uma biblioteca de modelos associados à mão. Na janela, **N sem modelo** (canto
 inferior direito) lista-as por footprint, com **Importar STEP…**. O modelo fica em
 `~/.pcbsim/biblioteca/modelos3d/` e serve a todas as placas com o mesmo footprint.
 Também se pode associar por MPN, ou por referência na biblioteca do projeto. As peças
@@ -585,6 +592,8 @@ sem modelo continuam com a forma simples gerada por tipo.
 ```sh
 pcbsim modelos3d pasta                                   # de onde vem cada modelo e os que faltam
 pcbsim modelos3d pasta --importar rele.step --para K1    # associa ao footprint do K1
+pcbsim modelos3d pasta --criar                           # cria os que faltam (como ao gerar o .pcb_sim)
+pcbsim modelos3d pasta --para C3 --altura 12,5           # confirma a altura do C3
 ```
 
 Formato do `modelos3d.toml` e opções em [docs/modelos3d.md](docs/modelos3d.md).

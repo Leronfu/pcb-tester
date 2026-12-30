@@ -365,15 +365,18 @@ def _montar(amb, usada, bib, sch: Path, pcb: Path | None, usar_cobre: bool, cfg)
         res.avisos.extend(dc.avisos_pinos(amb.dc, amb))
         res.avisos.extend(dc.avisos_strapping(amb.dc, amb))
         res.avisos.extend(dc.avisos_correntes(amb.dc, amb, bib, res.comandos))
-        from . import condensadores, tolerancias
+        from . import condensadores, tolerancias, tvs
 
         res.avisos.extend(condensadores.avisos(amb.dc, amb, bib, res.comandos))
+        amb.medidas["tvs"] = tvs.tensoes(amb.dc, amb, bib, res.comandos)
         res.avisos.extend(tolerancias.avisos_entradas(amb.dc, amb, bib))
         res.avisos.extend(tolerancias.avisos_reguladores(amb.dc, bib))
     from . import termica
 
     pasta = getattr(cfg, "pasta", None) if cfg is not None and getattr(cfg, "caminho", None) else None
     amb.bib, amb.pasta, amb.pcb = bib, pasta or Path(sch).parent, pcb
+    amb.isolamento = dict(getattr(cfg, "isolamento", None) or {})
+    amb.tvs = dict(getattr(cfg, "tvs", None) or {})
     cat_termico = termica.catalogo(pasta or Path(sch).parent)
     amb.termica = termica.Termica.construir(usada, cat_termico, pcb=pcb)
     for e in cat_termico.erros:  # uma ficha própria com erros não entra: dizê-lo
@@ -653,13 +656,17 @@ def cmd_criar(args) -> int:
         ja = [Path(pl["pcb_sim"]) for p in esp.importados_de(pasta) for pl in p["placas"] if Path(pl["pcb_sim"]).exists()]
         if not ja:
             try:
-                proj = esp.importar_kicad(pasta, nome=args.nome)
+                extra: list[str] = []
+                proj = esp.importar_kicad(pasta, nome=args.nome, notas=extra)
             except espaco.ErroEspaco as e:
                 raise SystemExit(f"Erro: {e}")
             esp.guardar()
             f = Path(proj["placas"][0]["pcb_sim"])
             n = len(projeto_sim.carregar(f).externos or [])
             print(f"Criado {f} com {n} periférico(s) externo(s) (espaço de trabalho; aparece no Início).")
+            for x in extra:
+                if x not in notas:  # as escolhas já se disseram
+                    print(x)
             return 0
         if not args.substituir:
             raise SystemExit(f"Este projeto já está no espaço de trabalho: {ja[0]} (usa --substituir para o refazer, ou -o para outro sítio)")
@@ -673,6 +680,10 @@ def cmd_criar(args) -> int:
     cfg.externos = projeto_sim.externos_para_criar(amb, fw)
     print(f"Criado {projeto_sim.guardar(cfg)} com {len(cfg.externos)} periférico(s) externo(s).")
     _indexar(nl, sch, amb)
+    from . import criar_modelos3d
+
+    if texto := criar_modelos3d.ao_gerar(cfg, nl, sch, pcb):
+        print(texto)
     return 0
 
 
@@ -704,13 +715,25 @@ def cmd_validar(args) -> int:
 
 def cmd_testar_placa(args) -> int:
     """Tudo o que se verificou na placa, o que falhou e o que ficou por testar (testar_placa.py)."""
-    from . import testar_placa
+    from . import comparar_placa, testar_placa
 
     alvo = Path(args.projeto).resolve()
+    try:  # antes de testar, que demora; o --json pode escrever por cima deste ficheiro
+        antes = comparar_placa.ler(args.comparar) if args.comparar else None
+    except comparar_placa.ErroComparar as e:
+        raise SystemExit(f"--comparar: {e}") from None
     r = testar_placa.do_projeto(alvo, correr=args.cenarios, sem_cli=args.sem_kicad_cli, rapido=args.rapido, flash=args.flash)
-    print(r.texto(tudo=not args.resumo))
+    d = {"projeto": str(alvo), "quando": time.strftime("%Y-%m-%d %H:%M"), **r.para_dict()}
+    if antes is None:
+        print(r.texto(tudo=not args.resumo))
+    else:
+        outro = antes.get("projeto") if antes.get("projeto") != d["projeto"] else None  # outra pasta: diz-se qual
+        origem = ", ".join(str(x) for x in (antes.get("quando"), outro) if x)
+        c = comparar_placa.comparar(antes, json.loads(json.dumps(d)), Path(args.comparar).name + (f" ({origem})" if origem else ""))
+        d["comparacao"] = c.para_dict()
+        print(f"{r.veredicto()}\n\n{c.texto()}")
     if args.json:
-        Path(args.json).write_text(json.dumps({"projeto": str(alvo), **r.para_dict()}, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        Path(args.json).write_text(json.dumps(d, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     return 1 if r.falhou else 0
 
 
@@ -1165,6 +1188,15 @@ def _tres_numeros(texto: str | None, nome: str, escalar: bool = False):
     return v
 
 
+def _numero(texto: str, nome: str) -> float:
+    from .modelos3d import ErroModelo
+
+    try:
+        return float(texto.strip().replace(",", "."))
+    except ValueError:
+        raise ErroModelo(f"--{nome}: {texto!r} não é um número em mm") from None
+
+
 def cmd_modelos3d(args) -> int:
     """Modelos 3D da placa: de onde vem cada um, os que faltam, e importar um à mão."""
     from . import kicad_pcb, modelos3d
@@ -1201,6 +1233,24 @@ def cmd_modelos3d(args) -> int:
             print(f"Erro: {e}{dica}", file=sys.stderr)
             return 1
         print(f"Importado: {a.descrever()}\n  {a.toml}")
+    medidas = {k: v for k in ("largura", "comprimento", "altura") if (v := getattr(args, k)) is not None}
+    if args.criar or medidas or args.forma:
+        from . import criar_modelos3d
+
+        try:
+            pasta = criar_modelos3d.pasta_do_projeto(cfg, sch, pcb)
+            mpns = modelos3d.mpns(nl, sch.parent)
+            if medidas or args.forma:
+                if not args.para:
+                    raise modelos3d.ErroModelo("indica a peça com --para REF")
+                r = criar_modelos3d.confirmar(placa, pasta, mpns, args.para, {f"{k}_mm": _numero(v, k) for k, v in medidas.items()},
+                                              args.fonte or "", args.forma or "")
+                print(f"Confirmado para {', '.join(r['refs'])}:\n{criar_modelos3d.descrever(r)}")
+            if args.criar:
+                print(criar_modelos3d.completar(placa, pasta, mpns).texto() or "Modelos 3D: não há nenhum para criar.")
+        except modelos3d.ErroModelo as e:
+            print(f"Erro: {e}", file=sys.stderr)
+            return 1
     assoc = _modelos_associados(placa, cfg, nl, sch)
     itens = modelos3d.estado(placa, pcb.parent, descarregar=args.descarregar)
     contagem = {k: sum(1 for i in itens if i["estado"] == k) for k in modelos3d.ESTADOS}
@@ -1216,6 +1266,13 @@ def cmd_modelos3d(args) -> int:
         print(f"Para importar um STEP: pcbsim modelos3d {args.projeto} --importar <ficheiro.step> --para <REF>")
     else:
         print("Todos os componentes têm modelo 3D.")
+    if criados := [i for i in itens if i["estado"] == "criado"]:
+        print("Criados pelo pcbsim (só para ver e medir folgas):")
+        for i in criados:
+            print(f"  {i['ref']:<6} altura {modelos3d._mm(i['altura_mm'])}, {i['altura_estado']}  · {i['footprint'] or '(sem footprint)'}")
+        if any(i["altura_estado"] == "suposta" for i in criados):
+            print(f"Para confirmar uma altura: pcbsim modelos3d {args.projeto} --para <REF> --altura <mm>")
+    assoc = [i["ref"] for i in itens if i["estado"] == "associado" and i["ref"] in assoc]
     if assoc:
         print(f"Associados à mão: {', '.join(assoc)}")
     print(f"Bibliotecas: {modelos3d.dir_utilizador()} · {modelos3d.dir_projeto(cfg.pasta)}")
@@ -1343,6 +1400,7 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--cenarios", action="store_true", help="corre também os cenários do projeto (compila o firmware)")
     s.add_argument("--resumo", action="store_true", help="não mostra as provas que passaram, só quantas foram")
     s.add_argument("--json", metavar="FICHEIRO", help="escreve também o resultado em JSON")
+    s.add_argument("--comparar", metavar="ANTES.JSON", help="mostra só o que mudou desde este resultado, escrito antes com o --json")
     s.add_argument("--rapido", action="store_true", help="com --cenarios: sem icount (como no testar)")
     s.add_argument("--flash", help="com --cenarios: usa esta imagem de flash em vez de compilar")
     s.add_argument("--sem-kicad-cli", action="store_true")
@@ -1385,6 +1443,7 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--passo-ms", type=_positivo, metavar="MS", help="passo do relógio (como no simular)")
     s.add_argument("--detalhes", action="store_true", help="mostra tudo o que se verificou, e não só o que falhou")
     s.add_argument("--json", metavar="FICHEIRO", help="escreve também o resultado em JSON")
+    s.add_argument("--junit", metavar="FICHEIRO", help="escreve o relatório dos cenários em JUnit XML para o CI")
     s.add_argument("--sem-kicad-cli", action="store_true")
     s.add_argument("--interno", nargs=2, help=argparse.SUPPRESS)
     s.set_defaults(fn=lambda args: testar.comando(args))
@@ -1412,11 +1471,17 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--sem-kicad-cli", action="store_true")
     s.set_defaults(fn=cmd_componentes)
 
-    s = sub.add_parser("modelos3d", help="modelos 3D da placa: os que faltam, e importar um STEP à mão")
+    s = sub.add_parser("modelos3d", help="modelos 3D da placa: os que faltam, criá-los, confirmar alturas e importar um STEP à mão")
     s.add_argument("projeto", help="pasta do projeto ou .pcb_sim")
     s.add_argument("--descarregar", action="store_true", help="experimenta descarregar os da biblioteca oficial do KiCad")
     s.add_argument("--importar", metavar="FICHEIRO", help="modelo STEP ou VRML (ficheiro ou endereço http(s)) a juntar à biblioteca")
-    s.add_argument("--para", metavar="REF", help="com --importar: para o footprint deste componente (ex.: K1)")
+    s.add_argument("--criar", action="store_true", help="cria um modelo simples para cada footprint sem modelo (como ao gerar o .pcb_sim)")
+    s.add_argument("--altura", metavar="MM", help="com --para: confirma a altura da peça acima da placa")
+    s.add_argument("--largura", metavar="MM", help="com --para: confirma a largura (X do footprint) de um modelo criado")
+    s.add_argument("--comprimento", metavar="MM", help="com --para: confirma o comprimento (Y do footprint) de um modelo criado")
+    s.add_argument("--forma", choices=("caixa", "cilindro"), help="com --para: muda a forma de um modelo criado")
+    s.add_argument("--fonte", metavar="TEXTO", help="com as medidas: de onde vêm (ex.: \"datasheet, p. 3\")")
+    s.add_argument("--para", metavar="REF", help="com --importar ou as medidas: para o footprint deste componente (ex.: K1)")
     s.add_argument("--footprint", help="com --importar: para este footprint (ex.: Relay_THT:Relay_SPDT_Finder_36.11)")
     s.add_argument("--mpn", help="com --importar: para todas as peças com este MPN")
     s.add_argument("--ref", help="com --importar: só para este componente deste projeto")

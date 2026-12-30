@@ -277,3 +277,20 @@ reconhecer.footprint = ["LQFP"]
 theta_ja_c_w = 50
 t_max_c = 125
 fonte = "típico JEDEC JESD51-7 (LQFP-48 a LQFP-144)"
+
+# --- CIs com o θJA da própria datasheet ---
+[[termico]]
+id = "SOT-583"
+descricao = "SOT-583 de 8 pinos (TI DRL): conversores pequenos"
+reconhecer.footprint = ["SOT-583"]
+theta_ja_c_w = 112.2
+t_max_c = 150
+fonte = "TI SLUSEA4D (TPS62933), p. 6: RθJA na placa JEDEC; na placa de avaliação da TI, 60,2 °C/W"
+
+[[termico]]
+id = "AMC131M0x"
+descricao = "ADC isolado AMC131M02/M03 em SOIC-20 largo (TI DFM)"
+reconhecer.valor = ["AMC131M0[23]"]
+theta_ja_c_w = 68.5
+t_max_c = 150
+fonte = "TI SBAS994B, p. 4 e 5: RθJA e TJ máximo"

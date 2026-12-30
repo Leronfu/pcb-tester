@@ -51,6 +51,7 @@ from .eletrico import (
     solve,
 )
 from .netlist import Netlist
+from .nomes import e_massa
 
 _TERMINAIS = ("a", "b", "k", "c", "e", "d", "g", "s")
 R_CONTACTO = 0.05  # Ω: botão, interruptor ou contacto de relé fechado
@@ -179,6 +180,7 @@ class PlacaDC:
     passa: dict[str, tuple[str, str, float]] = field(default_factory=dict)  # em série na alimentação: chave -> (a, b, R da peça)
     originais: dict[str, list] = field(default_factory=dict)  # os elementos dessas peças (o multímetro mede-as sem energia)
     reguladores: set[str] = field(default_factory=set)
+    cis: dict[str, tuple[str, str, float]] = field(default_factory=dict)  # CI -> (net do VCC, net da massa, consumo próprio `icc_a`)
     interruptores: dict[str, tuple[str, str]] = field(default_factory=dict)  # botão/interruptor: (net, net)
     comutados: dict[str, tuple[str, str]] = field(default_factory=dict)  # o outro lado de um comutador: fechado com ele desligado
     ligados: list[Resistor] = field(default_factory=list)  # jumpers que saem fechados
@@ -224,6 +226,10 @@ class PlacaDC:
                 continue
             if r.tipo == "regulador":
                 placa.reguladores.add(comp.ref)
+            elif r.tipo != "mcu" and (icc := r.limite("icc_a")):
+                vcc, massa = r.alimentacao()
+                if vcc is not None and massa is not None and vcc.net in rails and e_massa(massa.net):
+                    placa.cis[comp.ref] = (vcc.net, massa.net, icc)
             contactos = [c for cs in alimentacao.interruptores(comp, r.tipo).values() for c in cs]
             for chave, a, b, ligado in contactos:
                 if chave in na_alimentacao:
@@ -539,6 +545,12 @@ class PlacaDC:
                 d.update(i_a=i, p_w=i * i * el.r)
         todos = [el for els in self.elementos.values() for el in els] + contactos
         i_rails = {n: i for n, i in correntes_rails(todos, ctx_global).items() if n in fixos}
+        for ref, (vcc, _, icc) in self.cis.items():
+            v = fixos.get(vcc, 0.0)
+            if v > 0.5 * self.rails[vcc] > 0:  # com menos, o chip está desligado
+                d = comps.setdefault(ref, {"pinos": {}})
+                d["i_a"], d["p_w"] = icc, d.get("p_w", 0.0) + v * icc
+                i_rails[vcc] = i_rails.get(vcc, 0.0) + icc
         return Solucao(nets, comps, fixos, ok_total, i_rails=i_rails, rth=rth)
 
     def _componentes(self, nets, c: _Ctx, fontes: list[Source], energia) -> dict[str, dict]:
@@ -697,13 +709,19 @@ class CorrentePior:
 def estados(placa: PlacaDC, amb: Ambiente, comandos: dict | None = None, externas: bool = False):
     """As situações em que se procura o pior caso, uma de cada vez: a placa em repouso, com cada saída do MCU a 0 e
     a 1, com cada botão ou interruptor fechado e com tudo ligado; com `externas`, também com cada entrada analógica
-    de fora no máximo dela. Dá (quando, solução); no fim a placa fica como estava."""
+    de fora no máximo dela e com o acumulador ligado. As bobinas dos relés de fora entram se o .pcb_sim diz a
+    resistência delas. Dá (quando, solução); no fim a placa fica como estava."""
     gpios = {p.gpio for p in amb.perifericos if p.gpio >= 0 and p.tipo in ("led", "rele", "carga", "sinal")}
     gpios |= {c for cs in (comandos or {}).values() for c in cs if isinstance(c, int)}
     casos = [("", {}, {}, {})] + [(f" com o GPIO{g} a {n}", {g: str(n)}, {}, {}) for g in sorted(gpios & set(placa.gpio_net)) for n in (0, 1)]
     casos += [(f" com o {ref} fechado", {}, {ref: True}, {}) for ref in placa.refs_interruptores()]
     if externas:
         casos += [(f" com {_vg(v)} no {con}", {}, {}, {net: (v, R_EXTERNA_OHM)}) for con, net, v in _entradas_de_fora(placa, amb)]
+        if tracao := _tracao(placa, amb):
+            mais, menos, v = tracao
+            casos.append((f" com o acumulador a {_vg(v)}", {}, {}, {menos: (0.0, 1e-3), **{n: (v, R_EXTERNA_OHM) for n in mais}}))
+    if bobinas := _bobinas_de_fora(placa, amb):
+        casos.append((" com as bobinas dos relés de fora ligadas", {g: "1" for g in sorted(gpios & set(placa.gpio_net))}, {}, bobinas))
     reles, palpite = dict(placa.reles), dict(placa._palpite)
     try:
         for quando, niveis, fechados, de_fora in casos:
@@ -715,6 +733,36 @@ def estados(placa: PlacaDC, amb: Ambiente, comandos: dict | None = None, externa
             yield " com a alimentação toda ligada", placa.resolver({}, est.tensoes, est, {})
     finally:
         placa.reles, placa._palpite = reles, palpite
+
+
+def _net_do_pino(placa: PlacaDC, con) -> str:
+    ref, _, num = str(con or "").partition(".")
+    pino = placa.nl.components[ref].pins.get(num) if ref in placa.nl.components else None
+    return pino.net if pino is not None and pino.net else ""
+
+
+def _tracao(placa: PlacaDC, amb: Ambiente) -> tuple[list[str], str, float] | None:
+    """(as nets a que o acumulador chega, o TS−, a tensão dele) do sistema de tração do .pcb_sim. O TS− fica a 0 V na
+    solução, mas não é a massa: uma peça entre os dois lados isolados não se mede assim."""
+    det = next((p.detalhes for p in amb.perifericos if p.tipo == "pre_carga"), None)
+    if det is None or not det.get("acumulador_v"):
+        return None
+    acumulador = _net_do_pino(placa, det.get("acumulador"))
+    menos = _net_do_pino(placa, det.get("acumulador_menos")) or next(
+        (c["ref"] for p in amb.perifericos if p.tipo == "adc_isolado" for c in p.detalhes.get("canais") or [] if acumulador and c["net"] == acumulador), "")
+    mais = {n for k in ("acumulador", "entrada_pre", "veiculo") if (n := _net_do_pino(placa, det.get(k)))}
+    if not mais or not menos or menos in placa.rails or e_massa(menos):
+        return None
+    return sorted(mais), menos, float(det["acumulador_v"])
+
+
+def _bobinas_de_fora(placa: PlacaDC, amb: Ambiente) -> dict[str, tuple[float, float]]:
+    """As saídas que comandam bobinas fora da placa: net -> (tensão do SDC, resistência). Só com `r_bobina_ohm` no .pcb_sim."""
+    det = next((p.detalhes for p in amb.perifericos if p.tipo == "pre_carga"), {})
+    v = next((float(p.detalhes.get("tensao_max_v", 0.0)) for p in amb.perifericos if p.tipo == "analogico" and det.get("sdc") and p.conector == det["sdc"]), 0.0)
+    if not det.get("r_bobina_ohm") or v <= 0:
+        return {}
+    return {n: (v, max(float(det["r_bobina_ohm"]), 1.0)) for k, con in det.items() if k.startswith("saida_") and (n := _net_do_pino(placa, con))}
 
 
 def _entradas_de_fora(placa: PlacaDC, amb: Ambiente) -> list[tuple[str, str, float]]:

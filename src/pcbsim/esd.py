@@ -32,6 +32,7 @@ Q_C = 150e-12 * 8000  # a carga da pistola: 150 pF a 8 kV (C)
 V_PISTOLA, R_PISTOLA = 8000.0, 330.0
 
 I_HBM_A = 2000 / 1500  # pico do ensaio HBM a 2 kV
+I_30NS_A = 16.0  # a corrente da norma aos 30 ns, quando o TVS já conduz
 V_DIODO = 0.7
 R_CI = 1.0  # resistência do díodo de proteção do pino (suposto)
 R_TVS = 1.0  # resistência dinâmica de um TVS sem ela na ficha (suposto)
@@ -39,6 +40,9 @@ L_TVS_NH = 0.5  # indutância do encapsulamento do TVS (suposto)
 SOBE_V = 0.5  # quanto um rail pode subir com a descarga sem ser preciso olhar (suposto)
 R_SERIE_MAX = 1000.0  # até aqui uma resistência entre o conector e o CI deixa passar a descarga
 
+AVALANCHE = 1.3  # a tensão a que um MOSFET entra em avalanche, sobre o VDS máximo (suposto)
+
+_SEMICONDUTORES = {"led", "diodo", "npn", "pnp", "nmos", "pmos", "opto", "potenciometro", "cristal", "fonte_corrente"}
 _CIS = {"mcu", "ci", "buffer", "logica", "ampop", "comparador", "temporizador", "flipflop", "regulador", "sensor", "ecra"}
 
 
@@ -72,12 +76,14 @@ class Linha:
 
     pino: str  # "J1.2"
     net: str
-    tipo: str  # "sem" | "impulso" | "rail" | "tvs_sem_ficha" | "tvs_sem_massa" | "sem_percurso" | "sem_ci"
+    tipo: str  # "sem" | "impulso" | "rail" | "grampo" | "aguenta" | "tvs_sem_ficha" | "tvs_sem_massa" | "sem_percurso" | "sem_ci"
     cis: list[str] = field(default_factory=list)
     tvs: str = ""
     i_a: float | None = None  # o pico no pino do CI
     v: float | None = None  # a tensão no pino do CI, ou quanto o rail sobe
     c_f: float = 0.0  # num rail, a capacidade à massa
+    limite: float | None = None  # num "grampo", o pico que a ficha dele diz
+    motivo: str = ""  # num "aguenta", porquê
     como: str = ""
 
 
@@ -183,12 +189,12 @@ def _fora(f, x: float, y: float) -> float:
 # --- as linhas da placa ----------------------------------------------------------------------------------------
 
 
-def _tvs(c, r) -> tuple[float, float, bool] | None:
-    """(Vbr, resistência dinâmica, se a resistência é suposta) da ficha de uma proteção; None sem a tensão de rutura."""
+def _tvs(c, r, pino: str) -> tuple[float, float, bool] | None:
+    """(Vbr, resistência dinâmica, se a resistência é suposta) de uma proteção neste pino; None sem a tensão de rutura na ficha."""
     extra = str((getattr(r.peca, "spice", None) or {}).get("extra", ""))
     do_modelo = {k: float(v) for k, v in re.findall(r"(\w+)=([\d.]+(?:e-?\d+)?)(?![\w.])", extra)}
-    vbr = r.limite("vbr_v") or do_modelo.get("vbr")
-    rd = r.limite("r_din_ohm") or do_modelo.get("r_din")
+    vbr = r.do_pino("vbr_pinos_v", pino) or r.limite("vbr_v") or do_modelo.get("vbr")
+    rd = r.do_pino("r_din_pinos_ohm", pino) or r.limite("r_din_ohm") or do_modelo.get("r_din")
     return (float(vbr), float(rd or R_TVS), rd is None) if vbr else None
 
 
@@ -238,17 +244,23 @@ def _linha(con, net: str, nl, bib, pecas, tipo, rails, percursos) -> Linha:
     longe = protecao is not None and pecas[x.tvs][0].pins[protecao[1]].net != net  # do outro lado da resistência
     if longe and any(a[3] is None for a in alvos):  # há um CI antes da resistência: a esse, a proteção não serve
         alvos, protecao, x.tvs, longe = [a for a in alvos if a[3] is None], None, "", False
-    dados = _tvs(*pecas[x.tvs]) if x.tvs else None
+    dados = _tvs(*pecas[x.tvs], protecao[1]) if x.tvs else None
     if net in rails:
         x.tipo = "rail"
         x.c_f = sum(valor_de(pecas[ref][0], "F") or 0.0 for ref, _ in aqui
                     if tipo[ref] == "condensador" and any(e_massa(q.net) for q in pecas[ref][0].pins.values()))
         x.v = Q_C / x.c_f if x.c_f else None
         if dados and protecao[2]:
-            x.i_a, x.v = 0.0, min(x.v if x.v is not None else math.inf, max(0.0, dados[0] + dados[1] * 16 - rails[net]))
+            x.i_a, x.v = 0.0, min(x.v if x.v is not None else math.inf, max(0.0, dados[0] + dados[1] * I_30NS_A - rails[net]))
         return x
+    aguentam = {(ref, pin): v for ref, pin, *_ in alvos if (v := pecas[ref][1].esd_contacto(pin)) >= V_PISTOLA}
+    if aguentam and len(aguentam) == len({a[:2] for a in alvos}):  # a datasheet garante-o: a estimativa não acrescenta nada
+        x.tipo, x.motivo = "aguenta", " e ".join(dict.fromkeys(f"o {ref} aguenta {_n(v / 1000, 0)} kV por contacto" for (ref, _), v in aguentam.items()))
+        x.como = "; ".join(dict.fromkeys(f"{ref}: {_n(v / 1000, 0)} kV por contacto na ficha (IEC 61000-4-2)" for (ref, _), v in aguentam.items()))
+        return x
+    alvos = [a for a in alvos if a[:2] not in aguentam]
     if not alvos:
-        return x
+        return _sem_ci(x, nl, pecas, tipo, rails)
     if not protecao:
         rs = min(a[2] for a in alvos)
         x.tipo, x.i_a = "sem", onda_pico() * R_PISTOLA / (R_PISTOLA + rs)
@@ -256,6 +268,12 @@ def _linha(con, net: str, nl, bib, pecas, tipo, rails, percursos) -> Linha:
         return x
     if protecao[2] is None:
         x.tipo = "tvs_sem_massa"
+        return x
+    if dados is None and (pico := pecas[x.tvs][1].limite("ifsm_a")):  # díodos de sinal às alimentações, e não um TVS
+        rs = min(a[2] for a in alvos) if longe else 0.0
+        x.tipo, x.i_a, x.limite = "grampo", onda_pico() * R_PISTOLA / (R_PISTOLA + rs), pico
+        x.como = (f"{_n(V_PISTOLA / 1000, 0)} kV por {_n(R_PISTOLA, 0)} Ω da pistola" + (f" mais {_n(rs, 0)} Ω em série" if rs else "")
+                  + f"; máximo: corrente de pico não repetitiva da ficha do {x.tvs}, que é para impulsos muito mais longos.")
         return x
     if dados is None:
         x.tipo = "tvs_sem_ficha"
@@ -282,6 +300,67 @@ def _linha(con, net: str, nl, bib, pecas, tipo, rails, percursos) -> Linha:
               f"no ramal e na volta à massa; até ao {ci}, {_n(l2, 1)} nH{f' e {_n(rs, 0)} Ω' if rs and not longe else f' (os {_n(rs, 0)} Ω em série estão antes do TVS)' if rs else ''} e um díodo de {_n(R_CI, 0)} Ω no pino (suposto). "
               "Limite: pico do ensaio HBM de 2 kV, 2000 V / 1500 Ω.")
     return x
+
+
+def _sem_ci(x: Linha, nl, pecas, tipo, rails) -> Linha:
+    """Uma linha sem CI a menos de 1 kΩ: "aguenta" se nada do que lá está se estraga com a descarga, senão fica "sem_ci"."""
+    # A menor resistência em série até cada net; não se passa por um rail nem pela massa, que a descarga carrega por inteiro.
+    menor, fila = {}, [(0.0, x.net)]
+    while fila:
+        r, n = heapq.heappop(fila)
+        if n in menor:
+            continue
+        menor[n] = r
+        for ref, pin in nl.nets.get(n, ()):
+            if tipo.get(ref) not in ("resistencia", "fusivel"):
+                continue
+            v = 0.0 if tipo[ref] == "fusivel" else valor_de(pecas[ref][0], "R")
+            for m, q in pecas[ref][0].pins.items():
+                if v is not None and m != pin and q.net and q.net not in menor and q.net not in rails and not e_massa(q.net):
+                    heapq.heappush(fila, (r + v, q.net))
+    porque, contas, longe = [], [], None
+    for n, rs in menor.items():
+        for ref, pin in nl.nets.get(n, ()):
+            t, r = tipo.get(ref), pecas[ref][1] if ref in pecas else None
+            if r is None:
+                if ref in pecas:
+                    return x  # uma peça que não se conhece
+                continue
+            if t in ("protecao", "conector", "resistencia", "fusivel", "mecanico", "jumper", "botao", "interruptor"):
+                continue
+            if rs > R_SERIE_MAX:
+                if t in _CIS or t in _SEMICONDUTORES:
+                    longe = min(longe or (rs, ref), (rs, ref))
+                continue
+            if t == "condensador" and rs > 0:
+                continue
+            i = onda_pico() * R_PISTOLA / (R_PISTOLA + rs)
+            if t == "nmos" and (d := r.pino("d")) is not None and d.net == n:
+                vds, energia, i_max = (r.limite(k) for k in ("v_ds_max_v", "e_avalanche_j", "i_avalanche_a"))
+                e = Q_C * AVALANCHE * (vds or 0.0)
+                if not (vds and energia and i_max) or i > i_max or e > energia:
+                    return x
+                porque.append(f"o {ref} absorve-a em avalanche")
+                contas.append(f"{ref}: {_n(i, 0)} A de pico (ensaiado a {_n(i_max, 0)} A) e E = {_n(Q_C * 1e6, 1)} µC · {_n(AVALANCHE, 1)} · {_n(vds, 0)} V = "
+                              f"{_n(e * 1e3, 2)} mJ, com {_n(energia * 1e3, 0)} mJ de máximo")
+            elif t == "diodo" and (pico := r.limite("ifsm_a")) and i <= pico:
+                porque.append(f"o {ref} aguenta o pico")
+                contas.append(f"{ref}: {_n(i, 0)} A de pico, com {_n(pico, 0)} A de máximo não repetitivo")
+            else:
+                return x
+    if longe is not None:
+        i = V_PISTOLA / (R_PISTOLA + longe[0])
+        if i > I_HBM_A:
+            return x
+        porque.append(f"até ao {longe[1]} há {_ohm(longe[0])} em série")
+        contas.append(f"{longe[1]}: 8 kV / (330 Ω + {_ohm(longe[0])}) = {_n(i * 1e3, 1)} mA, com {_n(I_HBM_A, 2)} A do ensaio HBM de 2 kV, "
+                      "se não saltar um arco por cima das resistências")
+    x.tipo, x.motivo, x.como = "aguenta", " e ".join(porque) or "não chega a nenhum semicondutor", "; ".join(contas)
+    return x
+
+
+def _ohm(r: float) -> str:
+    return f"{r / 1e6:.3g} MΩ".replace(".", ",") if r >= 1e6 else f"{r / 1e3:.3g} kΩ".replace(".", ",")
 
 
 def onda_pico() -> float:
