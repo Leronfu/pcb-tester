@@ -196,12 +196,63 @@ def test_fonte_de_tensao_entre_duas_nets_e_corrente_do_rail():
     assert sol.i_rails["/A"] == pytest.approx(0.008)  # 5 mA em R1 e 3 mA pela fonte
 
 
-def test_fonte_de_tensao_em_conflito_com_rails_fixos():
-    from pcbsim import dc
+def _led_no_rail(tmp_path, tensao, com_fonte=True):
+    from placas import J, LED, R, ambiente, peca
+    from pcbsim.projeto_sim import ConfigSim
 
-    nl, bib, amb, rails = _placa_com_fonte("V", "5")
-    placa = dc.construir(nl, bib, amb, {**rails, "/A": 3.3})
-    assert not placa.resolver().convergiu
+    cfg = ConfigSim(nome="teste", externos=[{"id": "J1", "tipo": "fonte", "conector": "J1.1", "parametros": {"tensao_v": tensao}}])
+    pecas = [J("J1", "+5V"), R("R1", "330", "+5V", "A"), LED("D1", "A", "GND")]
+    if com_fonte:
+        pecas.append(peca("V1", "5", "Simulation_SPICE:VDC", {"1": ("+", "+5V"), "2": ("-", "GND")}, **{"Sim.Device": "V"}))
+    return ambiente(tmp_path, *pecas, cfg=cfg)
+
+
+def test_fonte_de_tensao_em_conflito_com_rails_fixos(tmp_path):
+    amb, sem = _led_no_rail(tmp_path, 5.1), _led_no_rail(tmp_path, 5.1, com_fonte=False)
+    sol = amb.dc.resolver()
+    assert sol.convergiu and sol.tensao("+5V") == pytest.approx(5.1)
+    assert sol.componentes["D1"]["i_a"] > 1e-3
+    assert sol.componentes["D1"]["i_a"] == pytest.approx(sem.dc.resolver().componentes["D1"]["i_a"])
+    assert any(a.refs == ["V1"] and "5 V" in a.mensagem and "5.1 V" in a.mensagem for a in amb.avisos)
+    for tensao in (4.99, 0.0, 5.0):
+        sol = amb.dc.resolver(tensoes={"+5V": tensao})
+        assert sol.convergiu and sol.tensao("+5V") == tensao
+        if tensao == 5.0:
+            assert not sol.avisos
+        else:
+            assert len(sol.avisos) == 1 and f"{tensao:g} V" in sol.avisos[0].mensagem
+
+
+def test_aviso_quando_a_tensao_do_rail_muda(tmp_path):
+    from pcbsim.sim import Preparacao
+
+    sim = Preparacao(_led_no_rail(tmp_path, 5.0), None)
+    eventos = []
+    sim.listeners.append(eventos.append)
+    for v in (4.99, 4.98, 0.0, 5.0, 5.1):
+        sim.energia.tensoes["+5V"] = v
+        sim.passo_circuito()
+        led = next(c for c in sim.snapshot()["perifericos"] if c["ref"] == "D1")
+        assert led["aceso"] == (v > 0)
+    # Um aviso no início de cada conflito, não um por passo do circuito.
+    avisos = [e.dados["motivo"] for e in eventos if e.tipo == "sistema" and e.dados.get("aviso")]
+    assert len(avisos) == 2 and "4.99 V" in avisos[0] and "5.1 V" in avisos[1]
+
+
+@pytest.mark.parametrize("campos", [{}, {"Sim.Enable": "0"}])
+def test_sim_enable_nao_retira_uma_resistencia_da_placa(campos):
+    from placas import R, netlist
+    from pcbsim import dc, eletrico
+    from pcbsim.board import Ambiente
+
+    nl = netlist(R("R1", "1k", "+5V", "M"), R("R2", "1k", "M", "GND", **campos))
+    bib = biblioteca.Biblioteca.carregar()
+    rails = {"+5V": 5.0, "GND": 0.0}
+    sol = dc.construir(nl, bib, Ambiente(None, [], []), rails).resolver()
+    assert sol.convergiu and sol.tensao("M") == pytest.approx(2.5)
+    circ = eletrico._build(nl, bib, ["M"], rails, "", False)
+    ctx, ok = eletrico.solve(circ.elementos, circ.nos, rails)
+    assert ok and ctx.v("M") == pytest.approx(2.5)
 
 
 def test_fonte_dc_no_circuito_do_gpio():

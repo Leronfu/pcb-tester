@@ -357,7 +357,9 @@ def _montar(amb, usada, bib, sch: Path, pcb: Path | None, usar_cobre: bool, cfg)
     amb.avisos += monitores.avisos_tensoes(medem, res.rails)
     projeto_sim.niveis_altos(usada, amb)
     eletrico.apply(amb, usada, bib, res)
-    if not amb.dc.resolver({}).convergiu:
+    sol = amb.dc.resolver({})
+    amb.avisos.extend(sol.avisos)
+    if not sol.convergiu:
         amb.avisos.append(board.Aviso("aviso", "A solução DC da placa não convergiu: as tensões e as correntes do circuito podem estar erradas.", [], "eletrico"))
     if amb.mcu is not None:
         energia.juntar_circuito(amb.energia, amb.dc)

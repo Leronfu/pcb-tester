@@ -78,6 +78,7 @@ class Solucao:
     reles: dict[str, bool] = field(default_factory=dict)  # relé -> fechado (COM–NO)
     i_rails: dict[str, float] = field(default_factory=dict)  # corrente que cada rail dá às peças simuladas (A)
     rth: dict[str, float] = field(default_factory=dict)  # net de GPIO -> resistência de Thévenin vista do pino (Ω)
+    avisos: list[Aviso] = field(default_factory=list)
 
     def tensao(self, net: str) -> float | None:
         return self.nets.get(net)
@@ -97,6 +98,7 @@ class Solucao:
                 for ref, c in sorted(self.componentes.items())
             },
             "convergiu": self.convergiu,
+            "avisos": [a.mensagem for a in self.avisos],
             "reles": dict(sorted(self.reles.items())),
         }
 
@@ -150,7 +152,8 @@ def _media(partes: list[tuple[float, Solucao]]) -> Solucao:
 
     return Solucao(media([s.nets for s in sols]), media([s.componentes for s in sols]), sols[0].rails, all(s.convergiu for s in sols),
                    i_rails={n: sum(w * s.i_rails.get(n, 0.0) for w, s in partes) for n in {n for s in sols for n in s.i_rails}},
-                   rth={n: max(s.rth.get(n, float("inf")) for s in sols) for n in {n for s in sols for n in s.rth}})
+                   rth={n: max(s.rth.get(n, float("inf")) for s in sols) for n in {n for s in sols for n in s.rth}},
+                   avisos=sols[0].avisos)  # os rails são os mesmos em todas as fases do PWM
 
 
 def _chave(ref: str, el) -> str:
@@ -216,7 +219,7 @@ class PlacaDC:
         cobre = getattr(amb, "origem", "") == "cobre da PCB"
         na_alimentacao = {lig.chave: lig for lig in ligacoes if lig.entrada in rails and lig.saida in rails}
         for comp in nl.components.values():
-            if nao_montado(comp) or sim_kicad.desativado(comp):
+            if nao_montado(comp) or sim_kicad.fonte_dc_desativada(comp):
                 continue
             if fonte := fonte_dc(comp):
                 placa.elementos[comp.ref] = [fonte]
@@ -499,10 +502,17 @@ class PlacaDC:
         fontes = [Source(f"GPIO{g}", net, v_io * (1 if niveis[g] == "1" else 0), self.drive.get("r", 25.0))
                   for g, net in sorted(self.gpio_net.items()) if niveis.get(g) in ("0", "1") and net not in fixos]
         nets: dict[str, float | None] = {}
-        # Uma fonte de tensão entre dois rails não tem nó livre e não chega a formar uma ilha.
-        ok_total = all(abs(fixos[el.a] - fixos[el.b] - el.valor) <= TOL_V
-                       for els in self.elementos.values() for el in els
-                       if isinstance(el, FonteDC) and el.tipo == "V" and el.a in fixos and el.b in fixos)
+        # Entre dois rails não há nó livre: _ilhas já deixa a fonte de fora.
+        avisos = []
+        for els in self.elementos.values():
+            for el in els:
+                if not isinstance(el, FonteDC) or el.tipo != "V" or el.a not in fixos or el.b not in fixos:
+                    continue
+                v = fixos[el.a] - fixos[el.b]
+                if abs(v - el.valor) > TOL_V:
+                    avisos.append(Aviso("aviso", f"{el.ref}: a fonte de {el.valor:.9g} V fica de fora da solução DC: "
+                                        f"os rails impõem {v:.9g} V entre {el.a} e {el.b}.", [el.ref], "eletrico"))
+        ok_total = True
         ctxs: list[_Ctx] = []
         contactos = self._fechados(fechados)
         de_fora = [Source(f"EXT:{net}", net, v, max(r, 1e-3)) for net, (v, r) in sorted(externas.items()) if net not in fixos]
@@ -551,7 +561,7 @@ class PlacaDC:
                 d = comps.setdefault(ref, {"pinos": {}})
                 d["i_a"], d["p_w"] = icc, d.get("p_w", 0.0) + v * icc
                 i_rails[vcc] = i_rails.get(vcc, 0.0) + icc
-        return Solucao(nets, comps, fixos, ok_total, i_rails=i_rails, rth=rth)
+        return Solucao(nets, comps, fixos, ok_total, i_rails=i_rails, rth=rth, avisos=avisos)
 
     def _componentes(self, nets, c: _Ctx, fontes: list[Source], energia) -> dict[str, dict]:
         out: dict[str, dict] = {}

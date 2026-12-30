@@ -228,7 +228,10 @@ A solução DC também lê as fontes ideais `Sim.Device = V` e `I` com `Sim.Type
 para o `-`. Usa `Sim.Pins` para indicar os terminais (por exemplo, `1=- 2=+` para os
 trocar) ou deixa o campo vazio para seguir a ordem dos números dos pinos. O parâmetro
 `dc=` prevalece sobre o valor da peça. Com `Sim.Enable = 0`, a fonte fica de fora dos
-dois motores.
+dois motores. Na solução DC, esse campo não retira resistências nem outras peças
+montadas. Se os dois terminais de uma fonte de tensão estiverem em rails fixos,
+valem as tensões dos rails. Se a diferença não coincidir com o valor da fonte, há
+um aviso e o resto da placa continua a simular-se.
 
 Ficam de fora a indutância e a capacidade das pistas, a ondulação dos conversores
 comutados e os bits do SPI e do I2C. Os da porta série e do CAN só entram com uma ponta

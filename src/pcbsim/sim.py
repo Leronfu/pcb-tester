@@ -1834,6 +1834,10 @@ class Simulacao:
                                        "a solução DC não convergiu neste estado da placa: os LEDs, relés e tensões do circuito ficam como estavam"})
             return
         self._dc_sem_solucao = False
+        for aviso in sol.avisos:
+            # Uma descida do rail pode durar muitos passos. Avisar só no início.
+            if self._ultima_sol is None or not any(a.refs == aviso.refs for a in self._ultima_sol.avisos):
+                self._emit("sistema", {"estado": "circuito", "aviso": True, "motivo": aviso.mensagem})
         self._ultima_sol = sol
         for m in self.models:
             if isinstance(m, OutputModel) and not self._do_ngspice(m) and m.circuito(com_cargas if m.saida else sol):

@@ -33,6 +33,11 @@ def tipo_fonte_dc(comp: Component) -> str:
     return dev if dev in ("V", "I") and tipo in ("", "DC") else ""
 
 
+def fonte_dc_desativada(comp: Component) -> bool:
+    # Na placa real, Sim.Enable não tira as peças montadas, como uma resistência.
+    return desativado(comp) and bool(tipo_fonte_dc(comp))
+
+
 # O ngspice lê ainda valores como 2e-3 e 2mil. Depois do sufixo ignora as letras da unidade.
 _ESCALAS = {"meg": 1e6, "mil": 25.4e-6, "t": 1e12, "g": 1e9, "k": 1e3, "m": 1e-3,
             "u": 1e-6, "n": 1e-9, "p": 1e-12, "f": 1e-15}

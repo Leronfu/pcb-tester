@@ -592,7 +592,7 @@ def _build(nl: Netlist, bib: Biblioteca, start: list[str], rails: dict[str, floa
     while queue:
         net = queue.pop()
         for comp, _pin in nl.members(net):
-            if comp.ref in seen_comp or comp.ref == mcu_ref or sim_kicad.desativado(comp):
+            if comp.ref in seen_comp or comp.ref == mcu_ref or sim_kicad.fonte_dc_desativada(comp):
                 continue
             fonte = fonte_dc(comp)
             r = None if fonte else bib.identificar(comp)
