@@ -31,7 +31,7 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import alimentacao
+from . import alimentacao, sim_kicad
 from .biblioteca import Biblioteca, Reconhecido, nao_montado, valor_de, valor_si
 from .board import cor_do_led
 from .energia import V_MASSA_MAX, Comando, Fonte, Ligacao
@@ -472,19 +472,12 @@ class _Gerador:
         dev = (f.get("Sim.Device") or "").strip().upper()
         if not dev:
             return False
-        tipo = (f.get("Sim.Type") or "").strip()
-        params = re.sub(r"=(\d+(?:\.\d+)?)M(?=\s|$)", r"=\1Meg", (f.get("Sim.Params") or "").strip())  # M é mega no KiCad e mili no SPICE
-        pinos = dict(re.findall(r"(\S+?)=(\S+)", f.get("Sim.Pins") or ""))  # pino do símbolo -> pino do modelo
-        nets = {num: p.net for num, p in comp.pins.items()}
+        params = sim_kicad.parametros(comp)
         lib, nome = (f.get("Sim.Library") or "").strip(), (f.get("Sim.Name") or "").strip()
         ref = comp.ref
 
         def ordem(nomes: list[str]) -> list[str | None]:
-            por_modelo = {m.lower(): num for num, m in pinos.items()}
-            nums = [por_modelo.get(n.lower()) for n in nomes]
-            if not pinos:  # sem Sim.Pins: pela ordem dos números dos pinos
-                nums = sorted(nets, key=lambda x: (len(x), x))[: len(nomes)]
-            return [self.pad(comp, comp.pins[n]) if n in nets else None for n in nums]
+            return [self.pad(comp, p) if p is not None else None for p in sim_kicad.ordem(comp, nomes)]
 
         if lib:
             caminho = Path(lib) if Path(lib).is_absolute() or self.pasta is None else self.pasta / lib
@@ -501,7 +494,7 @@ class _Gerador:
             si = valor_si(v, {"R": "R", "C": "F", "L": "H"}[dev])  # para o SPICE, "1M" é um mili e "4k7" são 4k
             self.linhas.append(f"{dev}{ref} {a} {b} {v if si is None else _num(si)}")
         elif dev == "D":
-            a, k = ordem(["A", "K"]) if pinos else ordem(["+", "-"])
+            a, k = ordem(["A", "K"]) if f.get("Sim.Pins") else ordem(["+", "-"])
             mod = nome or f"D_{ref}"
             if not nome:
                 self.modelos.append(f".model {mod} D({params})")
@@ -518,24 +511,16 @@ class _Gerador:
             if not nome:
                 self.modelos.append(f".model {mod} {dev}({params or 'level=1'})")
             self.linhas.append(f"M{ref} {d} {g} {s} {s} {mod}")
-        elif dev in ("V", "I") and tipo.upper() in ("", "DC"):
-            if len(nets) < 2:
-                return False
+        elif sim_kicad.tipo_fonte_dc(comp):
             a, b = ordem(["+", "-"])
-            dc = re.search(r"(?i)(?:^|\s)dc=(\S+)", params)
-            v = (dc.group(1) if dc else comp.value).strip()
             if a is None or b is None:
                 return False
-            si = valor_si(v.lstrip("+-"), "A" if dev == "I" else "V")
-            if si is not None and v.startswith("-"):
-                si = -si
-            # O ngspice também aceita números que o valor_si não lê (5 A sem unidade,
-            # notação científica ou sufixos SPICE). Mas um texto como VDC dá erro na netlist toda.
-            if si is None and not re.fullmatch(r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?[A-Za-z]*", v):
+            v, si = sim_kicad.valor_dc(comp, dev)
+            if si is None:
                 self.r.omitidos[ref] = "valor DC inválido"
                 self.r.avisos.append(f"{ref}: valor DC {v!r} inválido; indica dc= em Sim.Params ou um número no valor da peça.")
                 return True  # peça tratada: não se tenta outro modelo da ficha
-            self.linhas.append(f"{dev}{ref} {a} {b} DC {v if si is None else _num(si)}")
+            self.linhas.append(f"{dev}{ref} {a} {b} DC {v}")
         elif dev in ("SUBCKT", "SPICE") and nome and lib:
             portas = _subckt_portas(caminho, nome) or []
             nos = ordem(portas)
@@ -1055,7 +1040,7 @@ def gerar(nl: Netlist, bib: Biblioteca, amb, rails: dict[str, float] | None = No
     for comp in sorted(nl.components.values(), key=lambda c: c.ref):
         if comp.ref == mcu_ref:
             continue
-        if nao_montado(comp) or (comp.fields.get("Sim.Enable") or "").strip() in ("0", "false", "no"):
+        if nao_montado(comp) or sim_kicad.desativado(comp):
             g.r.omitidos[comp.ref] = "não montado / Sim.Enable=0"
             continue
         if g.sim_kicad(comp):

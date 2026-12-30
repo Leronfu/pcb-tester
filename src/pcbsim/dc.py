@@ -26,7 +26,7 @@ import re
 import threading
 from dataclasses import dataclass, field
 
-from . import pwm
+from . import pwm, sim_kicad
 from .biblioteca import Biblioteca, _natural, nao_montado
 from .board import Ambiente, Aviso
 from .eletrico import (
@@ -35,16 +35,19 @@ from .eletrico import (
     BJT,
     Diode,
     FonteCorrente,
+    FonteDC,
     Mosfet,
     Resistor,
     Source,
+    TOL_V,
     _Ctx,
     _elements,
-    GMIN,
     _gauss,
     _gpio_drive,
+    _sistema,
     _vg,
     correntes_rails,
+    fonte_dc,
     solve,
 )
 from .netlist import Netlist
@@ -75,6 +78,7 @@ class Solucao:
     reles: dict[str, bool] = field(default_factory=dict)  # relé -> fechado (COM–NO)
     i_rails: dict[str, float] = field(default_factory=dict)  # corrente que cada rail dá às peças simuladas (A)
     rth: dict[str, float] = field(default_factory=dict)  # net de GPIO -> resistência de Thévenin vista do pino (Ω)
+    avisos: list[Aviso] = field(default_factory=list)
 
     def tensao(self, net: str) -> float | None:
         return self.nets.get(net)
@@ -94,23 +98,17 @@ class Solucao:
                 for ref, c in sorted(self.componentes.items())
             },
             "convergiu": self.convergiu,
+            "avisos": [a.mensagem for a in self.avisos],
             "reles": dict(sorted(self.reles.items())),
         }
 
 
-def _rth(elementos, nos: list[str], fixos: dict[str, float], ctx: _Ctx, alvos: list[str]) -> dict[str, float]:
+def _rth(elementos, ctx: _Ctx, alvos: list[str]) -> dict[str, float]:
     """Resistência de Thévenin (Ω) vista de cada net de `alvos`, no ponto de funcionamento
     resolvido: a inversa da condutância incremental (jacobiano do Newton-Raphson). Uma net
     só ligada a um LED apagado vê megaohms; uma com pull-up de 10 kΩ, 10 kΩ."""
-    idx = {n: i for i, n in enumerate(nos)}
-    c = _Ctx(idx, fixos, [ctx.v(n) for n in nos])
-    n = len(nos)
-    F = [0.0] * n
-    J = [[0.0] * n for _ in range(n)]
-    for i in range(n):
-        J[i][i] += GMIN
-    for el in elementos:
-        el.stamp(c, F, J)
+    _, J = _sistema(elementos, ctx)
+    idx, n = ctx.idx, len(J)
     out = {}
     for a in alvos:
         e = [0.0] * n
@@ -154,7 +152,8 @@ def _media(partes: list[tuple[float, Solucao]]) -> Solucao:
 
     return Solucao(media([s.nets for s in sols]), media([s.componentes for s in sols]), sols[0].rails, all(s.convergiu for s in sols),
                    i_rails={n: sum(w * s.i_rails.get(n, 0.0) for w, s in partes) for n in {n for s in sols for n in s.i_rails}},
-                   rth={n: max(s.rth.get(n, float("inf")) for s in sols) for n in {n for s in sols for n in s.rth}})
+                   rth={n: max(s.rth.get(n, float("inf")) for s in sols) for n in {n for s in sols for n in s.rth}},
+                   avisos=sols[0].avisos)  # os rails são os mesmos em todas as fases do PWM
 
 
 def _chave(ref: str, el) -> str:
@@ -220,7 +219,10 @@ class PlacaDC:
         cobre = getattr(amb, "origem", "") == "cobre da PCB"
         na_alimentacao = {lig.chave: lig for lig in ligacoes if lig.entrada in rails and lig.saida in rails}
         for comp in nl.components.values():
-            if nao_montado(comp):
+            if nao_montado(comp) or sim_kicad.fonte_dc_desativada(comp):
+                continue
+            if fonte := fonte_dc(comp):
+                placa.elementos[comp.ref] = [fonte]
                 continue
             r = bib.identificar(comp)
             if r is None:
@@ -420,7 +422,8 @@ class PlacaDC:
     def sem_energia(self, fechados: dict[str, bool] | None = None) -> list:
         """As peças como um multímetro as vê, com a placa desligada: também as que estão em série na
         alimentação, os relés em repouso (o contacto NC fechado) e os interruptores como estiverem."""
-        out = [el for ref, els in self.elementos.items() if ref not in self.originais for el in els]
+        out = [el for ref, els in self.elementos.items() if ref not in self.originais
+               for el in els if not isinstance(el, FonteDC)]
         out += [el for els in self.originais.values() for el in els]
         out += self._fechados(fechados or {}, {})
         feitas: set[str] = set()
@@ -499,6 +502,16 @@ class PlacaDC:
         fontes = [Source(f"GPIO{g}", net, v_io * (1 if niveis[g] == "1" else 0), self.drive.get("r", 25.0))
                   for g, net in sorted(self.gpio_net.items()) if niveis.get(g) in ("0", "1") and net not in fixos]
         nets: dict[str, float | None] = {}
+        # Entre dois rails não há nó livre: _ilhas já deixa a fonte de fora.
+        avisos = []
+        for els in self.elementos.values():
+            for el in els:
+                if not isinstance(el, FonteDC) or el.tipo != "V" or el.a not in fixos or el.b not in fixos:
+                    continue
+                v = fixos[el.a] - fixos[el.b]
+                if abs(v - el.valor) > TOL_V:
+                    avisos.append(Aviso("aviso", f"{el.ref}: a fonte de {el.valor:.9g} V fica de fora da solução DC: "
+                                        f"os rails impõem {v:.9g} V entre {el.a} e {el.b}.", [el.ref], "eletrico"))
         ok_total = True
         ctxs: list[_Ctx] = []
         contactos = self._fechados(fechados)
@@ -516,7 +529,7 @@ class PlacaDC:
                 nets[n] = ctx.v(n) if tem_ancora else None
             alvos = [n for n in nos if n in gpio_nets]
             if alvos and tem_ancora:
-                rth.update(_rth(ilha.elementos, nos, fixos, ctx, alvos))
+                rth.update(_rth(ilha.elementos, ctx, alvos))
         # Nets que só ligam a peças que não se simulam (condensadores, CIs, pinos de entrada).
         for comp in self.nl.components.values():
             for p in comp.pins.values():
@@ -528,6 +541,8 @@ class PlacaDC:
         if ok_total:  # um palpite de uma solução que não convergiu estragava as seguintes
             self._palpite.update({n: v for n, v in nets.items() if v is not None})
         ctx_global = _Ctx({}, {**{n: (v or 0.0) for n, v in nets.items()}}, [])
+        for ctx in ctxs:
+            ctx_global.i_fixas.update(ctx.correntes_fontes())
         comps = self._componentes(nets, ctx_global, fontes, energia)
         for el in contactos:  # corrente no botão/interruptor/contacto fechado
             ref = el.ref.split(":")[0]
@@ -546,7 +561,7 @@ class PlacaDC:
                 d = comps.setdefault(ref, {"pinos": {}})
                 d["i_a"], d["p_w"] = icc, d.get("p_w", 0.0) + v * icc
                 i_rails[vcc] = i_rails.get(vcc, 0.0) + icc
-        return Solucao(nets, comps, fixos, ok_total, i_rails=i_rails, rth=rth)
+        return Solucao(nets, comps, fixos, ok_total, i_rails=i_rails, rth=rth, avisos=avisos)
 
     def _componentes(self, nets, c: _Ctx, fontes: list[Source], energia) -> dict[str, dict]:
         out: dict[str, dict] = {}
@@ -562,9 +577,9 @@ class PlacaDC:
                     i = el.corrente(c)
                     p_w += i * i * el.r
                     i_a = i
-                elif isinstance(el, FonteCorrente):
+                elif isinstance(el, (FonteCorrente, FonteDC)):
                     i_a = el.corrente(c)
-                    p_w += i_a * (c.v(el.a) - c.v(el.b))
+                    p_w += max(0.0, i_a * (c.v(el.a) - c.v(el.b)))
                 elif isinstance(el, Diode):
                     i = el.corrente(c)
                     p_w += max(i * (c.v(el.a) - c.v(el.k)), 0.0)

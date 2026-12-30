@@ -124,6 +124,168 @@ def test_valores_si_do_kicad(tmp_path):
     assert "CC2" not in ns.texto and "não consigo ler o valor" in ns.omitidos["C2"]
 
 
+def _placa_com_fonte(dev, valor, pinos="", params="", enable="1", retorno="GND"):
+    from pcbsim.board import Ambiente
+    from pcbsim.netlist import Component, Netlist, Pin
+
+    def terminais(a, b):
+        return {"1": Pin("1", "", a), "2": Pin("2", "", b)}
+
+    fonte = Component("X1", valor, f"Simulation_SPICE:{dev}DC", pins=terminais("/A", retorno),
+                      fields={"Sim.Device": dev, "Sim.Type": "DC", "Sim.Params": params,
+                              "Sim.Pins": pinos, "Sim.Enable": enable})
+    pecas = [fonte, Component("R1", "1k", "Device:R", pins=terminais("/A", "GND"))]
+    if retorno != "GND":
+        pecas.append(Component("R2", "1k", "Device:R", pins=terminais(retorno, "GND")))
+    return Netlist({c.ref: c for c in pecas}), biblioteca.Biblioteca.carregar(), Ambiente(None, [], []), {"GND": 0.0}
+
+
+@pytest.mark.parametrize("dev,valor,params,volts", [
+    ("V", "5", "", 5.0), ("V", "VDC", "dc=-3V3", -3.3), ("V", "2mil", "", 50.8e-6),
+    ("I", "2m", "", -2.0), ("I", "IDC", "dc=250uA", -0.25), ("I", "-2e-3", "", 2.0),
+])
+def test_fonte_do_kicad_na_solucao_dc(dev, valor, params, volts):
+    from pcbsim import dc
+
+    placa = dc.construir(*_placa_com_fonte(dev, valor, params=params))
+    sol = placa.resolver()
+    assert sol.convergiu and sol.tensao("/A") == pytest.approx(volts)
+    assert sol.componentes["X1"]["i_a"] == pytest.approx(-volts / 1000)
+    assert sol.componentes["R1"]["p_w"] == pytest.approx(volts ** 2 / 1000)
+    assert all(el.ref != "X1" for el in placa.sem_energia())
+
+
+@needs_ngspice
+@pytest.mark.parametrize("dev,valor", [("V", "5"), ("I", "2m")])
+@pytest.mark.parametrize("pinos", ["1=+ 2=-", "1=- 2=+"])
+@pytest.mark.parametrize("retorno", ["GND", "/B"])
+def test_fonte_do_kicad_da_o_mesmo_em_dc_e_no_ngspice(dev, valor, pinos, retorno):
+    from pcbsim import dc
+
+    dados = _placa_com_fonte(dev, valor, pinos, retorno=retorno)
+    ns = netlist_spice.gerar(*dados)
+    resultado = spice.Ngspice.carregar().correr(ns.texto, "op")
+    sol = dc.construir(*dados).resolver()
+    assert sol.convergiu and ns.origem["X1"] == "Sim.*"
+    for net in ["/A"] + (["/B"] if retorno != "GND" else []):
+        # No ngspice os 10 GΩ de rshunt em paralelo com 1 kΩ tiram 0,2 µV aos 2 V.
+        assert sol.tensao(net) == pytest.approx(resultado[ns.nos[net]][0], abs=1e-6)
+
+
+@pytest.mark.parametrize("dev", ["V", "I"])
+def test_fonte_do_kicad_desativada(dev):
+    from pcbsim import dc
+
+    dados = _placa_com_fonte(dev, "1m", enable="0")
+    assert "X1" in netlist_spice.gerar(*dados).omitidos
+    placa = dc.construir(*dados)
+    assert "X1" not in placa.elementos and placa.resolver().tensao("/A") == 0
+
+
+def test_fonte_de_tensao_entre_duas_nets_e_corrente_do_rail():
+    from pcbsim import dc
+
+    nl, bib, amb, rails = _placa_com_fonte("V", "2", retorno="/B")
+    # O + da fonte está no rail de 5 V. O outro terminal fica a 3 V, com 3 mA em R2.
+    placa = dc.construir(nl, bib, amb, {**rails, "/A": 5.0})
+    placa.gpio_net[0] = "/B"
+    sol = placa.resolver()
+    assert sol.convergiu and sol.tensao("/B") == pytest.approx(3.0)
+    assert sol.rth["/B"] == pytest.approx(0)
+    assert sol.componentes["X1"]["i_a"] == pytest.approx(0.003)
+    assert sol.i_rails["/A"] == pytest.approx(0.008)  # 5 mA em R1 e 3 mA pela fonte
+
+
+def _led_no_rail(tmp_path, tensao, com_fonte=True):
+    from placas import J, LED, R, ambiente, peca
+    from pcbsim.projeto_sim import ConfigSim
+
+    cfg = ConfigSim(nome="teste", externos=[{"id": "J1", "tipo": "fonte", "conector": "J1.1", "parametros": {"tensao_v": tensao}}])
+    pecas = [J("J1", "+5V"), R("R1", "330", "+5V", "A"), LED("D1", "A", "GND")]
+    if com_fonte:
+        pecas.append(peca("V1", "5", "Simulation_SPICE:VDC", {"1": ("+", "+5V"), "2": ("-", "GND")}, **{"Sim.Device": "V"}))
+    return ambiente(tmp_path, *pecas, cfg=cfg)
+
+
+def test_fonte_de_tensao_em_conflito_com_rails_fixos(tmp_path):
+    amb, sem = _led_no_rail(tmp_path, 5.1), _led_no_rail(tmp_path, 5.1, com_fonte=False)
+    sol = amb.dc.resolver()
+    assert sol.convergiu and sol.tensao("+5V") == pytest.approx(5.1)
+    assert sol.componentes["D1"]["i_a"] > 1e-3
+    assert sol.componentes["D1"]["i_a"] == pytest.approx(sem.dc.resolver().componentes["D1"]["i_a"])
+    assert any(a.refs == ["V1"] and "5 V" in a.mensagem and "5.1 V" in a.mensagem for a in amb.avisos)
+    for tensao in (4.99, 0.0, 5.0):
+        sol = amb.dc.resolver(tensoes={"+5V": tensao})
+        assert sol.convergiu and sol.tensao("+5V") == tensao
+        if tensao == 5.0:
+            assert not sol.avisos
+        else:
+            assert len(sol.avisos) == 1 and f"{tensao:g} V" in sol.avisos[0].mensagem
+
+
+def test_aviso_quando_a_tensao_do_rail_muda(tmp_path):
+    from pcbsim.sim import Preparacao
+
+    sim = Preparacao(_led_no_rail(tmp_path, 5.0), None)
+    eventos = []
+    sim.listeners.append(eventos.append)
+    for v in (4.99, 4.98, 0.0, 5.0, 5.1):
+        sim.energia.tensoes["+5V"] = v
+        sim.passo_circuito()
+        led = next(c for c in sim.snapshot()["perifericos"] if c["ref"] == "D1")
+        assert led["aceso"] == (v > 0)
+    # Um aviso no início de cada conflito, não um por passo do circuito.
+    avisos = [e.dados["motivo"] for e in eventos if e.tipo == "sistema" and e.dados.get("aviso")]
+    assert len(avisos) == 2 and "4.99 V" in avisos[0] and "5.1 V" in avisos[1]
+
+
+@pytest.mark.parametrize("campos", [{}, {"Sim.Enable": "0"}])
+def test_sim_enable_nao_retira_uma_resistencia_da_placa(campos):
+    from placas import R, netlist
+    from pcbsim import dc, eletrico
+    from pcbsim.board import Ambiente
+
+    nl = netlist(R("R1", "1k", "+5V", "M"), R("R2", "1k", "M", "GND", **campos))
+    bib = biblioteca.Biblioteca.carregar()
+    rails = {"+5V": 5.0, "GND": 0.0}
+    sol = dc.construir(nl, bib, Ambiente(None, [], []), rails).resolver()
+    assert sol.convergiu and sol.tensao("M") == pytest.approx(2.5)
+    circ = eletrico._build(nl, bib, ["M"], rails, "", False)
+    ctx, ok = eletrico.solve(circ.elementos, circ.nos, rails)
+    assert ok and ctx.v("M") == pytest.approx(2.5)
+
+
+def test_fonte_dc_no_circuito_do_gpio():
+    from pcbsim import eletrico
+
+    nl, bib, _, rails = _placa_com_fonte("I", "IDC", params="dc=2m", pinos="1=- 2=+")
+    circ = eletrico._build(nl, bib, ["/A"], rails, "", False)
+    ctx, ok = eletrico.solve(circ.elementos, circ.nos, rails)
+    assert ok and ctx.v("/A") == pytest.approx(2.0)
+    assert "X1" not in circ.nao_reconhecidos
+
+
+def test_so_a_fonte_dc_lida_deixa_de_ser_peca_sem_ficha(tmp_path):
+    nl, *_ = _placa_com_fonte("V", "5")
+    amb, *_ = cli._build(nl, tmp_path / "fonte.kicad_sch", False)
+    assert "X1" not in amb.nao_reconhecidas
+    assert not any("sem ficha" in a.mensagem and "X1" in a.mensagem for a in amb.avisos)
+    assert amb.dc.resolver().tensao("/A") == pytest.approx(5)
+    nl.components["X1"].value = "VDC"
+    amb, *_ = cli._build(nl, tmp_path / "fonte.kicad_sch", False)
+    assert "X1" in amb.nao_reconhecidas and "X1" not in amb.dc.elementos
+
+
+@pytest.mark.parametrize("campo,valor", [("Sim.Type", "PULSE"), ("Sim.Pins", "1=+")])
+def test_fonte_transitoria_ou_com_pinos_incompletos_nao_entra_em_dc(campo, valor):
+    from pcbsim import dc
+
+    dados = _placa_com_fonte("V", "5")
+    dados[0].components["X1"].fields[campo] = valor
+    assert "X1" not in dc.construir(*dados).elementos
+    assert "X1" not in netlist_spice.gerar(*dados).origem
+
+
 def _fonte_de_corrente(tipo="DC", params="", pinos="1=+ 2=-"):
     from pcbsim.board import Ambiente
     from pcbsim.netlist import Component, Netlist, Pin

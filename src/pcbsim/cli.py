@@ -310,6 +310,7 @@ def _montar(amb, usada, bib, sch: Path, pcb: Path | None, usar_cobre: bool, cfg)
     amb.avisos += [board.Aviso("aviso", x, [], "config") for x in getattr(cfg, "leitura", None) or []]
     amb.avisos += [board.Aviso("aviso", f"Fichas de peças ignoradas: {x}", [], "config") for x in bib.erros]
     amb.pecas, amb.nao_reconhecidas = bib.relatorio(usada)
+    amb.nao_reconhecidas = [ref for ref in amb.nao_reconhecidas if eletrico.fonte_dc(usada.components[ref]) is None]
     from . import monitores, precarga
 
     amb.perifericos += [p for p in precarga.adc_isolados(usada, amb.mcu, bib) if p.ref not in {q.ref for q in amb.perifericos}]
@@ -356,7 +357,9 @@ def _montar(amb, usada, bib, sch: Path, pcb: Path | None, usar_cobre: bool, cfg)
     amb.avisos += monitores.avisos_tensoes(medem, res.rails)
     projeto_sim.niveis_altos(usada, amb)
     eletrico.apply(amb, usada, bib, res)
-    if not amb.dc.resolver({}).convergiu:
+    sol = amb.dc.resolver({})
+    amb.avisos.extend(sol.avisos)
+    if not sol.convergiu:
         amb.avisos.append(board.Aviso("aviso", "A solução DC da placa não convergiu: as tensões e as correntes do circuito podem estar erradas.", [], "eletrico"))
     if amb.mcu is not None:
         energia.juntar_circuito(amb.energia, amb.dc)
