@@ -550,7 +550,9 @@
     </section>
     <section class="Pagina" id="aba-firmware" hidden>
       <header>
-        <div class="txt"><h3 id="fw-titulo">Firmware</h3><p id="fw-sub"></p></div>
+        <div class="txt"><h3 id="fw-titulo">Firmware</h3><p id="fw-sub"></p><p class="err" id="fw-escolha" role="status"></p></div>
+        <button class="mini" type="button" id="fw-esquecer" title="Voltar ao código do projeto" hidden>Deixar de usar este ficheiro</button>
+        <button class="mini" type="button" id="fw-escolher" title="Correr um .hex, .elf ou .bin que já compilaste" hidden>Escolher firmware…</button>
         <button class="mini" type="button" id="fw-reiniciar" title="Como um toque no botão de reset (EN)" hidden>Reiniciar</button>
       </header>
       <div id="fw-grelha">

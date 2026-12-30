@@ -72,3 +72,31 @@ def test_ler_a_propria_saida_nao_e_conflito(tmp_path):
              "void loop() { digitalWrite(2, !digitalRead(2)); }\n")
     r = pinos_firmware.analisar(tmp_path)
     assert r.direcao(2) == "saida" and r.direcao(4) == "conflito"
+
+
+def test_hal_do_cubemx(tmp_path):
+    core = tmp_path / "Core"
+    core.mkdir()
+    hal = tmp_path / "Drivers" / "STM32G4xx_HAL_Driver"
+    hal.mkdir(parents=True)
+    (hal / "gpio.c").write_text("void f(void) { HAL_GPIO_WritePin(GPIOA, GPIO_PIN_1, 1); }\n")
+    (core / "main.h").write_text("#define LED_Pin GPIO_PIN_5\n#define LED_GPIO_Port GPIOB\n#define JP_Pin GPIO_PIN_8\n#define JP_GPIO_Port GPIOA\n")
+    (core / "main.c").write_text(
+        "static void MX_GPIO_Init(void)\n{\n  GPIO_InitTypeDef GPIO_InitStruct = {0};\n"
+        "  GPIO_InitStruct.Pin = GPIO_PIN_13|GPIO_PIN_14;\n  GPIO_InitStruct.Mode = GPIO_MODE_ANALOG;\n  HAL_GPIO_Init(GPIOC, &GPIO_InitStruct);\n"
+        "  GPIO_InitStruct.Pin = LED_Pin;\n  GPIO_InitStruct.Mode = GPIO_MODE_OUTPUT_PP;\n  HAL_GPIO_Init(LED_GPIO_Port, &GPIO_InitStruct);\n"
+        "  GPIO_InitStruct.Pin = GPIO_PIN_6|JP_Pin;\n  GPIO_InitStruct.Mode = GPIO_MODE_INPUT;\n  HAL_GPIO_Init(JP_GPIO_Port, &GPIO_InitStruct);\n}\n"
+        "void loop(void) { HAL_GPIO_TogglePin(LED_GPIO_Port, LED_Pin); HAL_GPIO_WritePin(portos[i], pinos[i], 1); }\n")
+    (core / "msp.c").write_text(
+        "void HAL_ADC_MspInit(ADC_HandleTypeDef* hadc)\n{\n  GPIO_InitTypeDef G = {0};\n  G.Pin = GPIO_PIN_0;\n  G.Mode = GPIO_MODE_ANALOG;\n"
+        "  HAL_GPIO_Init(GPIOA, &G);\n}\nvoid HAL_UART_MspInit(UART_HandleTypeDef* h)\n{\n  GPIO_InitTypeDef G = {0};\n  G.Pin = GPIO_PIN_9|GPIO_PIN_10;\n"
+        "  G.Mode = GPIO_MODE_AF_PP;\n  G.Alternate = GPIO_AF7_USART1;\n  HAL_GPIO_Init(GPIOA, &G);\n}\n")
+    r = pinos_firmware.analisar(tmp_path, "stm32g4")
+    assert {g: r.direcao(g) for g in r.por_gpio()} == {0: "analogico", 6: "entrada", 8: "entrada", 9: "barramento", 10: "barramento", 21: "saida"}
+    assert len(r.nao_resolvidos) == 1 and "- PB5 [saida]" in r.texto() and "GPIO21" not in r.texto()
+
+
+def test_arduino_num_stm32(tmp_path):
+    (tmp_path / "a.ino").write_text("const int LED = PC13;\nvoid setup() { pinMode(LED, OUTPUT); pinMode(PA_3, INPUT); pinMode(7, OUTPUT); }\n")
+    r = pinos_firmware.analisar(tmp_path, "stm32f4")
+    assert r.direcao(45) == "saida" and r.direcao(3) == "entrada" and len(r.nao_resolvidos) == 1  # o 7 muda de placa para placa

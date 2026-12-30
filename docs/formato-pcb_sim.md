@@ -36,7 +36,7 @@ ligacoes = "cobre"                         # "cobre" (como vai ser fabricada) ou
 [firmware]
 pasta = "firmware"                         # pasta com o platformio.ini
 env = "esp32dev"                           # opcional: ambiente do PlatformIO
-flash = ""                                 # opcional: imagem de flash já pronta
+flash = ""                                 # opcional: firmware já compilado, usado em vez da pasta (ESP32: a imagem de flash; STM32: .hex, .elf ou .bin)
 # Também pode ser a pasta de um sketch do Arduino (X/X.ino): o pcbsim compila-o com o
 # arduino-cli para .pcbsim/arduino, e o "env" passa a ser o FQBN (por omissão, o da
 # família do MCU; no ESP32-S3 com o USB CDC on boot ligado, e o Serial sai pelo USB-Serial-JTAG simulado. Com um QEMU sem esse patch, o pcbsim desliga o CDC e o Serial vai para a UART0).

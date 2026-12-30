@@ -13,6 +13,8 @@ import pytest
 
 from pcbsim import board, renode
 from pcbsim.netlist import Component, Netlist, Pin
+from pcbsim.qemu import QemuError
+from placas import J, LED, R, ambiente, mensagens, peca
 
 
 class _RenodeFalso:
@@ -278,3 +280,108 @@ def test_dois_nucleos_no_renode_a_serio():
             assert len(t) >= 3 and t[1] - t[0] == pytest.approx(0.25, abs=0.01)
     finally:
         r.stop()
+
+
+# --- STM32G4 e firmware já compilado --------------------------------------------------------------
+
+# scripts/teste-renode-g4/blink.s: HSE de 8 MHz, PLL a 170 MHz, SysTick de 1 ms, o PB5 muda a cada 100 ms.
+BLINK_G4 = bytes.fromhex(
+    "005000200900000811481249016002689203fcd5104ac2601049016002689201fcd5032282600e4b0e495960052119600d4c4ff48061216064251a68"
+    "d203fcd5013dfad1626920214a406261f4e700000010024000010100135500010001010110e000e00f98020000040048"
+)
+
+
+def _hex_intel(dados: bytes, base: int = 0x08000000) -> str:
+    linha = lambda b: ":" + (b + bytes([-sum(b) & 0xFF])).hex().upper()  # noqa: E731
+    out = [linha(bytes([2, 0, 0, 4]) + (base >> 16).to_bytes(2, "big"))]
+    out += [linha(bytes([len(dados[i:i + 16])]) + i.to_bytes(2, "big") + b"\0" + dados[i:i + 16]) for i in range(0, len(dados), 16)]
+    return "\n".join([*out, ":00000001FF"]) + "\n"
+
+
+def test_firmware_ja_compilado(tmp_path):
+    f = tmp_path / "placa.hex"
+    bom = _hex_intel(BLINK_G4)
+    f.write_text(bom)
+    assert renode.ver_firmware(f) == "hex"
+    (tmp_path / "placa.bin").write_bytes(BLINK_G4)
+    assert renode.ver_firmware(tmp_path / "placa.bin") == "bin"
+    (tmp_path / "placa.elf").write_bytes(b"\x7fELF....")
+    assert renode.ver_firmware(tmp_path / "placa.elf") == "elf"
+    linhas = bom.splitlines()
+    for texto, porque in (("\n".join(linhas[:-1]), "cortado"), (bom.replace(linhas[2], linhas[2][:-1] + ("0" if linhas[2][-1] != "0" else "1")), "linha 3"),
+                          (_hex_intel(BLINK_G4, 0x20000000), "tabela de vetores"), (_hex_intel(b"\xff" * 64), "tabela de vetores")):
+        f.write_text(texto)
+        with pytest.raises(QemuError, match=porque):
+            renode.ver_firmware(f)
+    # Um caminho com espaços vai por uma cópia: o monitor do Renode parte-o neles.
+    com_espaco = tmp_path / "a minha placa.hex"
+    com_espaco.write_text(bom)
+    r = renode.RenodeRunner(com_espaco, "stm32g4", [21], renode=["renode"])
+    cmd = r._cmd_firmware()
+    assert cmd.startswith("sysbus LoadHEX @") and cmd.count(" ") == 2 and Path(cmd.split("@")[1]).read_text() == bom and r._vetores == 0x08000000
+
+
+def test_g4_relogio_do_rcc_e_adc():
+    falso = _RenodeFalso(uarts=("usart1",))
+    r = _runner(falso, [21, 0, 4], familia="stm32g4")  # PB5, PA0, PA4
+    r.hse_hz = 16_000_000
+    try:
+        r.adc_inicial = {0: 1.65}
+        r._configurar()
+        repl = r._dir / "stm32g4.repl"
+        assert "HSE = 16000000" in repl.read_text() and f"machine LoadPlatformDescription @{repl}" in falso.cmds
+        assert "sysbus.adc1 SetVoltage 1650000 1" in falso.cmds and "sysbus.adc2 SetVoltage 1650000 1" in falso.cmds  # o PA0 vai aos dois
+        for o, hz in ((0x3E4, 170_000_000), (0x3E8, 85_000_000), (0x3EC, 170_000_000)):
+            falso.mem[renode.RCC_NOSSO + o] = hz
+        r.avancar()
+        assert r.relogio_hz == 170_000_000 and "sysbus.nvic Frequency 170000000" in falso.cmds
+        assert "sysbus.timer2 Frequency 85000000" in falso.cmds and "sysbus.timer16 Frequency 170000000" in falso.cmds
+        n = len(falso.cmds)
+        r.set_adc({0: 1.65, 4: 1.1})  # o PA4 só existe no ADC2
+        assert falso.cmds[n:] == ["sysbus.adc2 SetVoltage 1100000 17"]
+        falso.mem[0x48000400], falso.mem[0x48000414] = 1 << 10, 1 << 5
+        r.avancar()
+        assert r.tracker.state.is_output(21) and r.tracker.state.level(21) == 1
+    finally:
+        r.stop()
+
+
+def _placa_g4(tmp_path, valor):
+    """STM32G431 com um LED no PB5, um divisor no PA0 e (com `valor`) um cristal no PF0."""
+    u = peca("U1", "STM32G431RBT6", "x:STM32G431RBT6", {"1": ("VDD", "+3V3"), "2": ("VSS", "GND"), "3": ("PB5", "LED"), "4": ("PA0", "NTC"), "5": ("PF0", "OSC")})
+    y = [peca("Y1", valor, "Device:Crystal", {"1": ("1", "OSC"), "2": ("2", "OSC2")})] if valor else []
+    return ambiente(tmp_path, J("J1", "+3V3"), u, *y, R("R1", "330", "LED", "N1"), LED("D1", "N1", "GND"), R("R2", "10k", "+3V3", "NTC"), R("R3", "10k", "NTC", "GND"))
+
+
+@pytest.mark.parametrize("valor, hz, avisa", [("8MHz", 8_000_000, False), ("16 MHz", 16_000_000, False), ("ABM8", None, True), ("", 0, False)])
+def test_cristal_do_g4(tmp_path, valor, hz, avisa):
+    amb = _placa_g4(tmp_path, valor)
+    assert amb.mcu.familia == "stm32g4" and amb.mcu.corre and renode.hse_da_placa(amb) == hz
+    assert any("não diz a frequência" in m for m in mensagens(amb, "aviso")) == avisa
+
+
+@pytest.mark.skipif(renode.encontrar() is None, reason="sem o Renode")
+def test_g4_no_renode_a_serio(tmp_path):
+    """Um .hex a correr na placa: o PLL a 170 MHz dá o SysTick certo, o LED pisca e o divisor chega ao ADC."""
+    from pcbsim.sim import Simulacao
+
+    f = tmp_path / "blink.hex"
+    f.write_text(_hex_intel(BLINK_G4))
+    mud = []
+    sim = Simulacao(_placa_g4(tmp_path, "8MHz"), f, passo_s=0.001, circuito_spice=False)
+    sim.limitar(0.65)
+    sim.start()
+    ao_mudar = sim.runner.tracker.on_change
+    sim.runner.tracker.on_change = lambda st, g, n: (mud.append((sim.runner.t_virtual, g, n)), ao_mudar(st, g, n))
+    try:
+        fim = time.monotonic() + 60
+        while sim.tempo() < 0.649 and time.monotonic() < fim:
+            time.sleep(0.05)
+        r = sim.runner
+        assert r.relogio_hz == 170_000_000 and r._passo_junto and r._adc_enviado[("adc1", 1)] == "sysbus.adc1 SetVoltage 1650000 1"
+        t = [x for x, g, _ in mud if g == 21][-5:]
+        assert len(t) == 5 and [b - a for a, b in zip(t, t[1:])] == pytest.approx([0.1] * 4, abs=0.0015)
+        led = next(c for c in sim.snapshot()["perifericos"] if c["ref"] == "D1")
+        assert led["transicoes"] >= 5
+    finally:
+        sim.stop()

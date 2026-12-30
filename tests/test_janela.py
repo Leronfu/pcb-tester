@@ -18,7 +18,7 @@ from pathlib import Path
 
 import pytest
 
-from pcbsim import cli, espaco, firmware, inicio, janela, projeto_sim, qemu, server, sim
+from pcbsim import cli, espaco, estado_firmware, firmware, inicio, janela, projeto_sim, qemu, server, sim
 from pcbsim.sim import Preparacao, Simulacao
 
 EX = Path(__file__).resolve().parent.parent / "examples"
@@ -352,6 +352,40 @@ def test_stm32_na_janela_nao_pede_o_qemu(estacao, app, falsos, monkeypatch):
     app.simular()
     assert _esperar(lambda: app.fase == "simular")
     assert falsos["chamadas"] == 1
+
+
+def test_escolher_firmware_ja_compilado(estacao, app, falsos, webview_falso, monkeypatch, tmp_path):
+    """Um .hex escolhido na janela fica no .pcb_sim, corre sem compilar e deixa-se de usar."""
+    monkeypatch.setattr(janela.renode, "encontrar", lambda: "/bin/true")
+    api = janela.Api(app, inicio.Estado())
+    api._win = w = _JanelaFalsa("x")
+    assert "erro" in api.escolher_firmware()  # nenhum projeto aberto
+    app.abrir(estacao)
+    fw = tmp_path / "compilado" / "placa.bin"
+    fw.parent.mkdir()
+    fw.write_bytes(bytes.fromhex("0050002009000008") + b"\0" * 32)
+    w.dialogo = (str(fw),)
+    assert "STM32" in api.escolher_firmware()["erro"]  # um ESP32 compila-se
+    app.projeto.editor.amb.mcu.familia = "stm32f4"
+    mau = fw.with_name("mau.bin")
+    mau.write_bytes(b"\xff" * 40)
+    w.dialogo = (str(mau),)
+    antes = estacao.read_text(encoding="utf-8")
+    assert "tabela de vetores" in api.escolher_firmware()["erro"] and estacao.read_text(encoding="utf-8") == antes
+    w.dialogo = None
+    assert api.escolher_firmware() == {}  # cancelado
+    w.dialogo = (str(fw),)
+    # O .pcb_sim do exemplo está na pasta do KiCad: só se lê.
+    assert "não grava" in api.escolher_firmware()["nota"] and estacao.read_text(encoding="utf-8") == antes
+    monkeypatch.setattr(janela.espaco, "_dentro", lambda *a: False)
+    assert api.escolher_firmware() == {"ok": True, "nota": ""}
+    assert 'flash = "../compilado/placa.bin"' in estacao.read_text(encoding="utf-8") and not app.projeto.mudou()
+    app.simular()
+    assert _esperar(lambda: app.fase == "simular")
+    assert falsos["chamadas"] == 0 and Path(app.sim.flash_image) == fw  # não se compilou nada
+    assert estado_firmware.calcular(app.sim, app.projeto.fw, server._imagem(app.projeto))["fonte"] == "placa.bin"
+    assert api.esquecer_firmware()["ok"] and "flash" not in estacao.read_text(encoding="utf-8")
+    assert _esperar(lambda: app.fase == "simular") and falsos["chamadas"] == 1  # volta ao código e recomeça
 
 
 # ---------------------------------------------------------------------------

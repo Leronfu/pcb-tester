@@ -1,0 +1,300 @@
+// STM32G4 para o Renode (o Renode 1.17.1 não traz nenhuma .repl desta família). Feita para o STM32G431/G441 com o RM0440
+// (endereços, interrupções, pedidos do DMAMUX) e o DS12589. Os outros G4 têm os mesmos periféricos nos mesmos
+// endereços; o que só eles têm (ADC3 a ADC5, TIM5, TIM20, FDCAN2 e 3, SPI4, DMA de 8 canais) não está cá.
+// O renode.py copia-a para a pasta da corrida e troca HSE_HZ pela frequência do cristal da placa (0 = sem HSE).
+//
+// O que não é como no chip: os modelos do SPI, do FDCAN e do ADC são os do STM32L5 (mesmos registos); a CCM não se vê
+// a seguir à SRAM; os timers contam ao relógio do RCC, que o renode.py acompanha, mas os canais de comparação não.
+
+nvic: IRQControllers.NVIC @ sysbus 0xE000E000
+    priorityMask: 0xF0
+    systickFrequency: 16000000
+    IRQ -> cpu@0
+
+cpu: CPU.CortexM @ sysbus
+    cpuType: "cortex-m4f"
+    nvic: nvic
+
+dwt: Miscellaneous.DWT @ sysbus 0xE0001000
+    frequency: 16000000
+
+// O maior dos G4 (512 KB de flash, 128 KB de RAM): um firmware que não caiba no chip da placa não dá erro aqui.
+flash: Memory.MappedMemory @ sysbus 0x08000000
+    size: 0x80000
+
+sram: Memory.MappedMemory @ sysbus 0x20000000
+    size: 0x20000
+
+ccm: Memory.MappedMemory @ sysbus 0x10000000
+    size: 0x8000
+
+// ROM do sistema: identificador único, calibrações do VREFINT e do sensor de temperatura (a zero)
+rom: Memory.MappedMemory @ sysbus 0x1FFF0000
+    size: 0x8000
+
+exti: IRQControllers.STM32F4_EXTI @ sysbus 0x40010400
+    numberOfOutputLines: 24
+    [0-4] -> nvic@[6-10]
+    [5-9] -> nvicInput23@[0-4]
+    [10-15] -> nvicInput40@[0-5]
+
+nvicInput23: Miscellaneous.CombinedInput @ none
+    numberOfInputs: 5
+    -> nvic@23
+
+nvicInput40: Miscellaneous.CombinedInput @ none
+    numberOfInputs: 6
+    -> nvic@40
+
+gpioPortA: GPIOPort.STM32_GPIOPort @ sysbus <0x48000000, +0x400>
+    modeResetValue: 0xABFFFFFF
+    outputSpeedResetValue: 0x0C000000
+    pullUpPullDownResetValue: 0x64000000
+    numberOfAFs: 16
+    [0-15] -> exti@[0-15]
+
+gpioPortB: GPIOPort.STM32_GPIOPort @ sysbus <0x48000400, +0x400>
+    modeResetValue: 0xFFFFFEBF
+    outputSpeedResetValue: 0x000000C0
+    pullUpPullDownResetValue: 0x00000100
+    numberOfAFs: 16
+    [0-15] -> exti@[0-15]
+
+gpioPortC: GPIOPort.STM32_GPIOPort @ sysbus <0x48000800, +0x400>
+    modeResetValue: 0xFFFFFFFF
+    numberOfAFs: 16
+    [0-15] -> exti@[0-15]
+
+gpioPortD: GPIOPort.STM32_GPIOPort @ sysbus <0x48000c00, +0x400>
+    modeResetValue: 0xFFFFFFFF
+    numberOfAFs: 16
+    [0-15] -> exti@[0-15]
+
+gpioPortE: GPIOPort.STM32_GPIOPort @ sysbus <0x48001000, +0x400>
+    modeResetValue: 0xFFFFFFFF
+    numberOfAFs: 16
+    [0-15] -> exti@[0-15]
+
+gpioPortF: GPIOPort.STM32_GPIOPort @ sysbus <0x48001400, +0x400>
+    modeResetValue: 0xFFFFFFFF
+    numberOfAFs: 16
+    [0-15] -> exti@[0-15]
+
+gpioPortG: GPIOPort.STM32_GPIOPort @ sysbus <0x48001800, +0x400>
+    modeResetValue: 0xFFFFFFFF
+    numberOfAFs: 16
+    [0-15] -> exti@[0-15]
+
+usart1: UART.STM32F7_USART @ sysbus 0x40013800
+    frequency: 16000000
+    IRQ -> nvic@37
+
+usart2: UART.STM32F7_USART @ sysbus 0x40004400
+    frequency: 16000000
+    IRQ -> nvic@38
+
+usart3: UART.STM32F7_USART @ sysbus 0x40004800
+    frequency: 16000000
+    IRQ -> nvic@39
+
+uart4: UART.STM32F7_USART @ sysbus 0x40004c00
+    frequency: 16000000
+    IRQ -> nvic@52
+
+lpuart1: UART.STM32F7_USART @ sysbus 0x40008000
+    frequency: 16000000
+    IRQ -> nvic@91
+
+dma1: DMA.STM32LDMA @ sysbus 0x40020000
+    [0-5] -> nvic@[11-16]
+
+dma2: DMA.STM32LDMA @ sysbus 0x40020400
+    [0-5] -> nvic@[56-60, 97]
+
+dmamux: Miscellaneous.STM32_DMAMUX @ sysbus 0x40020800
+    numberOfInputRequestChannels: 115
+    numberOfOutputRequestChannels: 16
+    numberOfRequestGeneratorChannels: 4
+    [0-7] -> dma1@[0-7]
+    [8-15] -> dma2@[0-7]
+
+spi1: SPI.STM32SPI @ sysbus 0x40013000
+    series: STM32Series.L5
+    IRQ -> nvic@35
+    DMAReceive -> dmamux@10
+    DMASend -> dmamux@11
+
+spi2: SPI.STM32SPI @ sysbus 0x40003800
+    series: STM32Series.L5
+    IRQ -> nvic@36
+    DMAReceive -> dmamux@12
+    DMASend -> dmamux@13
+
+spi3: SPI.STM32SPI @ sysbus 0x40003c00
+    series: STM32Series.L5
+    IRQ -> nvic@51
+    DMAReceive -> dmamux@14
+    DMASend -> dmamux@15
+
+i2c1: I2C.STM32F7_I2C @ sysbus 0x40005400
+    EventInterrupt -> nvic@31
+    ErrorInterrupt -> nvic@32
+
+i2c2: I2C.STM32F7_I2C @ sysbus 0x40005800
+    EventInterrupt -> nvic@33
+    ErrorInterrupt -> nvic@34
+
+i2c3: I2C.STM32F7_I2C @ sysbus 0x40007800
+    EventInterrupt -> nvic@92
+    ErrorInterrupt -> nvic@93
+
+timer1: Timers.STM32_Timer @ sysbus 0x40012c00
+    BreakInterrupt -> nvic@24
+    UpdateInterrupt -> nvic@25
+    [TriggerInterrupt, CommutationInterrupt] -> nvic@[26, 26]
+    CaptureCompareInterrupt -> nvic@27
+    frequency: 16000000
+    initialLimit: 0xFFFF
+
+timer8: Timers.STM32_Timer @ sysbus 0x40013400
+    BreakInterrupt -> nvic@43
+    UpdateInterrupt -> nvic@44
+    [TriggerInterrupt, CommutationInterrupt] -> nvic@[45, 45]
+    CaptureCompareInterrupt -> nvic@46
+    frequency: 16000000
+    initialLimit: 0xFFFF
+
+timer2: Timers.STM32_Timer @ sysbus 0x40000000
+    -> nvic@28
+    frequency: 16000000
+    initialLimit: 0xFFFFFFFF
+
+timer3: Timers.STM32_Timer @ sysbus 0x40000400
+    -> nvic@29
+    frequency: 16000000
+    initialLimit: 0xFFFF
+
+timer4: Timers.STM32_Timer @ sysbus 0x40000800
+    -> nvic@30
+    frequency: 16000000
+    initialLimit: 0xFFFF
+
+timer6: Timers.STM32_Timer @ sysbus 0x40001000
+    -> nvic@54
+    frequency: 16000000
+    initialLimit: 0xFFFF
+
+timer7: Timers.STM32_Timer @ sysbus 0x40001400
+    -> nvic@55
+    frequency: 16000000
+    initialLimit: 0xFFFF
+
+timer15: Timers.STM32_Timer @ sysbus 0x40014000
+    -> nvic@24
+    frequency: 16000000
+    initialLimit: 0xFFFF
+
+timer16: Timers.STM32_Timer @ sysbus <0x40014400, +0x50>
+    -> nvic@25
+    frequency: 16000000
+    initialLimit: 0xFFFF
+
+timer17: Timers.STM32_Timer @ sysbus 0x40014800
+    -> nvic@26
+    frequency: 16000000
+    initialLimit: 0xFFFF
+
+// Cada ADC só com os seus registos: os comuns (CCR) são memória
+adc1: Analog.STM32L5_ADC @ sysbus <0x50000000, +0x100>
+    referenceVoltage: 3.3
+    externalEventFrequency: 1000
+    IRQ -> nvicInput18@0
+
+adc2: Analog.STM32L5_ADC @ sysbus <0x50000100, +0x100>
+    referenceVoltage: 3.3
+    externalEventFrequency: 1000
+    IRQ -> nvicInput18@1
+
+nvicInput18: Miscellaneous.CombinedInput @ none
+    numberOfInputs: 2
+    -> nvic@18
+
+adcComum: Memory.ArrayMemory @ sysbus 0x50000300
+    size: 0x100
+
+fdcanRam: Memory.ArrayMemory @ sysbus 0x4000A400
+    size: 0x400
+
+fdcan1: CAN.STM32_FDCAN @ sysbus 0x40006400
+    series: .L5
+    messageRam: fdcanRam
+    Int0 -> nvic@21
+    Int1 -> nvic@22
+
+iwdg: Timers.STM32_IndependentWatchdog @ sysbus 0x40003000
+    frequency: 32000
+
+crc: CRC.STM32_CRC @ sysbus 0x40023000
+    series: STM32Series.F0
+
+// Registos sem efeito na simulação: guardam o que se lá escreve
+pwr: Memory.ArrayMemory @ sysbus 0x40007000
+    size: 0x400
+
+syscfg: Memory.ArrayMemory @ sysbus 0x40010000
+    size: 0x200
+
+flashRegistos: Memory.ArrayMemory @ sysbus 0x40022000
+    size: 0x400
+
+dbgmcu: Memory.ArrayMemory @ sysbus 0xE0042000
+    size: 0x400
+
+// TIM16 a partir do offset 0x50 (AF1, AF2, TISEL). O 0x7C é nosso: a contagem da medida do HSE (ver renode.HSE_NO_TIM16)
+tim16Extra: Memory.ArrayMemory @ sysbus 0x40014450
+    size: 0x30
+
+// RCC: cada oscilador fica pronto logo que se liga (o HSE só se a placa o tiver) e o SWS segue o SW. Do 0x3E0 em
+// diante são registos nossos, para o renode.py: SYSCLK, HCLK, relógio dos timers do APB1 e do APB2 e o HSE, em Hz.
+rcc: Python.PythonPeripheral @ sysbus 0x40021000
+    size: 0x400
+    initable: true
+    script: '''
+HSE = HSE_HZ
+
+def ler(o):
+    v = m.get(o, 0)
+    if o == 0x0:
+        for liga, pronto in ((8, 10), (16, 17), (24, 25)):
+            ok = (v >> liga) & 1 and (liga != 16 or HSE > 0)
+            v = (v & ~(1 << pronto)) | ((1 << pronto) if ok else 0)
+    elif o == 0x8:
+        v = (v & ~0xC) | ((v & 3) << 2)
+    elif o in (0x90, 0x94, 0x98):
+        v = (v & ~2) | ((v & 1) << 1)
+    return v
+
+def relogios():
+    cfgr, pll = m.get(0x8, 0), m.get(0xC, 0)
+    sw = cfgr & 3
+    if sw == 3:
+        fonte = {2: 16000000, 3: HSE}.get(pll & 3, 0)
+        sysclk = fonte // (((pll >> 4) & 15) + 1) * ((pll >> 8) & 127) // (2 * ((pll >> 25) & 3) + 2)
+    else:
+        sysclk = HSE if sw == 2 else 16000000
+    h = (cfgr >> 4) & 15
+    hclk = sysclk // ({8: 2, 9: 4, 10: 8, 11: 16, 12: 64, 13: 128, 14: 256, 15: 512}.get(h, 1))
+    out = [sysclk, hclk]
+    for p in ((cfgr >> 8) & 7, (cfgr >> 11) & 7):
+        out.append(hclk if p < 4 else 2 * hclk // (2 << (p - 4)))
+    return out + [HSE]
+
+if request.IsInit:
+    m = {0x0: 0x500, 0x8: 0x5, 0xC: 0x1000}
+elif request.IsWrite:
+    m[request.Offset] = request.Value
+elif 0x3E0 <= request.Offset < 0x3F4:
+    request.Value = relogios()[(request.Offset - 0x3E0) // 4]
+else:
+    request.Value = ler(request.Offset)
+'''

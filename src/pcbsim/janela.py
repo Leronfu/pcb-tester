@@ -232,6 +232,37 @@ class Aplicacao:
         if sim is not None:
             sim.reconfigurar(copia)
 
+    def usar_firmware(self, ficheiro: str | Path | None) -> dict:
+        """Passa a correr um firmware de STM32 já compilado (.hex, .elf ou .bin); None volta ao código do projeto. Fica no
+        .pcb_sim, menos quando ele está numa pasta que só se lê (KiCad ou firmware) ou mudou no disco: aí vale só enquanto o
+        projeto estiver aberto e a resposta traz uma `nota`. A correr, a simulação recomeça com ele."""
+        with self.lock:
+            p, a_simular = self.projeto, self.fase in ("a compilar", "simular")
+        if p is None or p.editor.amb.mcu is None or not renode.e_stm32(p.editor.amb.mcu.familia) or not p.editor.amb.mcu.corre:
+            raise ErroJanela("só se escolhe um firmware já compilado para um STM32 que o NeoSim corra")
+        if ficheiro is not None:
+            renode.ver_firmware(ficheiro)
+        ed, nota = p.editor, ""
+        with ed.lock:
+            cfg = ed.cfg
+            cfg.flash = projeto_sim._rel(Path(ficheiro).resolve(), cfg.pasta.resolve()) if ficheiro is not None else ""
+            p.flash = None  # o do --flash deixa de valer
+            origens = [p.sch.parent, cfg.pcb_path.parent if cfg.pcb else None, p.fw]
+            if not (cfg.caminho and cfg.caminho.exists()):
+                nota = "O projeto ainda não tem um ficheiro .pcb_sim: a escolha vale enquanto ele estiver aberto."
+            elif any(o is not None and espaco._dentro(cfg.pasta, Path(o)) for o in origens):
+                nota = "O .pcb_sim está na pasta do KiCad ou do firmware, onde o NeoSim não grava: a escolha vale enquanto o projeto estiver aberto."
+            elif cli.versao(cfg.caminho) != ed.lido:
+                nota = "O .pcb_sim mudou no disco, por isso não o gravei: a escolha vale enquanto o projeto estiver aberto."
+            else:
+                projeto_sim.guardar(cfg)
+                ed.lido = cli.versao(cfg.caminho)
+                p.gravado(projeto_sim.EXTENSAO)
+        if a_simular:
+            self.preparar()
+            self.simular()
+        return {"ok": True, "nota": nota}
+
     def mudar_fase(self, fase: str) -> dict:
         """POST /fase: "preparar" ou "simular" (compila e arranca o QEMU)."""
         try:
@@ -461,7 +492,7 @@ class Aplicacao:
             elif (exe := qemu.find_qemu()) is None:
                 raise ErroJanela("falta o QEMU da Espressif: corre `pcbsim instalar-qemu --compilar` no Terminal")
             if imagem is not None:
-                self._log(g, f"Imagem de flash: {imagem}")
+                self._log(g, f"Firmware já compilado: {imagem}" if exe is None else f"Imagem de flash: {imagem}")
             self._arrancar(g, p, imagem or self._compilado(g, p, fw), exe)
         except _Cancelado:
             return
@@ -582,6 +613,30 @@ class Api(inicio.Api):
         if not r:
             return ""
         return r if isinstance(r, str) else r[0]
+
+    def escolher_firmware(self) -> dict:
+        """Escolhe um firmware de STM32 já compilado (o que o STM32CubeIDE ou o Keil geram) e passa a corrê-lo."""
+        import webview
+
+        p = self._app.projeto
+        if p is None:
+            return {"erro": "não há nenhum projeto aberto"}
+        atual = p.cfg.flash_path if p.cfg.flash else None
+        pasta = atual.parent if atual is not None and atual.parent.is_dir() else p.fw if p.fw is not None and Path(p.fw).is_dir() else p.cfg.pasta
+        r = self._win.create_file_dialog(webview.OPEN_DIALOG, directory=str(pasta), file_types=("Firmware (*.hex;*.elf;*.bin)", "Todos os ficheiros (*.*)"))
+        if not r:
+            return {}
+        return self._usar_firmware(r if isinstance(r, str) else r[0])
+
+    def esquecer_firmware(self) -> dict:
+        """Deixa de usar o firmware escolhido: volta a compilar o código do projeto, se houver."""
+        return self._usar_firmware(None)
+
+    def _usar_firmware(self, ficheiro: str | None) -> dict:
+        try:
+            return self._app.usar_firmware(ficheiro)
+        except Exception as e:  # noqa: BLE001 — mostrar na janela
+            return {"erro": inicio._mensagem(e)}
 
     def importar_modelo3d(self, ref: str) -> dict:
         """Escolhe um modelo STEP ou VRML para o componente `ref` e guarda-o na biblioteca

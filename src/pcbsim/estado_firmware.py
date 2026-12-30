@@ -14,7 +14,7 @@ from .dc import _STRAPPING, _natural
 
 PAPEIS = {"saida": "saída", "pwm": "PWM", "entrada": "entrada", "interrupcao": "interrupção", "analogico": "analógica",
           "i2c_sda": "SDA", "i2c_scl": "SCL", "uart_tx": "TX", "uart_rx": "RX", "can_tx": "TX do CAN", "can_rx": "RX do CAN",
-          "spi_sck": "SCK", "spi_miso": "MISO", "spi_mosi": "MOSI", "spi_cs": "CS"}
+          "spi_sck": "SCK", "spi_miso": "MISO", "spi_mosi": "MOSI", "spi_cs": "CS", "periferico": "periférico"}
 SERIE = {"esp32": {1: "TX da porta série", 3: "RX da porta série"}, "esp32s3": {43: "TX da porta série", 44: "RX da porta série"}}
 
 _lidos: dict[tuple[str, str], tuple[tuple, pinos_firmware.Resultado]] = {}  # (pasta, família) -> (versão dos ficheiros, usos)
@@ -120,8 +120,10 @@ def _provas(sim, corre: bool) -> list[dict]:
     return out
 
 
-def calcular(sim, pasta: Path | None = None) -> dict | None:
-    """O estado do MCU da `Simulacao` (ou da `Preparacao`), ou None sem placa. `pasta`: a do firmware."""
+def calcular(sim, pasta: Path | None = None, imagem: str | Path | None = None) -> dict | None:
+    """O estado do MCU da `Simulacao` (ou da `Preparacao`), ou None sem placa. `pasta`: a do código do firmware;
+    `imagem`: o firmware já compilado que se usa em vez dela."""
+    from .renode import e_stm32
     from .sim import Preparacao
 
     amb = sim.ambiente
@@ -136,8 +138,10 @@ def calcular(sim, pasta: Path | None = None) -> dict | None:
     corre = sim.runner.running() and not parado and not sim.sem_firmware
     if sim.sem_firmware:
         estado, titulo, motivo = "sem_firmware", f"O {chip} está sem firmware", "Os pinos dele põem-se à mão em Periféricos: 0, 1 ou solto."
+        if e_stm32(mcu.familia) and mcu.corre:
+            motivo += " Para o correr, escolhe o .hex ou o .elf que compilaste."
     elif isinstance(sim, Preparacao):
-        estado, titulo, motivo = "por_arrancar", "O firmware ainda não corre", "Carrega em Simular placa para o compilar e arrancar."
+        estado, titulo, motivo = "por_arrancar", "O firmware ainda não corre", "Carrega em Simular placa para o arrancar." if imagem else "Carrega em Simular placa para o compilar e arrancar."
     elif parado:
         estado, titulo, motivo = "parado", f"O {chip} está parado", parado
     elif not corre:
@@ -147,7 +151,8 @@ def calcular(sim, pasta: Path | None = None) -> dict | None:
     usos = _usos(pasta, mcu.familia)
     return {
         "estado": estado, "titulo": titulo, "motivo": motivo, "mcu": mcu.ref, "chip": chip, "modelo": mcu.modelo,
-        "fonte": f"{Path(pasta).name}/, {usos.ficheiros} ficheiro(s) de código" if usos is not None else "",
+        "fonte": Path(imagem).name if imagem else f"{Path(pasta).name}/, {usos.ficheiros} ficheiro(s) de código" if usos is not None else "",
+        "imagem": Path(imagem).name if imagem else "", "escolher": e_stm32(mcu.familia) and mcu.corre,
         "pinos": _pinos(sim, usos), "total": len(set(mcu.gpio_por_pino.values())), "com_codigo": usos is not None,
         "por_resolver": len(usos.nao_resolvidos) if usos is not None else 0,
         "provas": _provas(sim, corre), "reiniciar": corre,

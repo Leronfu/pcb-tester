@@ -39,12 +39,12 @@ FAMILIAS = {
 }
 # STM32 (no Renode, `renode.py`): GPIO = porto·16 + pino (PA0 = 0, PB0 = 16, PC13 = 45).
 # Nenhum pino é só de entrada; o arranque escolhe-se pelo BOOT0, que não é um GPIO.
-for _f in ("stm32f0", "stm32f1", "stm32f4", "stm32f7", "stm32g0", "stm32h7", "stm32h745", "stm32l0", "stm32l1", "stm32l5"):
+for _f in ("stm32f0", "stm32f1", "stm32f4", "stm32f7", "stm32g0", "stm32g4", "stm32h7", "stm32h745", "stm32l0", "stm32l1", "stm32l5"):
     FAMILIAS[_f] = {"so_entrada": (), "strapping": (), "maquina": "renode"}
-# Série do MPN (STM32F407 -> F4) -> família do pcbsim. As outras séries (F2, F3, G4, L4,
+# Série do MPN (STM32F407 -> F4) -> família do pcbsim. As outras séries (F2, F3, L4,
 # U5, WB...) e os de dois núcleos WL5x/MP1 ainda não correm firmware. O H745/H747/H755/H757
 # (Cortex-M7 + Cortex-M4) é a família "stm32h745": dois ELF, um por núcleo (`renode.py`).
-_SERIES_STM32 = {"F0": "stm32f0", "F1": "stm32f1", "F4": "stm32f4", "F7": "stm32f7", "G0": "stm32g0",
+_SERIES_STM32 = {"F0": "stm32f0", "F1": "stm32f1", "F4": "stm32f4", "F7": "stm32f7", "G0": "stm32g0", "G4": "stm32g4",
                  "H7": "stm32h7", "L0": "stm32l0", "L1": "stm32l1", "L5": "stm32l5"}
 _STM32_RE = re.compile(r"STM32([A-Z]{1,2}\d)(\d{2,3})?")
 _DOIS_NUCLEOS = re.compile(r"STM32(WL5|MP1)")
@@ -215,7 +215,7 @@ def mcus(nl: Netlist) -> list[Mcu]:
 
 
 def _sem_modelo(pecas: list[Component]) -> list[Mcu]:
-    """Os MCU cujo firmware o pcbsim não corre (STM32G4, ESP32-C3...) mas de que se sabem os pinos."""
+    """Os MCU cujo firmware o pcbsim não corre (STM32L4, ESP32-C3...) mas de que se sabem os pinos."""
     out = []
     for comp in pecas:
         texto = f"{comp.value} {comp.lib_id}".upper().replace(" ", "")
@@ -237,7 +237,7 @@ def _avisos_mcu(nl: Netlist, mcu: Mcu, outros: list[Mcu]) -> list[Aviso]:
     if not mcu.corre:
         out.append(Aviso("aviso", f"O pcbsim não corre o firmware do {mcu.ref} ({mcu.modelo}): os pinos dele põem-se à mão no painel "
                          "(0, 1 ou solto) e o resto da placa simula-se. Corre o do ESP32 clássico, do ESP32-S3 e dos STM32 "
-                         "F0, F1, F4, F7, G0, H7, L0, L1 e L5.", [mcu.ref]))
+                         "F0, F1, F4, F7, G0, G4, H7, L0, L1 e L5.", [mcu.ref]))
     if not mcu.gpio_por_pino:
         nomes = [p.name or f"(pino {p.number} sem nome)" for p in nl.components[mcu.ref].pins.values()]
         como = "PA5" if mcu.familia.startswith("stm32") else "IO4 ou GPIO4"

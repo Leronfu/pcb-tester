@@ -1023,7 +1023,8 @@ class Simulacao:
         if renode.e_stm32(familia):  # STM32: o Renode, com o ELF (flash_image é o ELF)
             gpios = sorted(set(self.ambiente.mcu.gpio_por_pino.values()))
             return renode.RenodeRunner(self.flash_image, familia, gpios, on_serial=self._on_serial, on_gpio=self._on_gpio,
-                                       relogio_hz=getattr(self, "relogio_hz", None))
+                                       relogio_hz=getattr(self, "relogio_hz", None),
+                                       hse_hz=renode.hse_da_placa(self.ambiente) if familia in renode.NOSSAS else None)
         return QemuRunner(self.flash_image, qemu=self.qemu, on_serial=self._on_serial, on_gpio=self._on_gpio, familia=familia)
 
     # --- eventos ---------------------------------------------------------
@@ -1383,8 +1384,16 @@ class Simulacao:
         for m in self.models:
             if isinstance(m, InputModel) and m.p.gpio >= 0 and m.analogico:
                 out[m.p.gpio] = min(m.tensao * float(m.p.detalhes.get("divisor", 1.0)), 3.6)
-        out.update({g: v for g, v in self._v_circ.items() if g in out})  # a tensão que o circuito dá no pino
+        # A tensão que o circuito dá no pino (num STM32, também a dos pinos com ADC que não vão a um conector analógico).
+        out.update({g: v for g, v in self._v_circ.items() if g in out or g in self._adc_stm32()})
         return out
+
+    def _adc_stm32(self) -> frozenset[int]:
+        """Os pinos de um STM32 com ADC no Renode: levam sempre a tensão do circuito, além do nível."""
+        mcu = self.ambiente.mcu
+        if mcu is None or not mcu.familia.startswith("stm32"):
+            return frozenset()
+        return frozenset(adc_gpio(mcu.familia)[0])
 
     def _amc(self) -> dict:
         m = next((m for m in self.models if isinstance(m, AdcIsoladoModel)), None)
@@ -1746,7 +1755,7 @@ class Simulacao:
         st = self.runner.tracker.state
         vdd = placa.drive.get("v", 3.3)
         analogicos = {m.p.gpio for m in self.models if isinstance(m, InputModel) and m.analogico and m.p.gpio >= 0}
-        niveis, tensoes = {}, {}
+        niveis, tensoes, com_adc = {}, {}, self._adc_stm32()
         for g, net in placa.gpio_net.items():
             if not st.solto(g):
                 # Dreno aberto a 0: se o firmware o soltar a meio do passo, lê o que lá estava da última vez.
@@ -1760,9 +1769,10 @@ class Simulacao:
                     r = min(r, netlist_spice.R_PULL_MCU)
             if v is None or r > R_IMPOE_OHM:
                 continue
-            if g in analogicos:
+            if g in analogicos or g in com_adc:
                 tensoes[g] = round(min(max(v, 0.0), vdd + 0.3), 4)
-                continue
+                if g in analogicos:
+                    continue
             antes = self._nivel_circ.get(g)
             if v >= VIH_FRACAO * vdd:
                 niveis[g] = 1

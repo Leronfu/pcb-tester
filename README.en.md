@@ -75,11 +75,14 @@ What you can do with a board:
 **Other boards:**
 
 - **STM32**, on [Renode](https://github.com/renode/renode/releases) (installed
-  separately; `pcbsim verificar` tells whether it was found), PlatformIO only. The F4
-  (outputs and ADC) and the H745 with both cores have already run firmware. The F0, F1,
-  F7, G0, H7, L0, L1 and L5 are prepared but have not run any firmware yet. Only the F4
-  has an ADC.
-- **Other MCUs** (STM32G4, ESP32-C3...): the firmware does not run. Pins are set by hand
+  separately; `pcbsim verificar` tells whether it was found). Firmware is built with
+  PlatformIO, or given already built (`.hex`, `.elf` or `.bin`, e.g. from STM32CubeIDE) with
+  the **Escolher firmware…** button in the Firmware tab, or as `flash` in the `.pcb_sim`.
+  The F4 (outputs and ADC), the G431 (outputs, ADC1 and ADC2, clock from the crystal and
+  PLL) and the H745 with both cores have already run firmware. The F0, F1, F7, G0, H7, L0,
+  L1 and L5 are prepared but have not run any firmware yet. Only the F4 and the G4 have an
+  ADC. CAN is not connected, and nothing can be written to the serial port yet.
+- **Other MCUs** (STM32L4, ESP32-C3...): the firmware does not run. Pins are set by hand
   in the panel and the rest of the board is simulated. The same with
   `pcbsim simular --sem-firmware`.
 - **No MCU**: only the circuit is simulated.
@@ -180,7 +183,7 @@ opening a window, step 2 is no longer enough: follow
 | Power | `src/pcbsim/energia.py` | Consumption per rail, regulator drops, batteries, brownout |
 | Firmware | `src/pcbsim/firmware.py` | PlatformIO (`pio run`) or, for Arduino sketches, arduino-cli; combines bootloader, partitions, and application into a 4 MB (ESP32) or 8 MB (ESP32-S3) flash image |
 | Emulator (ESP32) | `src/pcbsim/qemu.py`, `qemu_patches/` | Espressif QEMU (`-machine esp32` / `esp32s3`) with the pcbsim patch. On classic ESP32, GPIO outputs come from the MMIO write trace (`-trace memory_region_ops_write`); inputs, ADC, and simulated peripherals are changed through QMP |
-| Emulator (STM32) | `src/pcbsim/renode.py` | Renode, driven through its monitor; the firmware is loaded as an ELF |
+| Emulator (STM32) | `src/pcbsim/renode.py` | Renode, driven through its monitor; the firmware is loaded as ELF, HEX or BIN |
 | DC circuit | `src/pcbsim/dc.py`, `multimetro.py`, `fluxo.py`, `corrente_cobre.py` | Voltage of each net, current and power of each part; the basis of the multimeter, power, copper and thermal views |
 | Circuit over time | `src/pcbsim/netlist_spice.py`, `spice.py`, `cosim.py`, `ponte/` | SPICE netlist of the board and ngspice, in the same process, alongside the firmware |
 | Oscilloscope | `src/pcbsim/osciloscopio.py` | Logic and analog channels, trigger and measurements |

@@ -274,7 +274,7 @@ def test_o_que_se_supoe_sai_como_aviso(tmp_path):
 
 
 @ngspice
-@pytest.mark.parametrize("valor, pino, nome", [("STM32G431RBT6", "PA5", "PA5"), ("ESP32-C3-MINI-1", "IO5", "GPIO5")])
+@pytest.mark.parametrize("valor, pino, nome", [("STM32L476RGT6", "PA5", "PA5"), ("ESP32-C3-MINI-1", "IO5", "GPIO5")])
 def test_mcu_que_nao_corre_tem_os_pinos_a_mao(tmp_path, valor, pino, nome):
     from pcbsim.sim import Simulacao
 
