@@ -187,38 +187,69 @@ HEIGHTS = [
     (r"Button|SW|T1107|TACT|Switch", 3.5, "botao"),
     (r"Crystal|XTAL|QSG|HC-?49", 1.0, "cristal"),
     (r"IR|GP1U", 5.0, "ir"),
+    (r"^Connector", 6.5, "generico"),
     (r"Fiducial|MountingHole|Hole|TestPoint|SJ_|Jumper|LOGO|Logo", 0.0, "nenhum"),
 ]
 
 
+# Bibliotecas de footprints do KiCad: altura mediana (mm) dos modelos 3D oficiais de cada uma (até 12
+# modelos, medidos em dez 2026; nos cristais, a dos SMD) e o tipo. Ganham aos HEIGHTS, que só veem bocados
+# do nome e nestas se enganam ("BarrelJack" tem "REL", "Flange" tem "LAN"). Os chips (0402...) continuam pelos HEIGHTS.
+KICAD = {
+    "Battery": (7.5, "jst"), "Buzzer_Beeper": (7.0, "generico"), "Capacitor_THT": (10.0, "generico"), "Connector": (12.5, "generico"),
+    "Connector_AMASS": (16.5, "generico"), "Connector_Audio": (5.5, "jack"), "Connector_BarrelJack": (9.0, "jack"),
+    "Connector_Coaxial": (8.0, "generico"), "Connector_DIN": (10.5, "generico"), "Connector_Dsub": (12.5, "generico"),
+    "Connector_FFC-FPC": (2.0, "generico"), "Connector_IDC": (9.0, "generico"), "Connector_JST": (5.5, "jst"), "Connector_Molex": (6.5, "generico"),
+    "Connector_Phoenix_GMSTB": (10.5, "terminal"), "Connector_Phoenix_MC": (8.5, "terminal"), "Connector_Phoenix_MC_HighVoltage": (9.0, "terminal"),
+    "Connector_Phoenix_MSTB": (10.5, "terminal"), "Connector_Phoenix_SPT": (13.5, "terminal"), "Connector_Pin": (6.5, "generico"),
+    "Connector_PinHeader_1.00mm": (3.5, "header"), "Connector_PinHeader_1.27mm": (4.0, "header"), "Connector_PinHeader_2.00mm": (6.0, "header"),
+    "Connector_PinSocket_1.00mm": (2.2, "header"), "Connector_PinSocket_1.27mm": (4.5, "header"), "Connector_PinSocket_2.00mm": (4.2, "header"),
+    "Connector_Stocko": (14.0, "generico"), "Connector_TE-Connectivity": (5.5, "generico"), "Connector_Video": (6.0, "generico"),
+    "Connector_Wuerth": (5.0, "generico"), "Converter_ACDC": (19.0, "generico"), "Converter_DCDC": (10.0, "generico"), "Crystal": (1.0, "cristal"),
+    "Diode_THT": (7.0, "generico"), "Display": (8.0, "generico"), "Display_7Segment": (6.5, "generico"), "Fuse": (11.5, "generico"),
+    "Inductor_SMD": (3.0, "smd"), "Inductor_THT": (19.0, "generico"), "LED_SMD": (1.5, "led"), "LED_THT": (10.0, "led"), "Module": (5.0, "generico"),
+    "OptoDevice": (4.0, "generico"), "Package_CSP": (0.7, "ic"), "Package_DFN_QFN": (0.8, "ic"), "Package_DIP": (3.7, "ic"),
+    "Package_DirectFET": (0.7, "smd"), "Package_LGA": (0.8, "ic"), "Package_SIP": (22.5, "generico"), "Package_SON": (0.8, "ic"),
+    "Package_TO_SOT_THT": (10.5, "smd"), "Potentiometer_SMD": (2.5, "generico"), "Potentiometer_THT": (7.5, "generico"), "Relay_SMD": (8.0, "rele"),
+    "Resistor_THT": (6.0, "generico"), "Sensor_Current": (20.0, "generico"), "Transformer_SMD": (8.5, "generico"), "Transformer_THT": (34.0, "generico"),
+}
+
+# As medidas que o nome do footprint traz -> a altura. São as contas dos modelos oficiais do KiCad, exceto a
+# do eletrolítico em pé (~1,6 vezes o diâmetro, no mínimo 11 mm): os deles são mais baixos do que os que se vendem.
+_N = r"(\d+(?:\.\d+)?)"
+NO_NOME = [(re.compile(padrao), conta) for padrao, conta in [
+    (rf"^LED_D{_N}mm.*_Horizontal.*_Z{_N}mm", lambda d, z: z + 0.6 * d),
+    (rf"^(?!LED|Resonator).*_H{_N}mm", lambda h: h),  # nestes dois, o H é a profundidade
+    (rf"^(?:CP?_Elec|Buzzer)_{_N}x{_N}", lambda _, h: h),
+    (rf"^L_{_N}x{_N}_H{_N}(?:_|$)", lambda w, d, h: h),
+    (rf"^CP?_Radial_D{_N}mm", lambda d: max(11.0, 1.6 * d)),
+    (rf"^(?:C|RV)_Disc_D{_N}mm", lambda d: d),
+    (rf"^C_Rect_L{_N}mm", lambda c: max(10.0, 0.65 * c)),
+    (rf"_Axial.*_L{_N}mm.*_Vertical", lambda c: c + 3.0),
+    (rf"_Axial.*_[DW]{_N}mm", lambda d: d),
+    (rf"^Pin(?:Header|Socket)_.*_P{_N}mm_.*Horizontal", lambda p: p),
+    (r"^TO-(?:92|126|218|220|247|264|3P).*_Horizontal", lambda: 4.5),
+    (r"^TO-92L", lambda: 10.5), (r"^TO-92", lambda: 7.5), (r"^TO-126", lambda: 14.0), (r"^TO-(?:218|3P)", lambda: 22.5),
+    (r"^TO-220", lambda: 21.5), (r"^TO-247", lambda: 25.5), (r"^TO-251", lambda: 9.0), (r"^TO-252", lambda: 2.3), (r"^TO-262", lambda: 13.5),
+    (r"^TO-263", lambda: 4.4), (r"^TO-264", lambda: 28.5), (r"^D_SM[ABC](?:_|$)", lambda: 2.2), (r"^USB3?_A_", lambda: 7.7),
+    (r"^Crystal_HC49-4H", lambda: 4.1), (r"^Crystal_HC(?:18|49)-U.*_Vertical", lambda: 13.1),
+]]
+
+
 def altura_do_nome(lib: str) -> float | None:
-    """A altura (mm) que se tira do nome do footprint, ou None. Escrita no nome
-    (`L_12x12mm_H8mm`, `CP_Elec_6.3x7.7`) ou suposta pela família das peças que ficam em pé."""
+    """A altura (mm) que se tira do nome do footprint (`L_12x12mm_H8mm`, `RV_Disc_D12mm...`, `TO-220-3_Vertical`), ou None."""
     nome = lib.split(":")[-1]
-    m = re.search(r"_H(\d+(?:\.\d+)?)mm", nome) or re.match(r"C(?:P)?_Elec_\d+(?:\.\d+)?x(\d+(?:\.\d+)?)", nome)
-    if m:
-        return float(m[1]) or None
-    d = re.search(r"_D(\d+(?:\.\d+)?)mm", nome)
-    if d and nome.startswith(("CP_Radial", "C_Radial")):
-        return max(11.0, round(1.6 * float(d[1]), 1))  # eletrolítico em pé: ~1,6 vezes o diâmetro, no mínimo 11 mm
-    if d and nome.startswith("C_Disc"):
-        return float(d[1]) + 2.0  # disco em pé, com 2 mm de pernas
-    if d and "_Axial" in nome and "Horizontal" in nome:
-        return float(d[1])  # deitada: o diâmetro
-    m = re.match(r"TO-(92|126|218|220|247|264|3P)", nome)
-    if m and "Horizontal" in nome:
-        return 5.0
-    if m:
-        return {"92": 8.0, "126": 16.0, "220": 20.0}.get(m[1], 26.0)
-    return None
+    m, conta = next(((m, conta) for padrao, conta in NO_NOME if (m := padrao.search(nome))), (None, None))
+    return round(conta(*map(float, m.groups())), 1) or None if m else None
 
 
 def classify(lib: str, ref: str) -> tuple[float, str]:
+    """A altura suposta (mm) e o tipo de uma peça, pelo nome do footprint. 0 e "nenhum": não é uma peça (um furo, um logótipo)."""
     text = f"{lib} {ref}"
-    for pat, h, kind in HEIGHTS:
-        if re.search(pat, text, re.I):
-            return (altura_do_nome(lib) or h) if h else h, kind
-    return altura_do_nome(lib) or 1.5, "generico"
+    h, kind = next(((h, kind) for pat, h, kind in HEIGHTS if re.search(pat, text, re.I)), (1.5, "generico"))
+    if kind != "led5" and "Metric" not in lib:
+        h, kind = KICAD.get(lib.split(":")[0], (h, kind))
+    return (altura_do_nome(lib) or h) if h else 0.0, kind
 
 
 def parse_pcb(path: str | Path) -> dict:
@@ -264,10 +295,14 @@ def parse_pcb(path: str | Path) -> dict:
 
         fab: list = []
         crt: list = []
+        circulos: dict[str, float] = {"fab": 0.0, "courtyard": 0.0}  # o diâmetro do maior círculo de cada camada
         for kind in ("fp_line", "fp_rect", "fp_circle", "fp_arc", "fp_poly", "fp_curve"):
             for g in sx.children(fp, kind):
                 lay = _layer(g)
                 polys = _shape_polylines(g, kind)
+                if kind == "fp_circle" and lay.endswith((".Fab", ".CrtYd")):
+                    onde = "fab" if lay.endswith(".Fab") else "courtyard"
+                    circulos[onde] = max([circulos[onde], *(max(x for x, _ in p) - min(x for x, _ in p) for p in polys)])
                 if lay.endswith(".Fab"):
                     fab += polys
                 elif lay.endswith(".CrtYd"):
@@ -321,6 +356,9 @@ def parse_pcb(path: str | Path) -> dict:
         else:
             bbox = [-0.5, -0.5, 0.5, 0.5]
 
+        caixa_de = "fab" if fab else "courtyard" if crt else "pads"
+        lados = sorted((bbox[2] - bbox[0], bbox[3] - bbox[1]))
+        redondo = lados[1] <= 1.15 * lados[0] and circulos.get(caixa_de, 0.0) >= 0.9 * lados[0] > 0
         height, kind = classify(lib, ref)
         models = []
         for m in sx.children(fp, "model"):
@@ -348,7 +386,8 @@ def parse_pcb(path: str | Path) -> dict:
                 "rot": frot,
                 "lado": side,
                 "caixa": [round(v, 4) for v in bbox],
-                "caixa_de": "fab" if fab else "courtyard" if crt else "pads",
+                "caixa_de": caixa_de,
+                "redondo": redondo,  # o corpo é um círculo
                 "altura": height,
                 "altura_estado": "suposta",  # "confirmada" quando o modelos3d.toml a traz (modelos3d.aplicar)
                 "tipo": kind,

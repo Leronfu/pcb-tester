@@ -340,8 +340,10 @@ function buildComponent(fp) {
     top.rotation.x = -Math.PI / 2;
     top.rotation.z = flipText;
     top.position.y = hh + 0.01;
-    return top;
+    return rotulo(top);
   };
+  // O nome no topo da peça: também se vê por cima de um modelo criado (placeModel) e, no lado de baixo, lê-se por baixo.
+  const rotulo = (mesh) => { mesh.userData.rotulo = true; if (fp.lado === "B") mesh.scale.y = -1; return mesh; };
   let lens = null;
 
   switch (fp.tipo) {
@@ -358,7 +360,7 @@ function buildComponent(fp) {
         new THREE.MeshStandardMaterial({ map: labelTexture(fp.valor.replace(/_/g, "-").replace(/-N\d+$/, ""), { bg: "#c9ccd1", fg: "#3a3d42", size: 52 }), roughness: 0.3, metalness: 0.6 }));
       lab.rotation.x = -Math.PI / 2;
       lab.position.set(0, H + 0.01, sz);
-      g.add(lab);
+      g.add(rotulo(lab));
       // antena impressa (zigue-zague dourado)
       const ant = box(w * 0.7, 0.04, 0.35, M.gold);
       ant.position.set(0, 0.82, -d / 2 + 2);
@@ -581,8 +583,12 @@ function placeModel(entry, m, tmpl) {
     if (!b.isEmpty()) entry.topo = Math.max(entry.topo ?? 0, b.max.y);
     posicionarLuz(entry);
   }
-  // As formas simples deixam de se ver; a luz e o halo do LED ficam.
-  entry.body.children.forEach((c) => { if (c.isMesh) c.visible = false; });
+  // As formas simples deixam de se ver; ficam a luz e o halo do LED e, num modelo criado, o nome da peça no topo.
+  entry.body.children.forEach((c) => {
+    if (!c.isMesh) return;
+    c.visible = !!(m.criado && c.userData.rotulo);
+    if (c.visible) c.position.y = entry.fp.altura + 0.05;
+  });
   const st = states.get(entry.fp.ref);
   if (st && entry.fp && st.tipo === "led") setLed(entry, st.aceso, st.cor, st.brilho);
 }

@@ -1,20 +1,25 @@
 """Modelos 3D criados ao gerar o .pcb_sim para as peças que não têm nenhum (criar_modelos3d.py)."""
 
 import hashlib
+import http.server
 import json
 import re
 import shutil
+import threading
 import tomllib
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
-from pcbsim import criar_modelos3d, espaco, inicio, kicad_pcb, modelos3d, projeto_sim, servidor_mcp
+from pcbsim import componentes, criar_modelos3d, espaco, inicio, kicad_pcb, modelos3d, projeto_sim, servidor_mcp
 from pcbsim.cli import main
 
 EX = Path(__file__).resolve().parent.parent / "examples"
 STEP = b"ISO-10303-21;\nHEADER;\nENDSEC;\nDATA;\nENDSEC;\nEND-ISO-10303-21;\n"
+_DESCARREGAR = modelos3d._descarregar
 CAP, IND = "Teste:CP_Radial_D10.0mm_P5.00mm", "Teste:L_12x8mm_H8mm"
+OFICIAL = "${KICAD9_3DMODEL_DIR}/Teste.3dshapes/L_12x8mm_H8mm.wrl"
 
 
 def _fp(lib, ref, lado, rot, corpo, extra=""):
@@ -110,7 +115,7 @@ def test_gerar_cria_os_modelos_em_falta(kicad, tmp_path, capsys, caminho):
         assert comp[ref]["modelos"][0]["criado"] and comp[ref]["altura_estado"] == "suposta"
     assert comp["C90"]["modelos"] == comp["C91"]["modelos"]  # o mesmo modelo serve aos dois lados
     assert ent[CAP]["forma"] == "cilindro" and ent[IND]["forma"] == "caixa"
-    assert [ent[IND][k] for k in modelos3d.MEDIDAS] == [12, 8, 8] and ent[IND]["centro_mm"] == [5, -2]
+    assert [ent[IND][k] for k in modelos3d.MEDIDAS] == [12, 8, 8]
     assert all(e["supostas"] == ["altura_mm"] for e in ent.values())
     # Uma peça com modelo na biblioteca oficial, por descarregar, não conta como em falta.
     assert not any(c.get("modelos") and c["modelos"][0].get("criado") for r, c in comp.items() if r not in ("C90", "C91", "L90"))
@@ -124,13 +129,123 @@ def test_o_corpo_fica_no_sitio_do_footprint_dos_dois_lados(kicad):
         f.write_text(f'(kicad_pcb (version 20240108) {_fp(IND, "L1", lado, 30, corpo)})', encoding="utf-8")
         fp = kicad_pcb.parse_pcb(f)["componentes"][0]
         m = criar_modelos3d.medir(fp)
-        assert m["centro_mm"] == [5, -2]
+        assert m["centro"] == (5, -2)
         # KiCad: no lado de baixo o modelo roda 180° à volta do X (Y do modelo = Y do ficheiro); em cima, Y do modelo = -Y.
-        y = m["centro_mm"][1] * (1 if lado == "B" else -1)
+        y = m["centro"][1] * (1 if lado == "B" else -1)
         x1, y1, x2, y2 = fp["caixa"]
-        assert (m["centro_mm"][0], y) == ((x1 + x2) / 2, (y1 + y2) / 2)
-        t = [float(v) * 2.54 for v in re.search(r"translation (\S+) (\S+) (\S+)", criar_modelos3d.wrl(m)).groups()]
-        assert t == pytest.approx([5, -2, 4], abs=1e-3)
+        assert (m["centro"][0], y) == ((x1 + x2) / 2, (y1 + y2) / 2)
+        assert m["pinos"] == [pytest.approx((0, 0), abs=1e-3), pytest.approx((5, 0), abs=1e-3)]
+        assert _caixa_do_wrl(criar_modelos3d.wrl(m)) == pytest.approx([-1, -6, 0, 11, 2, 8], abs=1e-3)
+
+
+def _caixa_do_wrl(texto):
+    """[x1, y1, z1, x2, y2, z2] em mm de todas as partes de um modelo criado."""
+    caixas = []
+    for x, y, z, solido in re.findall(r"translation (\S+) (\S+) (\S+).*?geometry (.*?) \}", texto, re.S):
+        n = [float(v) for v in re.findall(r"-?\d+\.\d+", solido)]
+        w, d, h = n if solido.startswith("Box") else (2 * n[0], 2 * n[0], n[1])
+        c = [float(v) for v in (x, y, z)]
+        caixas.append([v * 2.54 for v in (c[0] - w / 2, c[1] - d / 2, c[2] - h / 2, c[0] + w / 2, c[1] + d / 2, c[2] + h / 2)])
+    return [min(c[i] for c in caixas) for i in range(3)] + [max(c[i] for c in caixas) for i in range(3, 6)]
+
+
+@pytest.mark.parametrize("w, d, h", [(12, 8, 8), (3, 14, 0.5), (1, 1, 30)])
+@pytest.mark.parametrize("tipo", ["", "generico", "condensador", *sorted({k for _, _, k in kicad_pcb.HEIGHTS})])
+@pytest.mark.parametrize("forma", modelos3d.FORMAS)
+def test_o_desenho_tem_sempre_as_medidas_da_peca(forma, tipo, w, d, h):
+    """As partes (pinos, blindagem, parafusos) nunca saem das medidas nem ficam aquém: as folgas não enganam."""
+    if forma == "cilindro":
+        d = w
+    m = {"forma": forma, "tipo": tipo, "largura_mm": w, "comprimento_mm": d, "altura_mm": h, "centro": (3, -1),
+         "pinos": [(3, -1), (3 + w / 2 - 0.01, -1), (3, -1 - d / 2 + 0.01), (99, 99)]}
+    assert _caixa_do_wrl(criar_modelos3d.wrl(m)) == pytest.approx([3 - w / 2, -1 - d / 2, 0, 3 + w / 2, -1 + d / 2, h], abs=1e-3)
+
+
+def test_corpo_redondo_pela_fab(tmp_path):
+    f = tmp_path / "a.kicad_pcb"
+    circulo = '(fp_circle (center 2 0) (end 7 0) (layer "F.Fab"))'
+    fps = [_fp("Meu:Bobina", "L1", "F", 0, (-3, -5, 7, 5), circulo), _fp("Meu:Caixa", "L2", "F", 0, (-3, -5, 7, 5), circulo.replace("7 0", "2.5 0")),
+           _fp("Meu:Deitado_Horizontal", "L3", "F", 0, (-3, -5, 7, 5), circulo)]
+    f.write_text(f"(kicad_pcb (version 20240108) {''.join(fps)})", encoding="utf-8")
+    assert [criar_modelos3d.medir(c)["forma"] for c in kicad_pcb.parse_pcb(f)["componentes"]] == ["cilindro", "caixa", "caixa"]
+
+
+@pytest.fixture
+def oficial(tmp_path, monkeypatch):
+    """Uma biblioteca oficial do KiCad a fingir: um servidor com os modelos que se puserem em `.pasta`."""
+    pasta = tmp_path / "oficial"
+    pasta.mkdir()
+    pedidos = []
+
+    class H(http.server.SimpleHTTPRequestHandler):
+        def __init__(self, *a):
+            super().__init__(*a, directory=str(pasta))
+
+        def log_message(self, *a):
+            pedidos.append(f"{self.command} {self.path}")
+
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    monkeypatch.setattr(modelos3d, "OFICIAL", f"http://127.0.0.1:{srv.server_address[1]}/")
+    monkeypatch.setenv("no_proxy", "127.0.0.1")
+    yield SimpleNamespace(pasta=pasta, pedidos=pedidos)
+    srv.shutdown()
+
+
+def _com_modelo(kicad, ficheiro):
+    """O footprint da L90 passa a indicar este modelo."""
+    f = next(kicad.glob("*.kicad_pcb"))
+    l90 = (IND, "L90", "F", 45, (-1, -2, 11, 6))
+    texto = f.read_text(encoding="utf-8")
+    assert _fp(*l90) in texto
+    f.write_text(texto.replace(_fp(*l90), _fp(*l90, f'(model "{ficheiro}")')), encoding="utf-8")
+
+
+def test_um_footprint_oficial_com_um_modelo_que_nao_existe(kicad, oficial, capsys, monkeypatch):
+    """Muitos footprints do KiCad apontam para um modelo que a biblioteca oficial nunca teve."""
+    monkeypatch.setattr(modelos3d, "_descarregar", _DESCARREGAR)
+    _com_modelo(kicad, OFICIAL)
+    for c in kicad_pcb.parse_pcb(next(kicad.glob("*.kicad_pcb")))["componentes"]:  # as do exemplo existem
+        for m in c["modelos"]:
+            if "Teste" not in m["ficheiro"]:
+                g = oficial.pasta / m["ficheiro"].split("}/")[1].replace(".wrl", ".step")
+                g.parent.mkdir(exist_ok=True)
+                g.write_bytes(STEP)
+    sim = _criar(kicad)
+    assert "L90: 8 mm" in capsys.readouterr().out and oficial.pedidos and all(p.startswith("HEAD") for p in oficial.pedidos)
+    comp, ent = _ler(sim)
+    assert set(ent) == {CAP, IND} and comp["L90"]["modelos"][0]["criado"]
+    assert modelos3d.obter(comp["R1"]["modelos"][0]["ficheiro"], kicad) == (STEP, "step")  # as outras continuam a vir do KiCad
+    # A resposta fica guardada: nem a janela nem uma geração nova voltam a perguntar.
+    oficial.pedidos.clear()
+    assert main(["criar", str(kicad), "--substituir"]) == 0
+    assert modelos3d.obter(OFICIAL, kicad) is None
+    assert not [p for p in oficial.pedidos if "Teste" in p]
+    # Se um dia o KiCad o fizer, ganha ao criado.
+    (oficial.pasta / "Teste.3dshapes").mkdir()
+    (oficial.pasta / "Teste.3dshapes" / "L_12x8mm_H8mm.step").write_bytes(STEP)
+    assert main(["modelos3d", str(sim), "--descarregar"]) == 0
+    comp, _ = _ler(sim)
+    assert comp["L90"]["modelos"][0]["ficheiro"].endswith("L_12x8mm_H8mm.wrl") and not comp["L90"]["modelos"][0].get("criado")
+
+
+def test_sem_rede_nao_se_supoe_que_o_modelo_nao_existe(kicad, capsys):
+    _com_modelo(kicad, OFICIAL)
+    comp, ent = _ler(_criar(kicad))
+    out = capsys.readouterr().out
+    assert set(ent) == {CAP} and not comp["L90"]["modelos"][0].get("criado")
+    assert re.search(r"não consegui perguntar à biblioteca oficial do KiCad .*L90", out) and "C90, C91: 16 mm" in out
+
+
+def test_existe(oficial):
+    (oficial.pasta / "a.step").write_bytes(STEP)
+    (oficial.pasta / "entrar.html").write_text("<html>")
+    assert [componentes.existe(modelos3d.OFICIAL + f) for f in ("a.step", "b.step", "entrar.html")] == [True, False, None]
+    assert componentes.existe("http://127.0.0.1:9/a.step") is None
+
+
+def test_um_caminho_que_sai_da_cache_nao_e_oficial(tmp_path):
+    assert modelos3d.resolve("${KICAD9_3DMODEL_DIR}/a.3dshapes/../../../x.step", tmp_path)[1] is None
 
 
 def test_confirmar_e_gerar_outra_vez(kicad, capsys):
@@ -203,14 +318,16 @@ def test_importar_por_cima_do_criado_guarda_a_altura_confirmada(kicad, tmp_path)
 
 
 def test_um_modelo_do_kicad_que_aparece_depois_ganha(kicad):
+    _com_modelo(kicad, "${KIPRJMOD}/l.step")
     sim = _criar(kicad)
-    f = next(kicad.glob("*.kicad_pcb"))
+    placa = kicad_pcb.parse_pcb(next(kicad.glob("*.kicad_pcb")))
+    l90 = next(c for c in placa["componentes"] if c["ref"] == "L90")
+    modelos3d.aplicar(placa, sim.parent)
+    assert l90["modelos"][0]["criado"]
     (kicad / "l.step").write_bytes(STEP)
-    pcb = f.read_text(encoding="utf-8").replace(_fp(IND, "L90", "F", 45, (-1, -2, 11, 6)),
-                                                _fp(IND, "L90", "F", 45, (-1, -2, 11, 6), '(model "${KIPRJMOD}/l.step")'))
-    f.write_text(pcb, encoding="utf-8")
-    comp, _ = _ler(sim)
-    assert comp["L90"]["modelos"][0]["ficheiro"] == "${KIPRJMOD}/l.step"
+    for quem in (modelos3d.aplicar(placa, sim.parent), modelos3d.aplicar(placa, sim.parent)):  # com a placa já aberta
+        assert l90["modelos"][0]["ficheiro"] == "${KIPRJMOD}/l.step" and quem in (["L90"], [])
+    assert _ler(sim)[0]["L90"]["modelos"][0]["ficheiro"] == "${KIPRJMOD}/l.step"
 
 
 def test_confirmar_so_a_altura_de_uma_peca_com_modelo(kicad, capsys):
@@ -317,11 +434,18 @@ def test_a_janela_confirma_a_altura(kicad):
     assert "só o número" in api.confirmar_altura3d("C91", "alta")["erro"] and "maior do que 0" in api.confirmar_altura3d("C91", "0")["erro"]
 
 
-@pytest.mark.parametrize("nome, altura", [
-    ("Capacitor_THT:CP_Radial_D10.0mm_P5.00mm", 16), ("Capacitor_THT:CP_Radial_D5.0mm_P2.50mm", 11), ("X:L_12x12mm_H8mm", 8),
-    ("Capacitor_SMD:CP_Elec_6.3x7.7", 7.7), ("Package_TO_SOT_THT:TO-220-3_Vertical", 20), ("Package_TO_SOT_THT:TO-220-3_Horizontal_TabDown", 5),
-    ("Capacitor_THT:C_Disc_D5.0mm_W2.5mm_P5.00mm", 7), ("Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal", 2.5),
-    ("Resistor_SMD:R_0805_2012Metric", 0.6), ("MountingHole:MountingHole_3.2mm_M3", 0),
+@pytest.mark.parametrize("nome, altura, tipo", [
+    ("Capacitor_THT:CP_Radial_D10.0mm_P5.00mm", 16, "generico"), ("Capacitor_THT:CP_Radial_D5.0mm_P2.50mm", 11, "generico"),
+    ("Capacitor_SMD:CP_Elec_6.3x7.7", 7.7, "generico"), ("Capacitor_THT:C_Disc_D5.0mm_W2.5mm_P5.00mm", 5, "generico"), ("X:L_12x12mm_H8mm", 8, "generico"),
+    ("Inductor_SMD:L_10.4x10.4_H4.8", 4.8, "smd"), ("Inductor_SMD:L_Bourns_SDR0604", 3, "smd"), ("Buzzer_Beeper:Buzzer_12x9.5RM7.6", 9.5, "generico"),
+    ("Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal", 2.5, "generico"), ("Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P2.54mm_Vertical", 9.3, "generico"),
+    ("Package_TO_SOT_THT:TO-220-3_Vertical", 21.5, "smd"), ("Package_TO_SOT_THT:TO-220-3_Horizontal_TabDown", 4.5, "smd"), ("X:TO-247-3_Vertical", 25.5, "generico"),
+    ("LED_THT:LED_D3.0mm_Horizontal_O3.81mm_Z2.0mm", 3.8, "led"), ("LED_THT:LED_D5.0mm", 8.6, "led5"), ("Diode_SMD:D_SMB_Modified", 2.2, "smd"),
+    ("Resistor_SMD:R_0805_2012Metric", 0.6, "passivo"), ("Fuse:Fuse_1206_3216Metric", 0.65, "passivo"), ("Fuse:Fuse_Bourns_MF-RG700", 11.5, "generico"),
+    # Nas bibliotecas do KiCad, um bocado do nome não engana: BarRELjack, FLANge, xxUIR, MountingHoles.
+    ("Connector_BarrelJack:BarrelJack_Horizontal", 9, "jack"), ("Connector_Phoenix_MC:PhoenixContact_MCV_1,5_2-GF-3.5_1x02_P3.50mm_Vertical_ThreadedFlange", 8.5, "terminal"),
+    ("Converter_DCDC:Converter_DCDC_TRACO_THN10-xxxxUIR_THT", 10, "generico"), ("Connector_Dsub:DSUB-9_Female_Horizontal_MountingHolesOffset10.89mm", 12.5, "generico"),
+    ("Connector_Harting:Harting_har-flex_MountingHoles", 6.5, "generico"), ("MountingHole:MountingHole_3.2mm_M3", 0, "nenhum"), ("X:RELAY_SRD", 15.5, "rele"),
 ])
-def test_altura_pelo_nome(nome, altura):
-    assert kicad_pcb.classify(nome, "X1")[0] == altura
+def test_altura_e_tipo_pelo_nome(nome, altura, tipo):
+    assert kicad_pcb.classify(nome, "X1") == (altura, tipo)

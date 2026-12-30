@@ -1,9 +1,9 @@
 """Modelos 3D criados pelo pcbsim para as peças que não têm nenhum, ao gerar o .pcb_sim.
 
 Um modelo criado é uma caixa ou um cilindro em pé com o tamanho e a posição do corpo no
-footprint (camada Fab). O que o footprint não diz, a começar pela altura, fica em
-`supostas` no modelos3d.toml até alguém o confirmar: no ficheiro, com `pcbsim modelos3d
---altura`, na janela, ou com as medidas que a IA leu na datasheet e a pessoa aceitou.
+footprint (camada Fab). O que o footprint não diz, a começar pela altura (o `kicad_pcb.classify`
+supõe-na pelo nome), fica em `supostas` no modelos3d.toml até alguém o confirmar: no ficheiro, com
+`pcbsim modelos3d --altura`, na janela, ou com as medidas que a IA leu na datasheet e a pessoa aceitou.
 
 Fica tudo ao lado do .pcb_sim, em `pcbsim-biblioteca/modelos3d/`; nunca se escreve na
 pasta do KiCad nem na do firmware. Nada disto muda a simulação, o cobre nem o passa/falha.
@@ -27,7 +27,7 @@ from .modelos3d import FALTAM, MEDIDAS, ErroModelo, _mm
 
 ORIGEM = "criado pelo pcbsim"
 _POLEGADA_WRL = 2.54  # o VRML do KiCad está em décimos de polegada
-_CILINDRO = re.compile(r"_Radial|C(?:P)?_Elec|LED_D\d|Buzzer", re.I)
+_CILINDRO = re.compile(r"_Radial|CP?_Elec_\d|LED_D\d", re.I)  # os que a Fab não desenha com um círculo inteiro
 NOMES = {"largura_mm": "largura", "comprimento_mm": "comprimento", "altura_mm": "altura"}
 
 
@@ -36,8 +36,10 @@ NOMES = {"largura_mm": "largura", "comprimento_mm": "comprimento", "altura_mm": 
 
 
 def medir(fp: dict) -> dict:
-    """O que o footprint diz do corpo da peça: forma, medidas, centro (no referencial do modelo,
-    Y para cima), que medidas são supostas e quais são do footprint (seguem-no quando ele muda)."""
+    """O que o footprint diz do corpo da peça: forma, medidas, que medidas são supostas e quais
+    são do footprint (seguem-no quando ele muda). O centro e os pinos, que só servem para o
+    desenho, vão no referencial do modelo (Y para cima)."""
+    nome = fp["lib"].split(":")[-1]
     x1, y1, x2, y2 = fp["caixa"]
     supostas = ["altura_mm"]
     if fp.get("caixa_de", "fab") != "fab":
@@ -46,40 +48,89 @@ def medir(fp: dict) -> dict:
         folga = max(min(p["w"], p["h"]) for p in fp["pads"]) / 2
         x1, y1, x2, y2 = x1 - folga, y1 - folga, x2 + folga, y2 + folga
     w, d = max(x2 - x1, 0.4), max(y2 - y1, 0.4)
-    forma = "cilindro" if _CILINDRO.search(fp["lib"].split(":")[-1]) and "Horizontal" not in fp["lib"] else "caixa"
+    deitada = "Horizontal" in nome
+    forma = "cilindro" if (fp.get("redondo") or _CILINDRO.search(nome)) and not deitada else "caixa"
     if forma == "cilindro":
         w = d = min(w, d)
     # Um footprint no lado de baixo está no ficheiro com o Y espelhado; o modelo é o mesmo dos dois lados.
-    cy = (y1 + y2) / 2 * (1 if fp.get("lado") == "B" else -1)
-    altura = kicad_pcb.classify(fp["lib"], fp["ref"])[0]
-    return {"forma": forma, "largura_mm": round(w, 3), "comprimento_mm": round(d, 3), "altura_mm": round(altura, 3),
-            "centro_mm": [round((x1 + x2) / 2, 3) + 0.0, round(cy, 3) + 0.0], "supostas": supostas,
-            "do_footprint": [k for k in MEDIDAS if k not in supostas]}
+    s = 1 if fp.get("lado") == "B" else -1
+    pinos = [kicad_pcb._rot(p["x"] - fp["x"], p["y"] - fp["y"], -fp["rot"]) for p in fp["pads"]]
+    return {"forma": forma, "largura_mm": round(w, 3), "comprimento_mm": round(d, 3),
+            "altura_mm": round(kicad_pcb.classify(fp["lib"], fp["ref"])[0], 3), "supostas": supostas,
+            "do_footprint": [k for k in MEDIDAS if k not in supostas],
+            "tipo": "condensador" if fp["tipo"] == "passivo" and fp["ref"].startswith("C") else "" if deitada and fp["tipo"] in ("header", "led", "led5") else fp["tipo"],
+            "centro": ((x1 + x2) / 2, s * (y1 + y2) / 2), "pinos": [(x, s * y) for x, y in pinos]}
+
+
+_CORES = {"preto": "1b1b1d", "cinzento": "2f3134", "metal": "c9ccd1", "ceramica": "b89a6b", "azul": "1d4fb5", "verde": "2c8a4f",
+          "modulo": "18242c", "branco": "eeeeea", "ouro": "e2b84f", "lente": "772222"}  # as das formas simples da janela
+
+
+def _partes(m: dict) -> list[tuple]:
+    """O desenho do modelo: (sólido, x, y, base, largura, comprimento, altura, cor), pelo tipo de peça, como as
+    formas simples da janela. Todas as partes cabem nas medidas da peça e, juntas, chegam a elas: as folgas não enganam."""
+    w, d, h = (float(m[k]) for k in MEDIDAS)
+    cx, cy = m["centro"]
+    caixa = lambda lw, ld, base, lh, cor, x=cx, y=cy: ("caixa", x, y, base, lw, ld, lh, cor)  # noqa: E731
+    cil = lambda diam, base, lh, cor, x=cx, y=cy: ("cilindro", x, y, base, diam, diam, lh, cor)  # noqa: E731
+    tipo, dentro = m["tipo"], [(x, y) for x, y in m["pinos"] if abs(x - cx) < w / 2 and abs(y - cy) < d / 2]
+    if m["forma"] == "cilindro":
+        return [cil(w, 0, h, "lente")] if tipo in ("led", "led5") else [cil(w, 0, 0.98 * h, "preto"), cil(0.8 * w, 0.98 * h, 0.02 * h, "metal")]
+    if tipo == "modulo":  # a antena fica do lado de cima do footprint
+        pcb, blindagem = min(0.8, h / 2), 0.7 * d
+        return [caixa(w, d, 0, pcb, "modulo"), caixa(0.95 * w, blindagem, pcb, h - pcb, "metal", y=cy - (d - blindagem) / 2 + 0.02 * d)]
+    if tipo == "header" and dentro:
+        lado = min(0.64, w / 2, d / 2)
+        dentro = [(x, y) for x, y in dentro if abs(x - cx) <= (w - lado) / 2 and abs(y - cy) <= (d - lado) / 2]
+        return [caixa(w, d, 0, min(2.5, h / 2), "preto"), *(caixa(lado, lado, 0, h, "ouro", x, y) for x, y in dentro)]
+    if tipo == "terminal" and dentro:
+        diam = min(2.2, w / 2, d / 2)
+        parafusos = [(x, y) for x, y in dentro if abs(x - cx) <= (w - diam) / 2 and abs(y - cy) <= (d - diam) / 2]
+        return [caixa(w, d, 0, 0.97 * h if parafusos else h, "verde"), *(cil(diam, 0.97 * h, 0.03 * h, "metal", x, y) for x, y in parafusos)]
+    if tipo in ("led", "led5"):
+        return [caixa(w, d, 0, 0.45 * h, "branco"), caixa(0.8 * w, 0.8 * d, 0.45 * h, 0.55 * h, "lente")]
+    if tipo in ("passivo", "condensador"):
+        lw, ld, dx, dy = (0.2 * w, d, 0.4 * w, 0) if w >= d else (w, 0.2 * d, 0, 0.4 * d)
+        corpo = (0.6 * w, 0.95 * d) if w >= d else (0.95 * w, 0.6 * d)
+        return [caixa(*corpo, 0, 0.98 * h, "ceramica" if tipo == "condensador" else "preto"),
+                *(caixa(lw, ld, 0, h, "metal", cx + s * dx, cy + s * dy) for s in (-1, 1))]
+    if tipo == "botao":
+        return [caixa(w, d, 0, 0.6 * h, "cinzento"), cil(min(w, d) / 2, 0.6 * h, 0.4 * h, "preto")]
+    return [caixa(w, d, 0, h, {"rele": "azul", "terminal": "verde", "usb": "metal", "cristal": "metal", "ic": "preto", "smd": "preto",
+                               "header": "preto", "jack": "preto", "rj45": "preto"}.get(tipo, "cinzento"))]
 
 
 def wrl(m: dict) -> str:
-    """O modelo em VRML, no referencial do KiCad (X, Y para cima na placa, Z para fora)."""
-    u = lambda v: f"{v / _POLEGADA_WRL:.5f}"  # noqa: E731
-    w, d, h = (float(m[k]) for k in MEDIDAS)
-    cx, cy = m.get("centro_mm") or (0.0, 0.0)
-    if m["forma"] == "cilindro":
-        roda, solido, cor = "rotation 1 0 0 1.570796", f"Cylinder {{ radius {u(w / 2)} height {u(h)} }}", "0.13 0.16 0.24"
-    else:
-        roda, solido, cor = "", f"Box {{ size {u(w)} {u(d)} {u(h)} }}", "0.16 0.16 0.17"
-    return (f"#VRML V2.0 utf8\n# {ORIGEM}: {m['forma']}, {w:g} x {d:g} x {h:g} mm\n"
-            f"Transform {{ translation {u(cx)} {u(cy)} {u(h / 2)} {roda} children [\n"
-            f"  Shape {{ appearance Appearance {{ material Material {{ diffuseColor {cor} specularColor 0.2 0.2 0.2 shininess 0.3 }} }}\n"
-            f"    geometry {solido} }}\n] }}\n")
+    """O modelo em VRML, no referencial do KiCad (X, Y para cima na placa, Z para fora). A segunda linha
+    diz com que medidas foi feito (`_feito_com`)."""
+    u = lambda v: f"{v / _POLEGADA_WRL + 0.0:.5f}"  # noqa: E731
+    out = [f"#VRML V2.0 utf8\n# {ORIGEM}: {m['forma']}, {' x '.join(f'{float(m[k]):g}' for k in MEDIDAS)} mm\n"]
+    for solido, x, y, base, w, d, h, cor in _partes(m):
+        r, g, b = (int(_CORES[cor][i:i + 2], 16) / 255 for i in (0, 2, 4))
+        geometria = f"Box {{ size {u(w)} {u(d)} {u(h)} }}" if solido == "caixa" else f"Cylinder {{ radius {u(w / 2)} height {u(h)} }}"
+        roda = "" if solido == "caixa" else " rotation 1 0 0 1.570796"  # o eixo do cilindro do VRML é o Y
+        out.append(f"Transform {{ translation {u(x)} {u(y)} {u(base + h / 2)}{roda} children [ Shape {{\n"
+                   f"  appearance Appearance {{ material Material {{ diffuseColor {r:.3f} {g:.3f} {b:.3f} specularColor 0.2 0.2 0.2 shininess 0.3 }} }}\n"
+                   f"  geometry {geometria} }} ] }}\n")
+    return "".join(out)
 
 
-def _nome(m: dict, chave: str) -> str:
-    radical = re.sub(r"[^A-Za-z0-9._-]+", "_", chave.split(":")[-1]).strip("._-")[:60] or "modelo"
-    return f"{radical}-{hashlib.sha256(wrl(m).encode()).hexdigest()[:8]}.wrl"
+_FEITO_COM = re.compile(rf"^# {ORIGEM}: (\w+), (\S+) x (\S+) x (\S+) mm$", re.M)
 
 
-def atualizado(d: dict) -> bool:
-    """O ficheiro de uma entrada criada corresponde às medidas que lá estão? (o nome traz o SHA-256)"""
-    return str(d.get("ficheiro") or "") == _nome(d, str(d.get("footprint") or d.get("ref") or d.get("mpn") or ""))
+def _feito_com(f: Path) -> tuple[str, ...] | None:
+    """A forma e as medidas (em texto) com que o pcbsim fez este ficheiro, ou None se não foi ele que o fez."""
+    try:
+        with f.open(encoding="utf-8", errors="replace") as g:
+            m = _FEITO_COM.search(g.read(300))
+    except OSError:
+        return None
+    return m.groups() if m else None
+
+
+def atualizado(d: dict, base: Path) -> bool:
+    """O ficheiro de uma entrada criada foi feito com as medidas que lá estão agora?"""
+    return _feito_com(base / d["ficheiro"]) == (d["forma"], *(f"{float(d[k]):g}" for k in MEDIDAS))
 
 
 # ---------------------------------------------------------------------------
@@ -124,22 +175,24 @@ def _gravar(pasta: Path, chave: str, valor: str, m: dict) -> bool:
     base = modelos3d.dir_projeto(pasta)
     toml = base / modelos3d.TOML
     velha = _entrada_de(toml, chave, valor)
-    entrada = {chave: valor, "ficheiro": _nome(m, valor), "origem": ORIGEM, "forma": m["forma"], **{k: float(m[k]) for k in MEDIDAS},
-               "centro_mm": [float(x) for x in m["centro_mm"]], "supostas": [k for k in MEDIDAS if k in m["supostas"]],
-               "do_footprint": [k for k in MEDIDAS if k in m["do_footprint"]]}
+    texto = wrl(m)
+    radical = re.sub(r"[^A-Za-z0-9._-]+", "_", valor.split(":")[-1]).strip("._-")[:60] or "modelo"
+    ficheiro = f"{radical}-{hashlib.sha256(texto.encode()).hexdigest()[:8]}.wrl"
+    entrada = {chave: valor, "ficheiro": ficheiro, "origem": ORIGEM, "forma": m["forma"], **{k: float(m[k]) for k in MEDIDAS},
+               "supostas": [k for k in MEDIDAS if k in m["supostas"]], "do_footprint": [k for k in MEDIDAS if k in m["do_footprint"]]}
     if m.get("fonte_medidas"):
         entrada["fonte_medidas"] = m["fonte_medidas"]
     if velha is not None:  # o que alguém acertou à mão fica
         entrada |= {k: velha[k] for k in ("nome", "offset_mm", "rotacao_graus", "escala") if k in velha}
     modelos3d._medidas(entrada)  # recusa medidas impossíveis antes de escrever
-    destino = base / entrada["ficheiro"]
+    destino = base / ficheiro
     if velha == entrada and destino.is_file():
         return False
     base.mkdir(parents=True, exist_ok=True)
     novo = not destino.exists()
     if novo:
         tmp = destino.with_name(destino.name + ".parcial")
-        tmp.write_text(wrl(m), encoding="utf-8")
+        tmp.write_text(texto, encoding="utf-8")
         tmp.replace(destino)
     try:
         modelos3d._escrever(toml, entrada, chave, valor, False, manter_comentarios=True)
@@ -157,21 +210,19 @@ def _tirar_sem_uso(base: Path, toml: Path, nome: str) -> None:
     f = base / nome
     if not nome or Path(nome).name != nome or not f.is_file() or any(d.get("ficheiro") == nome for d in _entradas(toml)):
         return
-    if f"# {ORIGEM}: " in f.read_text(encoding="utf-8", errors="replace")[:200]:
+    if _feito_com(f):
         f.unlink()
 
 
 def _confirmadas(d: dict, base: Path) -> dict[str, float]:
     """As medidas que alguém confirmou numa entrada (nem supostas nem do footprint). Um valor
     mudado à mão no ficheiro conta como confirmado, mesmo que o nome dele tenha ficado nessas listas."""
-    supostas = [*(d.get("supostas") or []), *(d.get("do_footprint") or [])]
-    f = base / str(d.get("ficheiro") or "")
-    if supostas and d.get("forma") and f.is_file():
-        num = r"([\d.e+-]+)"
-        m = re.search(rf"# {ORIGEM}: \w+, {num} x {num} x {num} mm", f.read_text(encoding="utf-8", errors="replace")[:300])
-        if m:
-            supostas = [k for k, v in zip(MEDIDAS, m.groups()) if k in supostas and f"{float(d.get(k) or 0):g}" == v]
-    return {k: modelos3d.medida(k, d[k]) for k in MEDIDAS if k in d and k not in supostas}
+    medidas = {k: modelos3d.medida(k, d[k]) for k in MEDIDAS if k in d}
+    por_confirmar = [*(d.get("supostas") or []), *(d.get("do_footprint") or [])]
+    feito = _feito_com(base / str(d.get("ficheiro") or "")) if d.get("forma") else None
+    if feito:
+        por_confirmar = [k for k, v in zip(MEDIDAS, feito[1:]) if k in por_confirmar and k in medidas and f"{medidas[k]:g}" == v]
+    return {k: v for k, v in medidas.items() if k not in por_confirmar}
 
 
 def _juntar(m: dict, medidas: dict[str, float]) -> None:
@@ -243,7 +294,7 @@ class Resumo:
         if self.criados:
             n = sum(len(c["refs"]) for c in self.criados)
             out.append(f"Modelos 3D: {n} peça(s) sem modelo no KiCad ficaram com um criado a partir do footprint.")
-            for titulo, quais in (("Alturas supostas, por confirmar", [c for c in self.criados if not c["confirmada"]]),
+            for titulo, quais in (("Alturas supostas, por confirmar (na janela, em baixo à direita)", [c for c in self.criados if not c["confirmada"]]),
                                   ("Alturas confirmadas", [c for c in self.criados if c["confirmada"]])):
                 if quais:
                     out.append(titulo + ":")
@@ -259,10 +310,13 @@ def completar(placa: dict, pasta: Path, mpns: dict[str, str]) -> Resumo:
     modelos3d.aplicar(placa, pasta, mpns, ass)
     projeto = Path(placa["fonte"]).resolve().parent
     por_ref = lambda *estados: [i for i in modelos3d.estado(placa, projeto) if i["estado"] in estados]  # noqa: E731
-    comp = {id(c): c for c in placa["componentes"]}
+    if por_saber := modelos3d.ver_oficiais(placa, projeto):
+        quais = ", ".join(por_saber[:8]) + ("..." if len(por_saber) > 8 else "")
+        r.notas.append(f"não consegui perguntar à biblioteca oficial do KiCad se tem os de {len(por_saber)} peça(s) ({quais}). "
+                       "Se ficarem sem modelo na janela, corre `pcbsim modelos3d <projeto> --criar` com rede.")
     for passo in PASSOS:
         refs = {(i["ref"], i["footprint"]) for i in por_ref(*FALTAM, "criado")}
-        faltam = [c for c in comp.values() if (c["ref"], c["lib"]) in refs and not c.get("dnp")]
+        faltam = [c for c in placa["componentes"] if (c["ref"], c["lib"]) in refs and not c.get("dnp")]
         if not faltam:
             break
         passo(Procura(faltam, placa, pasta, mpns, r.notas))

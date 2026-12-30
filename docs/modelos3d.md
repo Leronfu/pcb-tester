@@ -10,7 +10,8 @@ A vista 3D usa, para cada componente, o primeiro modelo que encontrar por esta o
    2. na instalação do KiCad (ou nas variáveis `KICADn_3DMODEL_DIR`);
    3. na cache `~/.pcbsim/modelos3d`;
    4. na biblioteca oficial do KiCad (só STEP), descarregada uma vez para a cache. Se a
-      rede falhar, volta a tentar ao fim de 5 minutos.
+      rede falhar, volta a tentar ao fim de 5 minutos. Um modelo que ela não tem conta
+      como em falta e só volta a ser pedido com `pcbsim modelos3d <projeto> --descarregar`.
 3. **Um modelo criado pelo pcbsim** ao gerar o `.pcb_sim` (ver abaixo). É o último
    recurso: qualquer outro modelo lhe ganha, mesmo que apareça mais tarde.
 4. Sem modelo, a peça fica com uma **forma simples** gerada pelo tipo (resistência,
@@ -23,15 +24,25 @@ occt-import-js (`ui/occt-worker.js`).
 
 O `pcbsim criar`, a importação no Início e a ferramenta MCP `criar_pcb_sim` criam um
 modelo para cada footprint que fica sem nenhum: uma caixa ou um cilindro em pé. Não é
-preciso IA nem rede.
+preciso IA.
 
 - A largura, o comprimento e a posição vêm do corpo do footprint (camada Fab). Sem Fab,
   vêm do courtyard ou dos pads, e ficam também como supostos.
+- É um cilindro quando o corpo desenhado no footprint é um círculo, ou quando o nome é o
+  de uma peça redonda (`CP_Radial`, `CP_Elec`, `LED_D5.0mm`). O resto é uma caixa. O
+  desenho muda com o tipo de peça (pinos num header, parafusos num borne, blindagem num
+  módulo), sempre dentro das mesmas medidas.
 - A **altura é sempre suposta** até alguém a confirmar. Sai do nome do footprint, quando
-  a traz (`..._H8mm`, `CP_Elec_6.3x7.7`), ou de um valor típico da família. O resumo da
+  ele traz medidas (`..._H8mm`, `RV_Disc_D12mm...`), ou da mediana dos modelos oficiais do
+  KiCad dessa biblioteca. É só uma ajuda: noutros 432 modelos oficiais, cerca de dois terços
+  tinham a altura a menos de 35 % da suposta e 6 % tinham o dobro ou mais. O resumo da
   geração lista as alturas supostas.
 - Uma peça com modelo na biblioteca oficial do KiCad ainda por descarregar não conta
-  como em falta, e a geração não descarrega nada.
+  como em falta. Muitos footprints oficiais apontam para um modelo que a biblioteca não
+  tem, por isso a geração pergunta-lhe quais existem (só pergunta, não descarrega nada).
+  A resposta fica na cache, num ficheiro `.nao-existe`.
+- Sem rede, essas peças ficam para depois e o resumo diz quais são. Volta a tentar com
+  `pcbsim modelos3d <projeto> --criar`.
 - Um footprint sem pads (logótipo, desenho) não ganha modelo.
 - Os ficheiros ficam ao lado do `.pcb_sim`, em `pcbsim-biblioteca/modelos3d/`. Se o
   `.pcb_sim` estiver dentro da pasta do KiCad ou da do firmware, não se cria nenhum.
@@ -88,7 +99,7 @@ pcbsim modelos3d ~/Documents/pcbsim-placas/minha-placa --importar ~/Downloads/re
 
 - Sem opções, diz de onde vem o modelo de cada peça e quais ficam sem modelo.
 - `--descarregar` experimenta já a biblioteca oficial do KiCad para as peças que
-  ainda não estão na cache.
+  ainda não estão na cache, incluindo os modelos que ela antes não tinha.
 - `--importar` aceita um ficheiro ou um endereço http(s) direto para o ficheiro.
   Escolhe a chave com uma de:
   - `--para REF` (o footprint desse componente);
@@ -136,7 +147,6 @@ forma = "cilindro"
 largura_mm = 10.0
 comprimento_mm = 10.0
 altura_mm = 16.0
-centro_mm = [2.5, 0.0]
 supostas = ["altura_mm"]
 do_footprint = ["largura_mm", "comprimento_mm"]
 
@@ -163,7 +173,6 @@ altura_mm = 15.5
 | `fonte_medidas` | não | De onde vêm as medidas confirmadas (datasheet e página). |
 | `forma` | não | `caixa` ou `cilindro`: a entrada é um modelo criado pelo pcbsim. Precisa das três medidas. |
 | `largura_mm`, `comprimento_mm` | com `forma` | Tamanho em X e em Y do footprint. Num cilindro são o diâmetro. |
-| `centro_mm` | não | Centro do corpo `[x, y]` em relação à origem do footprint, com o Y para cima, como nos modelos do KiCad. |
 
 Quando duas associações servem à mesma peça, ganha a do projeto. Dentro de cada
 biblioteca, a referência ganha ao MPN e o MPN ganha ao footprint. Entradas com erros
