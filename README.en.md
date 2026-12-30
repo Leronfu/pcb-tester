@@ -405,6 +405,7 @@ calculation behind each value. It checks:
 - the copper connections against the schematic, the supplies and shorts;
 - voltages and currents against the maximums in the entries, and the voltage and polarity
   of capacitors;
+- the clamping voltage of each TVS against the maximum of the parts it protects;
 - resistor tolerances and the temperature of each part;
 - interference, as an estimate: electrostatic discharge at the connectors and fast traces
   over gaps in the ground plane. These give points to look at, never a failure, and do not
@@ -417,6 +418,7 @@ Details in [docs/testar-placa.md](docs/testar-placa.md) (in Portuguese).
 pcbsim testar-placa examples/reles-4-canais
 pcbsim testar-placa examples/reles-4-canais --resumo      # without the list of passed tests
 pcbsim testar-placa examples/sem-mcu --cenarios           # also runs the project's scenarios
+pcbsim testar-placa examples/sem-mcu --comparar antes.json  # only what changed since that result
 ```
 
 ### Scenarios and faults

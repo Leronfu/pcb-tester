@@ -32,6 +32,7 @@ Q_C = 150e-12 * 8000  # a carga da pistola: 150 pF a 8 kV (C)
 V_PISTOLA, R_PISTOLA = 8000.0, 330.0
 
 I_HBM_A = 2000 / 1500  # pico do ensaio HBM a 2 kV
+I_30NS_A = 16.0  # a corrente da norma aos 30 ns, quando o TVS já conduz
 V_DIODO = 0.7
 R_CI = 1.0  # resistência do díodo de proteção do pino (suposto)
 R_TVS = 1.0  # resistência dinâmica de um TVS sem ela na ficha (suposto)
@@ -188,12 +189,12 @@ def _fora(f, x: float, y: float) -> float:
 # --- as linhas da placa ----------------------------------------------------------------------------------------
 
 
-def _tvs(c, r) -> tuple[float, float, bool] | None:
-    """(Vbr, resistência dinâmica, se a resistência é suposta) da ficha de uma proteção; None sem a tensão de rutura."""
+def _tvs(c, r, pino: str) -> tuple[float, float, bool] | None:
+    """(Vbr, resistência dinâmica, se a resistência é suposta) de uma proteção neste pino; None sem a tensão de rutura na ficha."""
     extra = str((getattr(r.peca, "spice", None) or {}).get("extra", ""))
     do_modelo = {k: float(v) for k, v in re.findall(r"(\w+)=([\d.]+(?:e-?\d+)?)(?![\w.])", extra)}
-    vbr = r.limite("vbr_v") or do_modelo.get("vbr")
-    rd = r.limite("r_din_ohm") or do_modelo.get("r_din")
+    vbr = r.do_pino("vbr_pinos_v", pino) or r.limite("vbr_v") or do_modelo.get("vbr")
+    rd = r.do_pino("r_din_pinos_ohm", pino) or r.limite("r_din_ohm") or do_modelo.get("r_din")
     return (float(vbr), float(rd or R_TVS), rd is None) if vbr else None
 
 
@@ -243,14 +244,14 @@ def _linha(con, net: str, nl, bib, pecas, tipo, rails, percursos) -> Linha:
     longe = protecao is not None and pecas[x.tvs][0].pins[protecao[1]].net != net  # do outro lado da resistência
     if longe and any(a[3] is None for a in alvos):  # há um CI antes da resistência: a esse, a proteção não serve
         alvos, protecao, x.tvs, longe = [a for a in alvos if a[3] is None], None, "", False
-    dados = _tvs(*pecas[x.tvs]) if x.tvs else None
+    dados = _tvs(*pecas[x.tvs], protecao[1]) if x.tvs else None
     if net in rails:
         x.tipo = "rail"
         x.c_f = sum(valor_de(pecas[ref][0], "F") or 0.0 for ref, _ in aqui
                     if tipo[ref] == "condensador" and any(e_massa(q.net) for q in pecas[ref][0].pins.values()))
         x.v = Q_C / x.c_f if x.c_f else None
         if dados and protecao[2]:
-            x.i_a, x.v = 0.0, min(x.v if x.v is not None else math.inf, max(0.0, dados[0] + dados[1] * 16 - rails[net]))
+            x.i_a, x.v = 0.0, min(x.v if x.v is not None else math.inf, max(0.0, dados[0] + dados[1] * I_30NS_A - rails[net]))
         return x
     aguentam = {(ref, pin): v for ref, pin, *_ in alvos if (v := pecas[ref][1].esd_contacto(pin)) >= V_PISTOLA}
     if aguentam and len(aguentam) == len({a[:2] for a in alvos}):  # a datasheet garante-o: a estimativa não acrescenta nada

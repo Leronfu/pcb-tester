@@ -32,7 +32,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from . import alimentacao
-from .biblioteca import Biblioteca, Reconhecido, nao_montado, textos_valor, valor_de, valor_si
+from .biblioteca import Biblioteca, Reconhecido, nao_montado, valor_de, valor_si
 from .board import cor_do_led
 from .energia import V_MASSA_MAX, Comando, Fonte, Ligacao
 from .eletrico import _elements, zener
@@ -726,7 +726,7 @@ class _Gerador:
                 return "pinos em falta"
             rd, it = r.limite("r_din_ohm") or 0.5, e.get("it_a", 1e-3)
             na, nk = no(a), no(k)
-            if (bi := e.get("bidirecional")) and (bi is True or any(re.search(bi, x, re.I) for x in textos_valor(comp) if x)):
+            if r.bidirecional():
                 self.modelos.append(f".model D_{ref} D(IS=1e-12 N=1 RS={_num(rd / 2)} BV={_num(vbr - 0.6)} IBV={_num(it)} NBV=1)")
                 self.linhas += [f"D{ref}_a {ref}_m {na} D_{ref}", f"D{ref}_b {ref}_m {nk} D_{ref}"]
             else:

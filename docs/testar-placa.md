@@ -8,6 +8,7 @@ pcbsim testar-placa examples/reles-4-canais               # tudo, com as contas
 pcbsim testar-placa placa.pcb_sim --resumo                # sem a lista das que passaram
 pcbsim testar-placa placa.pcb_sim --cenarios              # compila o firmware e corre também os cenários
 pcbsim testar-placa placa.pcb_sim --json resultado.json
+pcbsim testar-placa placa.pcb_sim --comparar antes.json   # só o que mudou desde esse resultado
 ```
 
 O código de saída é 1 se alguma prova falhou.
@@ -21,6 +22,37 @@ O código de saída é 1 se alguma prova falhou.
 
 O veredicto nunca diz que a placa está boa: diz quantas provas passaram e quantas ficaram por testar.
 
+## Comparar duas versões da placa
+
+Antes de mexer na placa, guarda o resultado. Depois da correção, compara:
+
+```sh
+pcbsim testar-placa placa.pcb_sim --json antes.json
+pcbsim testar-placa placa.pcb_sim --comparar antes.json
+```
+
+Mostra o veredicto da versão atual e as diferenças. Para a lista toda, corre sem `--comparar`. O código de saída é o mesmo: 1 se
+alguma prova falha agora. Com `--json`, o ficheiro leva também as diferenças em `comparacao` e pode ser o «antes» da vez seguinte.
+
+| Grupo | |
+|---|---|
+| Pior | passava e agora falha, está a ver ou não se testa; ou estava a ver e falha; ou falhava e deixou de se testar; ou não se testava e há um problema |
+| Resolvido | falhava ou estava a ver, e agora passa |
+| Melhor | falhava e agora está a ver, ou não se testava e agora passa |
+| Novo, Desapareceu | provas que só há numa das versões |
+| Mesmo estado, outro valor | a partir de 2 % do limite, ou de 5 °C; as que mudaram menos só se contam |
+| Continua por resolver | o que falha ou está a ver nas duas, sem mudar (não é uma diferença) |
+
+- **Quando é a mesma prova:** a mesma área e o mesmo título. Os avisos com o mesmo título distinguem-se pelas peças e pela mensagem sem os
+  valores, ou pela net. As não testadas comparam-se peça a peça. A entrada de um regulador que passou de `+24V` para `+12V` é a mesma prova.
+- **Problemas que já não aparecem:** alguns só dão uma prova quando existem (uma ligação em falta, cobre sem net junto ao TS). Contam como
+  resolvidos se a mesma verificação se voltou a fazer e a peça e a net ainda estão na placa. Se isso não se sabe, ficam em Desapareceu:
+  confirma-os.
+- **Referências:** se a R12 passa a R14, são duas peças diferentes. A comparação diz que peças só há numa das versões.
+- **Versões do NeoSim:** o ficheiro leva uma impressão do código e das fichas do programa (`codigo`). Se não é a mesma, a comparação avisa, e um
+  problema que aparece ou desaparece nunca conta como pior nem como resolvido. Para evitar isso, volta a testar a placa antiga com a versão atual.
+- **Ficheiro do projeto:** as diferenças também podem vir do `.pcb_sim` (outra fonte, outra `tensao_v`). Usa o mesmo nas duas.
+
 ## O que conta como não testado
 
 - Uma ficha sem o máximo (tensão, corrente): não se inventa um valor.
@@ -29,6 +61,7 @@ O veredicto nunca diz que a placa está boa: diz quantas provas passaram e quant
 - LEDs e relés que é o circuito a ligar, e o firmware, até um cenário os ver a trabalhar.
 - Condensadores sem a tensão nominal no esquemático, ou entre duas massas.
 - Um condensador entre a massa e o lado isolado: a tensão entre os dois vem de fora da placa.
+- Um TVS sem a tensão de rutura na ficha, e os pinos da linha dele de que a ficha não diz o máximo absoluto.
 - Proteções contra descargas sem a tensão de rutura na ficha, e conectores que vão ter a peças de que não se sabe o que aguentam.
 - Os cenários que ainda não acabaram (o motivo diz quantos faltam).
 - O que o NeoSim não faz: emissões (CISPR 32), distâncias entre pistas do mesmo lado (só mede as que há
@@ -44,6 +77,32 @@ Yageo CC, Murata GRM e TDK série C. Os picos ao ligar não contam.
 Quando a solução DC não dá a tensão (o BST e o SS de um conversor, as saídas isoladas de um CI), usa-se a tensão entre esses
 dois pinos que a ficha do CI traz da datasheet (`v_entre_pinos_v`). Com um sistema de tração, junta-se o caso com o acumulador
 ligado.
+
+## TVS
+
+Um TVS bem ligado não protege nada se limitar acima do máximo absoluto das peças da linha: elas estragam-se primeiro (`tvs.py`). Para cada
+TVS e cada linha a que está ligado:
+
+`V = Vbr + Rd · I`, contra o menor máximo absoluto dos CIs e transístores da linha
+
+| Estado | |
+|---|---|
+| `falhou` | já o `vbr_v` passa do máximo, ou passa dele com a corrente que está no `.pcb_sim` |
+| `ver` | só passa com a corrente suposta, com a resistência dinâmica suposta, ou com o Vbr no máximo da datasheet (`vbr_max_v`) |
+| `nao_testado` | a ficha do TVS não tem `vbr_v`, ou a de uma peça da linha não diz o máximo do pino (diz qual e que campo falta) |
+| `passou` | no pior caso, limita abaixo do que todas aguentam |
+
+A corrente de pico depende do que causa a sobretensão (um cabo comprido, um motor, uma descarga) e não está na placa: escreve-a em
+`i_pico_a`, no [`[tvs]`](formato-pcb_sim.md) do `.pcb_sim`. Sem ela supõem-se 16 A, os da IEC 61000-4-2 (8 kV por contacto) aos 30 ns.
+
+A linha é a net do TVS e o que está do outro lado de um fusível, de uma bobine, de um 0 Ω ou shunt (menos de 0,1 Ω), ou do próprio TVS (os
+pinos 1 e 6 do USBLC6). Com vários TVS na mesma linha, conta o que limita mais abaixo.
+
+Vê também se o TVS fica sem conduzir em funcionamento normal: a tensão da linha (a do rail ou, num sinal, a maior da solução DC) contra a
+tensão de trabalho dele (`v_rwm_v`). Acima dela é «a ver»; acima da tensão de rutura, ou com o TVS ao contrário, falha.
+
+O que não vê: a indutância das pistas (que soma tensão), os condensadores da linha (que a seguram), as peças atrás de uma resistência ou de um
+díodo, e os condensadores, LEDs, díodos e relés da própria linha.
 
 ## Isolamento TS/LV
 
@@ -108,3 +167,8 @@ mudança só no firmware não se vê: corre-os outra vez).
 Cada prova tem `area`, `titulo`, `estado`, `motivo`, `refs`, `valor`, `limite`, `unidade`, `margem_pct`, `como` (a conta),
 `falta` (o que fazer para se testar), `pontos` e `linhas` (onde está na placa, em mm). Os nomes dos estados e das áreas
 para mostrar vêm em `estados` e `areas`.
+`pecas` e `nets` são as da placa testada, e `formato`, `versao`, `pcbsim` e `codigo` dizem quem escreveu o ficheiro (para o `--comparar`).
+
+Com `--comparar`, `comparacao` tem `contagem` por grupo, `pequenas` (as que mudaram pouco), `notas` e `diferencas`: cada uma com `tipo`
+(`pior`, `resolvido`, `melhor`, `novo`, `desapareceu`, `valor` ou `continua`) e as provas `antes` e `agora`. Uma delas é `null` quando
+não há prova desse lado; num `resolvido` ou num `pior`, quer dizer que a verificação se fez e não havia o problema.

@@ -119,7 +119,7 @@ class Peca:
 
 
 # O que se compara com um limite ou só descreve a peça: não muda as ligações nem o modelo dela.
-HERDADOS = {"v_max_alim_v", "v_max_pino_v", "v_max_entrada_v", "if_max_a", "ic_max_a", "id_max_a", "icc_a", "vbr_v", "r_din_ohm",
+HERDADOS = {"v_max_alim_v", "v_max_pino_v", "v_max_entrada_v", "if_max_a", "ic_max_a", "id_max_a", "icc_a", "vbr_v", "vbr_max_v", "v_rwm_v", "r_din_ohm",
             "ifsm_a", "v_ds_max_v", "e_avalanche_j", "i_avalanche_a"}
 _PRIORIDADE_PROPRIA = 90  # as fichas do pcbsim de uma peça em concreto; abaixo disto são genéricas
 
@@ -156,11 +156,24 @@ class Reconhecido:
 
     def esd_contacto(self, pino: str) -> float:
         """`esd_contacto_v` da ficha: os volts da IEC 61000-4-2 por contacto que o CI aguenta neste pino (0 = não diz)."""
+        return self.do_pino("esd_contacto_v", pino) or 0.0
+
+    def v_max_pino(self, pino: str) -> float | None:
+        """`v_max_pinos_v` da ficha: o máximo absoluto deste pino em relação à massa (None = não diz)."""
+        return self.do_pino("v_max_pinos_v", pino)
+
+    def do_pino(self, chave: str, pino: str) -> float | None:
+        """O número que uma tabela {papel: número} da ficha dá a este pino."""
         for peca in (self.peca, self.base):
-            if peca is not None and (tabela := peca.eletrico.get("esd_contacto_v")):
+            if peca is not None and (tabela := peca.eletrico.get(chave)):
                 eu = Reconhecido(self.comp, peca)
-                return next((float(v) for papel, v in tabela.items() if (p := eu.pino(papel)) is not None and p.number == pino), 0.0)
-        return 0.0
+                return next((float(v) for papel, v in tabela.items() if (p := eu.pino(papel)) is not None and p.number == pino), None)
+        return None
+
+    def bidirecional(self) -> bool:
+        """`bidirecional` da ficha de um TVS: true, ou a expressão regular dos valores que conduzem igual nos dois sentidos."""
+        b = next((p.eletrico["bidirecional"] for p in (self.peca, self.base) if p is not None and "bidirecional" in p.eletrico), None)
+        return b is True or bool(b) and any(re.search(b, t, re.I) for t in textos_valor(self.comp) if t)
 
     def unidades(self) -> list[dict[str, Pin | None]]:
         mapas = [{**self.peca.pinos, **u} for u in self.peca.unidades or [{}]]
