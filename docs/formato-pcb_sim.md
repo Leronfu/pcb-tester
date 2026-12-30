@@ -254,6 +254,17 @@ interior_mm = 4.0     # entre camadas e nas camadas interiores
 As outras nets TS encontram-se a partir destas, pelas peças que não isolam. Acima de 600 V as três distâncias são obrigatórias:
 as regras da Formula Student não as dão.
 
+## `[tvs]`: corrente de pico esperada nos TVS
+
+Opcional. Só o usa o [`testar-placa`](testar-placa.md), para saber a que tensão cada TVS limita. Sem ele supõem-se 16 A (uma descarga
+eletrostática de 8 kV, aos 30 ns) e o que só falhar por causa disso fica «a ver».
+
+```toml
+[tvs]
+i_pico_a = 20                      # em todos os TVS (A)
+# i_pico_a = { D1 = 20, D3 = 5 }   # ou um valor por TVS; os outros ficam com o suposto
+```
+
 ## `[[peca]]`: fichas de peças que não estão na biblioteca
 
 Mesmo formato das fichas da biblioteca (`src/pcbsim/biblioteca/LEIA-ME.md`). As

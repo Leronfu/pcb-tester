@@ -3,7 +3,7 @@
 import math
 
 import pytest
-from placas import ESP, LED, NMOS, J, R, ambiente, com_pcb, peca, pista
+from placas import ESP, LDO, LED, NMOS, J, R, ambiente, com_pcb, peca, pista
 
 from pcbsim import esd, nomes, testar_placa
 
@@ -166,6 +166,13 @@ def test_a_capacidade_do_rail_segura_a_descarga(tmp_path, valor, estado):
     amb = ambiente(tmp_path, J("J1", "+3V3"), ESP({}), peca("C1", valor, "Device:C", {"1": ("", "+3V3"), "2": ("", "GND")}))
     p = provas(amb, "Descarga no J1.1")[0]
     assert p.estado == estado and p.valor == pytest.approx(1.2e-6 / {"100n": 100e-9, "10u": 10e-6}[valor])
+
+
+def test_o_usblc6_no_vbus_so_tem_o_transil(tmp_path):
+    """6,1 V + 0,5 Ω · 16 A, sem o díodo que há em série nas linhas de dados: 14,1 V, mais 9,1 V do que os 5 V."""
+    d1 = peca("D1", "USBLC6-2SC6", "Power_Protection:USBLC6-2SC6", {"1": ("I/O1", ""), "2": ("GND", "GND"), "5": ("VBUS", "+5V")})
+    p = provas(ambiente(tmp_path, J("J1", "+5V"), LDO(), ESP({}), d1), "Descarga no J1.1")[0]
+    assert p.valor == pytest.approx(9.1) and "D1" in p.refs
 
 
 def test_so_resistencias_nao_ha_nada_que_se_estrague(tmp_path):

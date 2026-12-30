@@ -75,6 +75,7 @@ class ConfigSim:
     externos: list[dict] | None = None  # None = usar os encontrados automaticamente
     pecas: list[dict] = field(default_factory=list)
     isolamento: dict = field(default_factory=dict)  # tensão e distâncias mínimas entre TS e LV (`isolamento.limites`)
+    tvs: dict = field(default_factory=dict)  # corrente de pico esperada nos TVS (`tvs.corrente`)
     notas: str = ""
     leitura: list[str] = field(default_factory=list)  # o que se escolheu ao ler uma pasta sem .pcb_sim (não vai para o ficheiro)
 
@@ -161,6 +162,11 @@ def de_dict(doc: dict, caminho: Path | None = None) -> ConfigSim:
 
         if mal := erros_config(doc["isolamento"]):
             raise ErroPcbSim(mal)
+    if "tvs" in doc:
+        from .tvs import erros_config
+
+        if mal := erros_config(doc["tvs"]):
+            raise ErroPcbSim(mal)
     return ConfigSim(
         caminho=caminho,
         nome=doc.get("nome", "") or (caminho.stem if caminho else ""),
@@ -173,6 +179,7 @@ def de_dict(doc: dict, caminho: Path | None = None) -> ConfigSim:
         externos=[_limpo(e) for e in externos] if externos is not None else None,
         pecas=[dict(p) for p in doc.get("peca", [])],
         isolamento=dict(doc.get("isolamento", {})),
+        tvs=dict(doc.get("tvs", {})),
         notas=doc.get("notas", ""),
     )
 
@@ -222,6 +229,8 @@ def para_dict(cfg: ConfigSim) -> dict:
     doc["firmware"] = fw
     if cfg.isolamento:
         doc["isolamento"] = cfg.isolamento
+    if cfg.tvs:
+        doc["tvs"] = cfg.tvs
     if cfg.externos is not None:
         doc["externo"] = cfg.externos
     if cfg.pecas:

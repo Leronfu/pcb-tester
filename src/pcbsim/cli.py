@@ -364,9 +364,10 @@ def _montar(amb, usada, bib, sch: Path, pcb: Path | None, usar_cobre: bool, cfg)
         res.avisos.extend(dc.avisos_pinos(amb.dc, amb))
         res.avisos.extend(dc.avisos_strapping(amb.dc, amb))
         res.avisos.extend(dc.avisos_correntes(amb.dc, amb, bib, res.comandos))
-        from . import condensadores, tolerancias
+        from . import condensadores, tolerancias, tvs
 
         res.avisos.extend(condensadores.avisos(amb.dc, amb, bib, res.comandos))
+        amb.medidas["tvs"] = tvs.tensoes(amb.dc, amb, bib, res.comandos)
         res.avisos.extend(tolerancias.avisos_entradas(amb.dc, amb, bib))
         res.avisos.extend(tolerancias.avisos_reguladores(amb.dc, bib))
     from . import termica
@@ -374,6 +375,7 @@ def _montar(amb, usada, bib, sch: Path, pcb: Path | None, usar_cobre: bool, cfg)
     pasta = getattr(cfg, "pasta", None) if cfg is not None and getattr(cfg, "caminho", None) else None
     amb.bib, amb.pasta, amb.pcb = bib, pasta or Path(sch).parent, pcb
     amb.isolamento = dict(getattr(cfg, "isolamento", None) or {})
+    amb.tvs = dict(getattr(cfg, "tvs", None) or {})
     cat_termico = termica.catalogo(pasta or Path(sch).parent)
     amb.termica = termica.Termica.construir(usada, cat_termico, pcb=pcb)
     for e in cat_termico.erros:  # uma ficha própria com erros não entra: dizê-lo
