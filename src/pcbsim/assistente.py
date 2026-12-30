@@ -30,7 +30,7 @@ from pathlib import Path
 from . import espaco
 
 SEM_PERGUNTAR = (  # só leem ou calculam; uma ferramenta nova fica a pedir autorização até entrar aqui
-    "formato", "listar_perifericos", "procurar_componente", "modelos_spice_em_falta", "modelos3d_em_falta", "medir",
+    "formato", "listar_perifericos", "procurar_componente", "modelos_spice_em_falta", "modelos3d_em_falta", "propor_modelo3d", "medir",
     "netlist_spice", "temperaturas", "inspecionar_placa", "pinos_firmware", "ler_pcb_sim", "validar_pcb_sim",
     "testar_placa",
 )

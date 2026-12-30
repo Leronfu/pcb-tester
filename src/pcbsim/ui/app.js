@@ -340,8 +340,10 @@ function buildComponent(fp) {
     top.rotation.x = -Math.PI / 2;
     top.rotation.z = flipText;
     top.position.y = hh + 0.01;
-    return top;
+    return rotulo(top);
   };
+  // O nome no topo da peça: também se vê por cima de um modelo criado (placeModel) e, no lado de baixo, lê-se por baixo.
+  const rotulo = (mesh) => { mesh.userData.rotulo = true; if (fp.lado === "B") mesh.scale.y = -1; return mesh; };
   let lens = null;
 
   switch (fp.tipo) {
@@ -358,7 +360,7 @@ function buildComponent(fp) {
         new THREE.MeshStandardMaterial({ map: labelTexture(fp.valor.replace(/_/g, "-").replace(/-N\d+$/, ""), { bg: "#c9ccd1", fg: "#3a3d42", size: 52 }), roughness: 0.3, metalness: 0.6 }));
       lab.rotation.x = -Math.PI / 2;
       lab.position.set(0, H + 0.01, sz);
-      g.add(lab);
+      g.add(rotulo(lab));
       // antena impressa (zigue-zague dourado)
       const ant = box(w * 0.7, 0.04, 0.35, M.gold);
       ant.position.set(0, 0.82, -d / 2 + 2);
@@ -554,7 +556,7 @@ function placeModel(entry, m, tmpl) {
   // Referencial do KiCad 3D (X direita, Y para cima na placa, Z para fora) -> cena (X, altura, Z = y do KiCad).
   const axes = new THREE.Group();
   axes.rotation.x = -Math.PI / 2;
-  if (entry.fp.lado === "B") axes.scale.x = -1; // com o scale.y = -1 do suporte dá a rotação de 180° do KiCad
+  if (entry.fp.lado === "B") axes.scale.y = -1; // com o scale.y = -1 do suporte dá a rotação de 180° do KiCad, à volta do X do footprint
   const k = new THREE.Group();
   k.position.set(...m.offset);
   k.rotation.set(-m.rotacao[0] * DEG, -m.rotacao[1] * DEG, -m.rotacao[2] * DEG, "ZYX");
@@ -581,8 +583,12 @@ function placeModel(entry, m, tmpl) {
     if (!b.isEmpty()) entry.topo = Math.max(entry.topo ?? 0, b.max.y);
     posicionarLuz(entry);
   }
-  // As formas simples deixam de se ver; a luz e o halo do LED ficam.
-  entry.body.children.forEach((c) => { if (c.isMesh) c.visible = false; });
+  // As formas simples deixam de se ver; ficam a luz e o halo do LED e, num modelo criado, o nome da peça no topo.
+  entry.body.children.forEach((c) => {
+    if (!c.isMesh) return;
+    c.visible = !!(m.criado && c.userData.rotulo);
+    if (c.visible) c.position.y = entry.fp.altura + 0.05;
+  });
   const st = states.get(entry.fp.ref);
   if (st && entry.fp && st.tipo === "led") setLed(entry, st.aceso, st.cor, st.brilho);
 }
@@ -635,15 +641,23 @@ function semModelo() {
     .sort((a, b) => a.fp.ref.localeCompare(b.fp.ref, undefined, { numeric: true }));
 }
 
+// Peças com um modelo criado pelo NeoSim ao gerar o .pcb_sim (criar_modelos3d.py).
+function comModeloCriado() {
+  return [...byRef.values()]
+    .filter((e) => (e.pecas3d || []).length && (e.fp.modelos || []).some((m) => m.criado))
+    .sort((a, b) => a.fp.ref.localeCompare(b.fp.ref, undefined, { numeric: true }));
+}
+
 function resumoModelos() {
   const info = $("modelos");
   const sem = semModelo();
   info.textContent = `Modelos 3D: ${byRef.size - sem.length} de ${byRef.size} peças`;
-  if (sem.length) {
+  const criados = comModeloCriado();
+  if (sem.length || criados.length) {
     const b = document.createElement("button");
     b.className = "ligacao";
-    b.textContent = `${sem.length} sem modelo`;
-    b.title = "Ver as peças sem modelo 3D";
+    b.textContent = [sem.length && `${sem.length} sem modelo`, criados.length && `${criados.length} com um criado`].filter(Boolean).join(", ");
+    b.title = "Ver as peças sem modelo 3D e as que têm um criado pelo NeoSim";
     b.addEventListener("click", () => { $("sem-modelo").hidden = false; listarSemModelo(); });
     info.append(", ", b);
   }
@@ -656,14 +670,14 @@ function listarSemModelo() {
   const ul = $("sm-lista");
   ul.innerHTML = "";
   const grupos = new Map();
-  for (const e of semModelo()) {
-    const k = e.fp.lib || `#${e.fp.ref}`;
+  for (const e of [...semModelo(), ...comModeloCriado()]) {
+    const k = (e.fp.lib || `#${e.fp.ref}`) + ((e.pecas3d || []).length ? `|${e.fp.altura}|${e.fp.altura_estado}` : "");
     if (!grupos.has(k)) grupos.set(k, []);
     grupos.get(k).push(e);
   }
   $("sm-nota").textContent = temApi()
-    ? "Ficam com uma forma simples. Um modelo importado fica na tua biblioteca e serve para todas as peças com o mesmo footprint, nesta placa e nas outras."
-    : "Ficam com uma forma simples. Para importar um STEP: pcbsim modelos3d <projeto> --importar <ficheiro.step> --para <REF>";
+    ? "As peças sem modelo ficam com uma forma simples. Um modelo importado fica na tua biblioteca e serve para todas as peças com o mesmo footprint, nesta placa e nas outras."
+    : "As peças sem modelo ficam com uma forma simples. Para importar um STEP: pcbsim modelos3d <projeto> --importar <ficheiro.step> --para <REF>";
   if (!grupos.size) {
     ul.innerHTML = '<li class="vazio">Todas as peças têm modelo 3D.</li>';
     return;
@@ -677,6 +691,15 @@ function listarSemModelo() {
     const valores = [...new Set(es.map((e) => e.fp.valor).filter(Boolean))];
     li.querySelector(".refs").textContent = es.map((e) => e.fp.ref).join(" ") + (valores.length === 1 ? `, ${valores[0]}` : "");
     li.querySelector(".fp").textContent = fp.lib || "sem footprint";
+    const criado = (es[0].pecas3d || []).length > 0;
+    if (criado) {
+      li.classList.add("criado");
+      const alt = document.createElement("div");
+      alt.className = "alt";
+      alt.textContent = `Criado pelo NeoSim, altura ${String(fp.altura).replace(".", ",")} mm ${fp.altura_estado}`;
+      li.querySelector(".txt").append(alt);
+      if (temApi()) li.append(...confirmarAltura(fp));
+    }
     li.addEventListener("click", () => focarComponente(fp.ref));
     if (temApi()) {
       const b = document.createElement("button");
@@ -688,6 +711,54 @@ function listarSemModelo() {
     }
     ul.appendChild(li);
   }
+}
+
+// Campo e botão para confirmar a altura de um modelo criado (fica no modelos3d.toml do projeto).
+function confirmarAltura(fp) {
+  const campo = document.createElement("input");
+  campo.className = "altura";
+  campo.inputMode = "decimal";
+  campo.value = String(fp.altura).replace(".", ",");
+  campo.setAttribute("aria-label", `Altura de ${fp.ref} em mm`);
+  campo.title = "Altura acima da placa, em mm";
+  const b = document.createElement("button");
+  b.className = "mini";
+  b.textContent = fp.altura_estado === "confirmada" ? "Mudar altura" : "Confirmar altura";
+  const confirma = async () => {
+    const erro = $("sm-erro");
+    erro.textContent = "";
+    b.disabled = true;
+    let r;
+    try {
+      r = await window.pywebview.api.confirmar_altura3d(fp.ref, campo.value);
+    } catch (e) {
+      r = { erro: String(e) };
+    }
+    b.disabled = false;
+    if (r.erro) { erro.textContent = r.erro; return; }
+    for (const [rf, c] of Object.entries(r.componentes)) {
+      const e = byRef.get(rf);
+      if (e) Object.assign(e.fp, { altura: c.altura, altura_estado: c.altura_estado });
+    }
+    await porModelos(Object.fromEntries(Object.entries(r.componentes).map(([rf, c]) => [rf, c.modelos])));
+    resumoModelos();
+  };
+  campo.addEventListener("click", (ev) => ev.stopPropagation());
+  campo.addEventListener("keydown", (ev) => { ev.stopPropagation(); if (ev.key === "Enter") confirma(); });
+  b.addEventListener("click", (ev) => { ev.stopPropagation(); confirma(); });
+  return [campo, b];
+}
+
+async function porModelos(componentes) {
+  await Promise.all(Object.entries(componentes).map(async ([rf, modelos]) => {
+    const e = byRef.get(rf);
+    if (!e) return;
+    e.fp.modelos = modelos;
+    const tmpls = await Promise.all(modelos.map((m) => loadTemplate(m.id)));
+    if (!tmpls.some(Boolean)) return;
+    tirarModelos(e);
+    modelos.forEach((m, i) => { if (tmpls[i]) placeModel(e, m, tmpls[i]); });
+  }));
 }
 
 async function importarModelo(ref, botao) {
@@ -706,15 +777,7 @@ async function importarModelo(ref, botao) {
     erro.textContent = r.erro;
     return;
   }
-  await Promise.all(Object.entries(r.componentes).map(async ([rf, modelos]) => {
-    const e = byRef.get(rf);
-    if (!e) return;
-    e.fp.modelos = modelos;
-    const tmpls = await Promise.all(modelos.map((m) => loadTemplate(m.id)));
-    if (!tmpls.some(Boolean)) return;
-    tirarModelos(e);
-    modelos.forEach((m, i) => { if (tmpls[i]) placeModel(e, m, tmpls[i]); });
-  }));
+  await porModelos(r.componentes);
   const e = byRef.get(ref);
   if (r.aviso) erro.textContent = r.aviso;
   else if (e && !(e.pecas3d || []).length) erro.textContent = "A janela não conseguiu ler esse modelo (o ficheiro está estragado?).";

@@ -655,13 +655,17 @@ def cmd_criar(args) -> int:
         ja = [Path(pl["pcb_sim"]) for p in esp.importados_de(pasta) for pl in p["placas"] if Path(pl["pcb_sim"]).exists()]
         if not ja:
             try:
-                proj = esp.importar_kicad(pasta, nome=args.nome)
+                extra: list[str] = []
+                proj = esp.importar_kicad(pasta, nome=args.nome, notas=extra)
             except espaco.ErroEspaco as e:
                 raise SystemExit(f"Erro: {e}")
             esp.guardar()
             f = Path(proj["placas"][0]["pcb_sim"])
             n = len(projeto_sim.carregar(f).externos or [])
             print(f"Criado {f} com {n} periférico(s) externo(s) (espaço de trabalho; aparece no Início).")
+            for x in extra:
+                if x not in notas:  # as escolhas já se disseram
+                    print(x)
             return 0
         if not args.substituir:
             raise SystemExit(f"Este projeto já está no espaço de trabalho: {ja[0]} (usa --substituir para o refazer, ou -o para outro sítio)")
@@ -675,6 +679,10 @@ def cmd_criar(args) -> int:
     cfg.externos = projeto_sim.externos_para_criar(amb, fw)
     print(f"Criado {projeto_sim.guardar(cfg)} com {len(cfg.externos)} periférico(s) externo(s).")
     _indexar(nl, sch, amb)
+    from . import criar_modelos3d
+
+    if texto := criar_modelos3d.ao_gerar(cfg, nl, sch, pcb):
+        print(texto)
     return 0
 
 
@@ -1179,6 +1187,15 @@ def _tres_numeros(texto: str | None, nome: str, escalar: bool = False):
     return v
 
 
+def _numero(texto: str, nome: str) -> float:
+    from .modelos3d import ErroModelo
+
+    try:
+        return float(texto.strip().replace(",", "."))
+    except ValueError:
+        raise ErroModelo(f"--{nome}: {texto!r} não é um número em mm") from None
+
+
 def cmd_modelos3d(args) -> int:
     """Modelos 3D da placa: de onde vem cada um, os que faltam, e importar um à mão."""
     from . import kicad_pcb, modelos3d
@@ -1215,6 +1232,24 @@ def cmd_modelos3d(args) -> int:
             print(f"Erro: {e}{dica}", file=sys.stderr)
             return 1
         print(f"Importado: {a.descrever()}\n  {a.toml}")
+    medidas = {k: v for k in ("largura", "comprimento", "altura") if (v := getattr(args, k)) is not None}
+    if args.criar or medidas or args.forma:
+        from . import criar_modelos3d
+
+        try:
+            pasta = criar_modelos3d.pasta_do_projeto(cfg, sch, pcb)
+            mpns = modelos3d.mpns(nl, sch.parent)
+            if medidas or args.forma:
+                if not args.para:
+                    raise modelos3d.ErroModelo("indica a peça com --para REF")
+                r = criar_modelos3d.confirmar(placa, pasta, mpns, args.para, {f"{k}_mm": _numero(v, k) for k, v in medidas.items()},
+                                              args.fonte or "", args.forma or "")
+                print(f"Confirmado para {', '.join(r['refs'])}:\n{criar_modelos3d.descrever(r)}")
+            if args.criar:
+                print(criar_modelos3d.completar(placa, pasta, mpns).texto() or "Modelos 3D: não há nenhum para criar.")
+        except modelos3d.ErroModelo as e:
+            print(f"Erro: {e}", file=sys.stderr)
+            return 1
     assoc = _modelos_associados(placa, cfg, nl, sch)
     itens = modelos3d.estado(placa, pcb.parent, descarregar=args.descarregar)
     contagem = {k: sum(1 for i in itens if i["estado"] == k) for k in modelos3d.ESTADOS}
@@ -1230,6 +1265,13 @@ def cmd_modelos3d(args) -> int:
         print(f"Para importar um STEP: pcbsim modelos3d {args.projeto} --importar <ficheiro.step> --para <REF>")
     else:
         print("Todos os componentes têm modelo 3D.")
+    if criados := [i for i in itens if i["estado"] == "criado"]:
+        print("Criados pelo pcbsim (só para ver e medir folgas):")
+        for i in criados:
+            print(f"  {i['ref']:<6} altura {modelos3d._mm(i['altura_mm'])}, {i['altura_estado']}  · {i['footprint'] or '(sem footprint)'}")
+        if any(i["altura_estado"] == "suposta" for i in criados):
+            print(f"Para confirmar uma altura: pcbsim modelos3d {args.projeto} --para <REF> --altura <mm>")
+    assoc = [i["ref"] for i in itens if i["estado"] == "associado" and i["ref"] in assoc]
     if assoc:
         print(f"Associados à mão: {', '.join(assoc)}")
     print(f"Bibliotecas: {modelos3d.dir_utilizador()} · {modelos3d.dir_projeto(cfg.pasta)}")
@@ -1428,11 +1470,17 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--sem-kicad-cli", action="store_true")
     s.set_defaults(fn=cmd_componentes)
 
-    s = sub.add_parser("modelos3d", help="modelos 3D da placa: os que faltam, e importar um STEP à mão")
+    s = sub.add_parser("modelos3d", help="modelos 3D da placa: os que faltam, criá-los, confirmar alturas e importar um STEP à mão")
     s.add_argument("projeto", help="pasta do projeto ou .pcb_sim")
     s.add_argument("--descarregar", action="store_true", help="experimenta descarregar os da biblioteca oficial do KiCad")
     s.add_argument("--importar", metavar="FICHEIRO", help="modelo STEP ou VRML (ficheiro ou endereço http(s)) a juntar à biblioteca")
-    s.add_argument("--para", metavar="REF", help="com --importar: para o footprint deste componente (ex.: K1)")
+    s.add_argument("--criar", action="store_true", help="cria um modelo simples para cada footprint sem modelo (como ao gerar o .pcb_sim)")
+    s.add_argument("--altura", metavar="MM", help="com --para: confirma a altura da peça acima da placa")
+    s.add_argument("--largura", metavar="MM", help="com --para: confirma a largura (X do footprint) de um modelo criado")
+    s.add_argument("--comprimento", metavar="MM", help="com --para: confirma o comprimento (Y do footprint) de um modelo criado")
+    s.add_argument("--forma", choices=("caixa", "cilindro"), help="com --para: muda a forma de um modelo criado")
+    s.add_argument("--fonte", metavar="TEXTO", help="com as medidas: de onde vêm (ex.: \"datasheet, p. 3\")")
+    s.add_argument("--para", metavar="REF", help="com --importar ou as medidas: para o footprint deste componente (ex.: K1)")
     s.add_argument("--footprint", help="com --importar: para este footprint (ex.: Relay_THT:Relay_SPDT_Finder_36.11)")
     s.add_argument("--mpn", help="com --importar: para todas as peças com este MPN")
     s.add_argument("--ref", help="com --importar: só para este componente deste projeto")

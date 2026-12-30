@@ -226,7 +226,8 @@ def test_led_smd_com_pads_em_mm_nao_e_um_led_de_5mm():
     from pcbsim.kicad_pcb import classify
 
     for smd in ("LED_SMD:LED_0603_1608Metric_Pad1.05x0.95mm_HandSolder", "LED_SMD:LED_0603_1608Metric",
-                "LED_SMD:LED_0805_2012Metric_Pad1.15x1.40mm_HandSolder", "LED_SMD:LED_WS2812B_PLCC4_5.0x5.0mm_P3.2mm"):
+                "LED_SMD:LED_0805_2012Metric_Pad1.15x1.40mm_HandSolder"):
         assert classify(smd, "D1") == (0.8, "led"), smd
+    assert classify("LED_SMD:LED_WS2812B_PLCC4_5.0x5.0mm_P3.2mm", "D1") == (1.5, "led")
     for tht in ("LED_THT:LED_D5.0mm", "LED_THT:LED_D5.0mm_Clear", "minha:LED-5mm", "minha:LED5MM"):
         assert classify(tht, "D1") == (8.6, "led5"), tht

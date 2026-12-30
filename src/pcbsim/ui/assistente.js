@@ -5,6 +5,7 @@ const FERRAMENTAS = { // o que cada ferramenta do pcbsim faz, dito a quem está 
   formato: "Ler o formato dos ficheiros", listar_perifericos: "Ver o catálogo de periféricos", procurar_componente: "Procurar no índice de componentes",
   ler_datasheet: "Ler uma datasheet (pode descarregá-la da internet)", guardar_ficha: "Gravar uma ficha na biblioteca de peças",
   modelos_spice_em_falta: "Ver as peças sem modelo SPICE", modelos3d_em_falta: "Ver as peças sem modelo 3D", associar_modelo3d: "Associar um modelo 3D",
+  propor_modelo3d: "Preparar um modelo 3D com as medidas da datasheet", guardar_modelo3d: "Gravar as medidas do modelo 3D (confirma-as antes)",
   medir: "Medir na placa", netlist_spice: "Gerar a netlist SPICE", temperaturas: "Calcular as temperaturas", inspecionar_placa: "Inspecionar a placa",
   pinos_firmware: "Ver os pinos no firmware", criar_pcb_sim: "Criar um ficheiro .pcb_sim", ler_pcb_sim: "Ler o ficheiro .pcb_sim",
   validar_pcb_sim: "Validar o ficheiro .pcb_sim", escrever_pcb_sim: "Gravar o ficheiro .pcb_sim",

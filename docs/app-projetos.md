@@ -157,7 +157,8 @@ sob a AGPL-3.0. Não se usou o logótipo nem imagens da marca OrcaSlicer.
      oficial) e a biblioteca de modelos associados à mão (`modelos3d.toml` do
      utilizador e do projeto, **Importar STEP…** na lista das peças sem modelo,
      `pcbsim modelos3d`, MCP `modelos3d_em_falta`/`associar_modelo3d`; ver
-     `docs/modelos3d.md`). Por decidir: modelos da LCSC/EasyEDA (`easyeda2kicad`),
+     `docs/modelos3d.md`). As peças sem nenhum ganham um modelo simples ao gerar o
+     `.pcb_sim`, com a altura por confirmar. Por decidir: modelos da LCSC/EasyEDA (`easyeda2kicad`),
      se a licença deles o permitir.
    - *Datasheets e dados*: feito o índice local (`~/.pcbsim/componentes/`, `pcbsim
      componentes`, MCP `procurar_componente` e `ler_datasheet`). Falta mostrá-lo na

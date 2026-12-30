@@ -145,6 +145,11 @@
   #sem-modelo li .txt { flex: 1; min-width: 0; }
   #sem-modelo li .refs { font-family: var(--mono); font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #sem-modelo li .fp { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #sem-modelo li.criado { flex-wrap: wrap; }
+  #sem-modelo li.criado .txt { flex-basis: 100%; }
+  #sem-modelo li .alt { font-size: 12px; }
+  #sem-modelo li input.altura { width: 56px; height: 24px; box-sizing: border-box; padding: 0 6px; border: 1px solid var(--line); border-radius: 6px;
+    background: var(--panel); color: var(--ink); font: inherit; font-size: 12px; text-align: right; }
   #sem-modelo .erro { color: var(--err-txt); padding: 0 10px 8px; }
   #sem-modelo .erro:empty { display: none; }
   #loading { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); }
@@ -519,7 +524,7 @@
     <div id="banner"></div>
     <div id="modelos"></div>
     <div id="sem-modelo" hidden>
-      <div class="topo"><b>Peças sem modelo 3D</b><button class="mini" id="sm-fechar">Fechar</button></div>
+      <div class="topo"><b>Modelos 3D em falta e criados</b><button class="mini" id="sm-fechar">Fechar</button></div>
       <div class="nota" id="sm-nota"></div>
       <ul id="sm-lista"></ul>
       <div class="erro" id="sm-erro"></div>
