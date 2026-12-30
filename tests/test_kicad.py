@@ -139,6 +139,49 @@ def test_fios_cruzados_no_leitor_proprio(tmp_path, com_juncao):
     assert grupos == ({horizontal | vertical} if com_juncao else {horizontal, vertical})
 
 
+def test_alimentacoes_e_pinos_sem_ligacao(tmp_path):
+    # O mesmo símbolo de alimentação serve para duas tensões. Os pinos sem
+    # ligação ficam cada um na sua net, mesmo que tenham o mesmo nome.
+    raiz = "01af34b4-f3df-47cc-86b5-000000000000"
+
+    def modulo(n, x):
+        return f"""
+          (symbol (lib_id "T:Modulo") (at {x} 20 0) (unit 1)
+            (property "Reference" "U{n}") (property "Value" "Modulo")
+            (instances (project "modulos" (path "/{raiz}" (reference "U{n}") (unit 1)))))
+          (symbol (lib_id "T:VCC") (at {x} 20 0) (unit 1)
+            (property "Reference" "#PWR{n}1") (property "Value" "+3V3"))
+          (symbol (lib_id "T:VCC") (at {x} 25 0) (unit 1)
+            (property "Reference" "#PWR{n}2") (property "Value" "+5V"))
+          (no_connect (at {x} 30))
+          (no_connect (at {x} 35))"""
+
+    ficheiro = tmp_path / "modulos.kicad_sch"
+    ficheiro.write_text(f"""(kicad_sch (version 20250114) (generator "eeschema") (uuid "{raiz}")
+      (lib_symbols
+        (symbol "T:Modulo" (symbol "Modulo_1_1"
+          (pin power_in line (at 0 0 0) (length 2.54) (name "VIO") (number "1"))
+          (pin power_in line (at 0 -5 0) (length 2.54) (name "VIN") (number "2"))
+          (pin passive line (at 0 -10 0) (length 2.54) (name "EN") (number "3"))
+          (pin passive line (at 0 -15 0) (length 2.54) (name "~") (number "4"))))
+        (symbol "T:VCC" (power) (symbol "VCC_1_1"
+          (pin power_in line (at 0 0 90) (length 0) (name "VCC") (number "1")))))
+      {modulo(1, 20)}
+      {modulo(2, 40)}
+    )""", encoding="utf-8")
+
+    nl = kicad.load(ficheiro, use_kicad_cli=False)
+    assert nl.alimentacoes == {"+3V3", "+5V"}
+    assert {nome: set(pinos) for nome, pinos in nl.nets.items()} == {
+        "+3V3": {("U1", "1"), ("U2", "1")},
+        "+5V": {("U1", "2"), ("U2", "2")},
+        "unconnected-(U1-EN-Pad3)": {("U1", "3")},
+        "unconnected-(U2-EN-Pad3)": {("U2", "3")},
+        "unconnected-(U1-Pad4)": {("U1", "4")},
+        "unconnected-(U2-Pad4)": {("U2", "4")},
+    }
+
+
 @pytest.mark.parametrize("lado, angulo, centro", [("F", 90, (10, 20)), ("B", -90, (12, 26))])
 def test_pad_fora_do_centro_num_footprint_rodado(tmp_path, lado, angulo, centro):
     from pcbsim.kicad_pcb import parse_pcb
