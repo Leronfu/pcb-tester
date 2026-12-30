@@ -120,7 +120,7 @@ No Preparar e no Simular, as abas por cima da placa mostram:
 | **Cobre** | em cada pista e via, a corrente por secção (A/mm²), a queda de tensão ou o aquecimento (IPC-2221) |
 | **Calor** | o mapa de temperaturas na placa, as peças mais quentes e quanto falta a cada uma para o máximo |
 | **Firmware** | o que o código faz com cada pino e o que lá está na placa, a porta série (também para escrever) e o reiniciar |
-| **Testes** | o que falhou, o que há a ver, o que ficou por testar e o que passou, e os cenários do projeto |
+| **Testes** | o que falhou, o que há a ver, o que ficou por testar e o que passou, e os cenários do projeto; quando a placa muda no KiCad, o que se resolveu e o que piorou |
 
 ![A aba Calor com tudo ligado: o mapa de temperaturas e as peças mais quentes](docs/imagens/aba-calor.png)
 

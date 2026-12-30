@@ -49,6 +49,7 @@ _DO_AVISO = {
 _LIGACOES = ("aberto", "curto", "solto", "falta", "diferente", "avaria")
 _NAO_SAO_CIRCUITO = {"conector", "mecanico", "jumper", "botao", "interruptor", "mcu"}
 _SO_NO_TEMPO = {"temporizador", "ampop", "comparador", "logica", "flipflop"}  # na solução DC as saídas ficam soltas
+LEDS_DO_CIRCUITO = "LEDs e relés do circuito"  # não testados, até um cenário os ver trabalhar (`_Provas.vistos`)
 I_NADA_A = 1e-6  # menos do que isto é só a fuga das junções
 P_SEM_FICHA_W = 0.05  # uma peça sem ficha térmica que gasta menos do que isto não aquece
 
@@ -89,6 +90,7 @@ class Resultado:
     notas: list[str] = field(default_factory=list)  # os avisos "info": o que a simulação supôs
     pecas: list[str] = field(default_factory=list)  # as peças e as nets da placa, para comparar com outra versão dela
     nets: list[str] = field(default_factory=list)
+    config: str = ""  # a do .pcb_sim com que se testou (`comparar_placa.marca_config`)
 
     def contar(self) -> dict[str, int]:
         return {e: sum(p.estado == e for p in self.provas) for e in ESTADOS}
@@ -115,7 +117,7 @@ class Resultado:
 
         return {"formato": FORMATO, "versao": 1, "pcbsim": __version__, "codigo": marca_codigo(),
                 "veredicto": self.veredicto(), "falhou": self.falhou, "contagem": self.contar(), "estados": NOMES, "areas": AREAS,
-                "provas": [p.para_dict() for p in self.provas], "notas": self.notas, "pecas": self.pecas, "nets": self.nets}
+                "provas": [p.para_dict() for p in self.provas], "notas": self.notas, "pecas": self.pecas, "nets": self.nets, "config": self.config}
 
     def texto(self, tudo: bool = True) -> str:
         """Para o terminal e para o MCP, por estado e por área. Sem `tudo`, as que passaram só se contam."""
@@ -507,7 +509,7 @@ class _Provas:
             oque, liga = ("relé", "fecha") if p.tipo == "rele" else ("LED", "acende")
             e = p.detalhes.get("eletrico") or {}
             if p.ativo == "circuito" and p.ref not in self.vistos:
-                self.sem_teste("circuito", "LEDs e relés do circuito", "Quem os liga é o circuito, e isso só se vê a simular a placa.", [p.ref],
+                self.sem_teste("circuito", LEDS_DO_CIRCUITO, "Quem os liga é o circuito, e isso só se vê a simular a placa.", [p.ref],
                                "corre a simulação, ou escreve um cenário com o que se espera deles.")
             elif p.ativo in ("alto", "baixo", "sempre", "nunca"):
                 n = {"alto": "1", "baixo": "0"}.get(p.ativo)
@@ -872,7 +874,7 @@ def cenarios_do_projeto(alvo: Path):
 def do_projeto(alvo: Path, *, correr: bool = False, sem_cli: bool = False, rapido: bool = False, flash: str | None = None,
                work: Path | None = None, log=print) -> Resultado:
     """Testa um projeto (.pcb_sim ou pasta). Com `correr`, compila o firmware e corre também os cenários dele."""
-    from . import cli
+    from . import cli, comparar_placa
     from . import testar as t
 
     cfg, sch, pcb, _, usar, nl = t._ler_projeto(alvo, sem_cli)
@@ -883,6 +885,7 @@ def do_projeto(alvo: Path, *, correr: bool = False, sem_cli: bool = False, rapid
         imagem = t.firmware_do_projeto(f.projeto, flash, sem_cli=sem_cli, work=work, log=log) if any(c.simula for c in f.cenarios) else None
         corridos = t.correr_todos(f.projeto, f.cenarios, imagem, work=work, rapido=rapido, sem_cli=sem_cli)
     r = testar(amb, [c.nome for c in f.cenarios] if f is not None else None, corridos)
+    r.config = comparar_placa.marca_config(cfg)
     if mal:
         r.provas.insert(0, Prova("firmware", "Ficheiro de cenários", "falhou", mal))
     return r
@@ -894,6 +897,7 @@ class NaJanela:
 
     def __init__(self):
         self.lock = threading.Lock()
+        self.versoes = None  # as do projeto aberto (`versoes_placa.Versoes`)
         self._limpar()
 
     def _limpar(self) -> None:
@@ -908,7 +912,8 @@ class NaJanela:
         return tuple((str(x), versao(x)) for x in (cfg.caminho, cfg.esquematico_path, cfg.pcb_path if cfg.pcb else None, ficheiro) if x)
 
     def pedido(self, ctx, body: dict) -> dict:
-        """`{}`: o estado agora. `{"correr": true}`: começa a correr os cenários do projeto."""
+        """`{}`: o estado agora. `{"correr": true}`: começa a correr os cenários do projeto. `comparar`: o id da versão
+        da placa com que se compara (`versoes_placa.Versoes.comparar`)."""
         editor, atual = getattr(ctx, "editor", None), ctx.atual()
         amb = editor.amb if editor is not None else getattr(atual, "ambiente", None)
         if amb is None or getattr(amb, "dc", None) is None:
@@ -930,7 +935,25 @@ class NaJanela:
         with ctx.lock if hasattr(ctx, "lock") else threading.Lock():
             copia = copy.deepcopy(amb)  # as contas mexem nos relés da solução DC, e a simulação usa-a ao mesmo tempo
         r = testar(copia, cenarios["nomes"] or None, corridos, cenarios["a_correr"])
-        return {**r.para_dict(), "cenarios": cenarios}
+        comparacao = self._comparar(editor, r, cenarios, body.get("comparar")) if editor is not None else None
+        return {**r.para_dict(), "cenarios": cenarios, "comparacao": comparacao}
+
+    def _comparar(self, editor, r: Resultado, cenarios: dict, com) -> dict | None:
+        """Guarda o resultado desta versão da placa e diz o que mudou desde outra."""
+        from . import comparar_placa, versoes_placa
+        from .cli import versao
+
+        r.config = comparar_placa.marca_config(editor.cfg)
+        d = {"projeto": str(editor.cfg.caminho or editor.sch), "cenarios": versao(cenarios["ficheiro"]), **r.para_dict()}
+        # Os cenários correm com a placa do disco, que com a simulação ligada já pode ser outra.
+        guardar = not cenarios["a_correr"] and (not cenarios["feitos"] or versoes_placa.da_placa(editor.sch, editor.pcb)["id"] == editor.versao_placa["id"])
+        onde = versoes_placa.pasta(editor.cfg, editor.sch, editor.pcb)
+        with self.lock:
+            if self.versoes is None or self.versoes.pasta != onde:
+                self.versoes = versoes_placa.Versoes(onde)
+            c = self.versoes.comparar(editor.versao_placa, d, com if isinstance(com, str) else "", guardar)
+            r.notas += self.versoes.erros
+        return c
 
     def _correr(self, f, compilar) -> None:
         from . import testar as t

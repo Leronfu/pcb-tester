@@ -9,7 +9,7 @@ import pytest
 
 import test_isolamento as iso
 from placas import ESP, J, LDO, LED, R, ambiente, com_pcb, pista
-from pcbsim import cli, comparar_placa, testar_placa
+from pcbsim import cli, comparar_placa, kicad, testar_placa
 from pcbsim.comparar_placa import comparar
 
 EXEMPLOS = Path(__file__).parent.parent / "examples"
@@ -235,17 +235,47 @@ def test_um_conector_protegido():
     sem = prova("emc", "Pinos do J1 sem proteção", "ver", "J1.2 (A): não tem TVS", ["J1"])
     com = prova("emc", "Descarga no J1.2 (A)", "passou", "0,5 A", ["J1", "D1", "U1"], 0.5, 1.33, "A")
     outro = prova("emc", "Descargas eletrostáticas", "nao_testado", "não se sabe", ["J1"])
-    assert comparar(res(sem), res(com)).diferencas[0].tipo == "resolvido"
+    assert tipos(comparar(res(sem), res(com))) == [("resolvido", "Pinos do J1 sem proteção")]  # e a prova que passa não se repete em "novo"
+    assert tipos(comparar(res(com), res(sem))) == [("pior", "Pinos do J1 sem proteção")]
+    solto = prova("emc", "Descargas no J1 que as peças aguentam", "passou", "J1.2 (Ilha-(J1-2)): não chega a nenhum semicondutor.", ["J1"])
+    assert not comparar(res(sem), res(solto)).de_tipo("resolvido")  # a pista partiu-se
     assert not comparar(res(sem), res(com, outro)).de_tipo("resolvido")
     assert not comparar(res(sem, outro), res(com, outro)).de_tipo("resolvido")
 
 
-def test_um_cenario_que_ja_nao_se_corre():
+def test_um_cenario_por_correr_nao_e_pior():
+    """Falta corrê-lo: não se sabe se piorou. Sem cenários no projeto, deixou mesmo de se testar."""
     c1 = prova("firmware", "Cenário «a»", "falhou", "D1 aceso: apagado", [])
     por_correr = prova("firmware", "Cenários", "nao_testado", "Há 1 por correr: «a».", [])
     nenhum = prova("firmware", "Funcionamento", "nao_testado", "O firmware não correu neste teste", ["U1"])
-    for fica in (por_correr, nenhum):
-        assert [d.tipo for d in comparar(res(c1), res(fica)).diferencas] == ["pior"]
+    c = comparar(res(c1), res(por_correr))
+    assert [d.tipo for d in c.diferencas] == ["por_correr"] and "falhava, ainda não correu agora" in c.texto()
+    assert [d.tipo for d in comparar(res(c1), res(nenhum)).diferencas] == ["pior"]
+    # Ao contrário: passaram a testar-se, um a um.
+    c2 = prova("firmware", "Cenário «b»", "passou", "1 espera", [])
+    for antes in (por_correr, nenhum):
+        assert tipos(comparar(res(antes), res(c1, c2))) == [("pior", "Cenário «a»"), ("melhor", "Cenário «b»")]
+    # Dos que já não aparecem em lado nenhum, um que falhava também não fica resolvido.
+    assert [d.tipo for d in comparar(res(c1), res(prova("firmware", "Cenário «b»", "passou", "1 espera", []))).diferencas] == ["novo", "desapareceu"]
+
+
+def test_um_led_do_circuito_muda_com_o_cenario_que_o_ve():
+    """Sem o cenário corrido, o D1 volta às não testadas: não é novo na placa, e quem o diz é o cenário."""
+    cfg, sch, pcb, _, usar = cli.carregar_projeto(EXEMPLOS / "sem-mcu")
+    amb = cli._build(kicad.load(sch, use_kicad_cli=False), sch, usar, cfg, pcb)[0]
+
+    def corrido(passou):
+        r = {"nome": "a", "passou": passou, "falhas": [], "esperas": [{"texto": "D1 aceso", "passou": passou, "porque": ""}], "simulado_s": 1.0, "refs": ["D1"] * passou}
+        return json.loads(json.dumps(testar_placa.testar(amb, ["a"], [r]).para_dict()))
+
+    certo, errado, por_correr = corrido(True), corrido(False), json.loads(json.dumps(testar_placa.testar(amb, ["a"]).para_dict()))
+    leds = lambda r: next(p["refs"] for p in r["provas"] if p["titulo"] == testar_placa.LEDS_DO_CIRCUITO)  # noqa: E731
+    assert leds(certo) == ["D2", "D3", "K1"] and leds(por_correr) == leds(errado) == ["D1", "D2", "D3", "K1"]
+    for antes, agora, tipo in ((certo, por_correr, "por_correr"), (por_correr, certo, "melhor"), (por_correr, errado, "pior"),
+                               (certo, errado, "pior"), (errado, certo, "resolvido")):
+        assert tipos(comparar(antes, agora)) == [(tipo, "Cenário «a»"), ("continua", "Pinos do J1 sem proteção")]
+    antes = {**certo, "pecas": [r for r in certo["pecas"] if r != "D1"]}  # um LED que não havia na placa é mesmo novo
+    assert quais(comparar(antes, por_correr), "novo") == {(testar_placa.LEDS_DO_CIRCUITO, "D1")}
 
 
 def test_versoes_diferentes_do_pcbsim_dizem_se():
@@ -255,6 +285,7 @@ def test_versoes_diferentes_do_pcbsim_dizem_se():
     for codigo in ("y", ""):
         c = comparar(res(marca, codigo=codigo), res(marca, furos, novo))
         assert {d.tipo for d in c.diferencas} == {"novo"} and "podem vir do programa" in c.notas[0]
+        assert "--json" in c.texto() and "--json" not in c.notas[0]  # na janela não se escreve nenhum comando
         assert {d.tipo for d in comparar(res(marca, furos, codigo=codigo), res(marca)).diferencas} == {"desapareceu"}
 
 

@@ -122,7 +122,7 @@ In Preparar and Simular, the tabs above the board show:
 | **Cobre (Copper)** | for each trace and via, the current density (A/mm²), the voltage drop or the heating (IPC-2221) |
 | **Calor (Heat)** | the temperature map on the board, the hottest parts and how far each one is from its maximum |
 | **Firmware** | what the code does with each pin and what is there on the board, the serial port (also for writing) and restart |
-| **Testes (Tests)** | what failed, what needs a look, what was not tested and what passed, plus the project's scenarios |
+| **Testes (Tests)** | what failed, what needs a look, what was not tested and what passed, plus the project's scenarios; when the board changes in KiCad, what got fixed and what got worse |
 
 ![The Calor tab with everything on: the temperature map and the hottest parts](docs/imagens/aba-calor.png)
 

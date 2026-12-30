@@ -52,6 +52,7 @@ descarregada numa corrida não passa à seguinte. Eventos para a página: `fase`
 | Miniaturas das placas (cache) | `~/.pcbsim/miniaturas/` |
 | Projeto importado do KiCad | `~/Documents/pcbsim-placas/<id>/<id>.pcb_sim` |
 | Builds desse projeto (e o espaço de trabalho do PlatformIO, `pio/`) | `~/Documents/pcbsim-placas/<id>/.pcbsim/` |
+| Último resultado dos testes de cada versão da placa | `.pcbsim/testes/` ao lado do `.pcb_sim`; `~/.pcbsim/testes/` se ele está na pasta do KiCad ou do firmware |
 | `.pcb_sim` acrescentado com "Abrir ficheiro" | onde já estava (não é copiado) |
 
 Importar do KiCad **nunca escreve na pasta do KiCad nem na do firmware**: o
@@ -129,6 +130,8 @@ A interface usa o código do **OrcaSlicer** (a pedido do Rafael), em `src/pcbsim
   - **Testes** (`POST /testar`, `testar-placa.md`, `ui/testes.js`): o que falhou, o que há a
     ver, o que ficou por testar e o que passou, e os cenários do projeto. Carregar numa linha
     mostra a conta e leva a câmara à peça. O número na aba é o do que falhou e do que há a ver.
+    Quando a placa muda no KiCad, **O que mudou** diz o que se resolveu e o que piorou desde
+    outra versão dela (`versoes_placa.py`, `comparar_placa.py`).
 - **Instrumentos**: o multímetro e o osciloscópio abrem-se à direita das abas e usam o
   mesmo painel (`.Instrumento` no `app.html`: título de 30 px, botão de fechar, cores do
   tema). Só os ecrãs têm cores próprias. O osciloscópio e o editor dos periféricos ficam

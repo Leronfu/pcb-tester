@@ -41,6 +41,7 @@ alguma prova falha agora. Com `--json`, o ficheiro leva também as diferenças e
 | Melhor | falhava e agora está a ver, ou não se testava e agora passa |
 | Novo, Desapareceu | provas que só há numa das versões |
 | Mesmo estado, outro valor | a partir de 2 % do limite, ou de 5 °C; as que mudaram menos só se contam |
+| Cenários por correr | correram antes, e nesta versão ainda não: não se sabe se piorou |
 | Continua por resolver | o que falha ou está a ver nas duas, sem mudar (não é uma diferença) |
 
 - **Quando é a mesma prova:** a mesma área e o mesmo título. Os avisos com o mesmo título distinguem-se pelas peças e pela mensagem sem os
@@ -51,7 +52,20 @@ alguma prova falha agora. Com `--json`, o ficheiro leva também as diferenças e
 - **Referências:** se a R12 passa a R14, são duas peças diferentes. A comparação diz que peças só há numa das versões.
 - **Versões do NeoSim:** o ficheiro leva uma impressão do código e das fichas do programa (`codigo`). Se não é a mesma, a comparação avisa, e um
   problema que aparece ou desaparece nunca conta como pior nem como resolvido. Para evitar isso, volta a testar a placa antiga com a versão atual.
-- **Ficheiro do projeto:** as diferenças também podem vir do `.pcb_sim` (outra fonte, outra `tensao_v`). Usa o mesmo nas duas.
+- **Ficheiro do projeto:** as diferenças também podem vir do `.pcb_sim` (outra fonte, outra `tensao_v`). O resultado leva uma impressão do que lá
+  está (`config`), e a comparação avisa quando não é a mesma.
+
+### Na aba Testes
+
+A janela guarda sozinha o último resultado de cada versão da placa. Uma versão é o que está gravado no esquemático e na `.kicad_pcb`: gravar no
+KiCad faz outra, e desfazer a mudança volta à que era. Quando a placa muda, a aba abre em **O que mudou**; em **Tudo** está a lista inteira.
+
+- **Com que versão compara:** com a que estava quando abriste o projeto, para as correções de uma sessão se irem juntando. Se a placa já mudou
+  com o NeoSim fechado, com a última que ele testou. Em **desde** escolhes outra, pela data em que foi gravada.
+- **Onde ficam:** em `.pcbsim/testes/<nome>/`, ao lado do `.pcb_sim`, ou em `~/.pcbsim/testes/` se ele está na pasta do KiCad ou na do
+  firmware. São ficheiros como os do `--json`, por isso também servem para o `--comparar`.
+- **Quantas:** 20 por projeto. Depois saem as mais antigas, primeiro as que não são a última testada num dia.
+- **Cenários:** os resultados perdem-se quando a placa muda, e a comparação diz quais falta correr nesta versão.
 
 ## O que conta como não testado
 
@@ -165,9 +179,9 @@ retorno a andar mais 5 mm (valores supostos). Não vê os saltos de camada nas v
 ## Na janela
 
 `POST /testar` com `{}` devolve o mesmo que o `--json`, mais `cenarios` (`nomes`, `a_correr`, `feitos`, `total`, `quando`,
-`erro`). Com `{"correr": true}` começa a correr os cenários do projeto numa thread e responde logo; os pedidos seguintes
-dizem quantos já acabaram. Os resultados perdem-se quando o `.pcb_sim`, a placa ou os cenários mudam no disco (uma
-mudança só no firmware não se vê: corre-os outra vez).
+`erro`) e `comparacao` (`null` enquanto só há uma versão da placa). Com `{"correr": true}` começa a correr os cenários do
+projeto numa thread e responde logo; os pedidos seguintes dizem quantos já acabaram. Os resultados perdem-se quando o
+`.pcb_sim`, a placa ou os cenários mudam no disco (uma mudança só no firmware não se vê: corre-os outra vez).
 
 Cada prova tem `area`, `titulo`, `estado`, `motivo`, `refs`, `valor`, `limite`, `unidade`, `margem_pct`, `como` (a conta),
 `falta` (o que fazer para se testar), `pontos` e `linhas` (onde está na placa, em mm). Os nomes dos estados e das áreas
@@ -175,5 +189,9 @@ para mostrar vêm em `estados` e `areas`.
 `pecas` e `nets` são as da placa testada, e `formato`, `versao`, `pcbsim` e `codigo` dizem quem escreveu o ficheiro (para o `--comparar`).
 
 Com `--comparar`, `comparacao` tem `contagem` por grupo, `pequenas` (as que mudaram pouco), `notas` e `diferencas`: cada uma com `tipo`
-(`pior`, `resolvido`, `melhor`, `novo`, `desapareceu`, `valor` ou `continua`) e as provas `antes` e `agora`. Uma delas é `null` quando
-não há prova desse lado; num `resolvido` ou num `pior`, quer dizer que a verificação se fez e não havia o problema.
+(`pior`, `resolvido`, `melhor`, `novo`, `desapareceu`, `valor`, `por_correr` ou `continua`) e as provas `antes` e `agora`. Uma delas é `null` quando
+não há prova desse lado; num `resolvido` ou num `pior`, quer dizer que a verificação se fez e não havia o problema. Para mostrar: `titulo`,
+`frase` («falhava, agora passa») e `textos` (o que dizia antes e o que diz agora).
+
+No `/testar`, `comparacao` tem ainda `versao` (a da placa aberta), `nova` (testada pela primeira vez desde que se abriu o projeto), `com` (a versão
+com que se comparou) e `versoes`, as que se podem escolher: `id`, `gravada`, `falhou` e `ver`. Com `{"comparar": "<id>"}` compara-se com essa.

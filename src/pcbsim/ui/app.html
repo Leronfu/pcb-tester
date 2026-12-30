@@ -45,7 +45,7 @@
   #Abas .Aba.Sel svg { color: var(--main-color-fixed); }
   #Abas .Aba .Conta { min-width: 18px; padding: 0 5px; border-radius: 9px; background: var(--warn); color: #17171A; font: 600 11px/18px system-ui, sans-serif; text-align: center; }
   #Abas .Aba .Conta[hidden] { display: none; }
-  #Abas .Aba:focus-visible, #Abas .Inst:focus-visible, .Seg button:focus-visible, .Pagina button:focus-visible, #mini-placa:focus-visible, :is(#calor-lista, #cobre-lista) tr:focus-visible, #testes button:focus-visible, #testes summary:focus-visible { outline: 2px solid var(--main-color-hover); outline-offset: -2px; }
+  #Abas .Aba:focus-visible, #Abas .Inst:focus-visible, .Seg button:focus-visible, .Pagina button:focus-visible, #mini-placa:focus-visible, :is(#calor-lista, #cobre-lista) tr:focus-visible, #testes :is(button, summary, select):focus-visible { outline: 2px solid var(--main-color-hover); outline-offset: -2px; }
   #Abas .Instrumentos { margin-left: auto; display: flex; align-items: center; gap: 6px; padding: 0 12px; }
   #Abas .Inst { display: flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel2); color: var(--ink);
     font: 12px system-ui, -apple-system, sans-serif; white-space: nowrap; cursor: pointer; }
@@ -379,7 +379,7 @@
   #rotulos div { position: absolute; left: 0; top: 0; padding: 2px 8px; border-radius: 6px; background: var(--panel); color: var(--ink); border: 1px solid var(--line); font: 12px var(--mono); white-space: nowrap; }
   #rotulos div::after { content: ""; position: absolute; left: 50%; top: 100%; width: 1px; height: 16px; background: var(--ink); }
   #rotulos div { border-color: var(--cor, var(--line)); }
-  #rotulos div.falhou { border-color: var(--err); } #rotulos div.ver { border-color: var(--warn); } #rotulos div.nao_testado { border-style: dashed; border-color: var(--fg-color-label); }
+  #rotulos div.falhou { border-color: var(--err); } #rotulos div.ver { border-color: var(--warn); } #rotulos div.nao_testado { border-style: dashed; border-color: var(--fg-color-label); } #rotulos div.passou { border-color: var(--ok); }
   #rotulos div.quente { border-color: var(--warn); } #rotulos div.excesso { border-color: var(--err); color: var(--err-txt); }
 
   /* Aba Cobre: as pistas com a cor da corrente, com as peças transparentes por cima */
@@ -406,10 +406,17 @@
   #ts-contas b { display: block; font-size: 20px; line-height: 1.2; }
   #ts-contas span { font-size: 12px; color: var(--muted); white-space: nowrap; }
   #ts-contas .falhou:not(.zero) b { color: var(--err-txt); } #ts-contas .ver:not(.zero) b { color: var(--warn-txt); } #ts-contas .passou:not(.zero) b { color: var(--ok-txt); }
+  #ts-mudou { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 8px 16px; border-bottom: 1px solid var(--line); font-size: 12px; color: var(--muted); }
+  #ts-mudou[hidden], #ts-mudou > [hidden] { display: none; }
+  #ts-mudou .Seg { flex: none; background: var(--panel2); }
+  #ts-resumo { flex: 1; min-width: 0; text-align: right; }
+  #ts-resumo .pior { color: var(--err-txt); } #ts-resumo :is(.resolvido, .melhor) { color: var(--ok-txt); }
+  #ts-desde { flex: 1 1 190px; min-width: 0; display: flex; align-items: center; gap: 6px; }
+  #ts-com { flex: 1; min-width: 0; height: 26px; padding: 0 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel2); color: var(--ink); font: 12px system-ui, -apple-system, sans-serif; text-overflow: ellipsis; }
   #ts-listas { flex: 1; overflow: auto; padding: 0 16px 16px; }
   #ts-listas h4 { display: flex; justify-content: space-between; margin: 16px 0 0; padding-bottom: 6px; border-bottom: 1px solid var(--line); font-size: 13px; }
   #ts-listas h4 span, #ts-listas summary small { color: var(--muted); font: 12px var(--mono); }
-  #ts-listas .falhou h4 { color: var(--err-txt); } #ts-listas .ver h4 { color: var(--warn-txt); } #ts-listas .passou h4 { color: var(--ok-txt); }
+  #ts-listas :is(.falhou, .pior) h4 { color: var(--err-txt); } #ts-listas .ver h4 { color: var(--warn-txt); } #ts-listas :is(.passou, .resolvido, .melhor) h4 { color: var(--ok-txt); }
   #ts-listas ul { list-style: none; margin: 0; padding: 0; }
   #ts-listas li { border-bottom: 1px solid var(--line); }
   #ts-listas li > button { display: grid; grid-template-columns: 20px 1fr; gap: 1px 10px; width: 100%; padding: 8px 4px 8px 0; border: 0; background: transparent; color: var(--ink); text-align: left; font: 13px/1.4 system-ui, -apple-system, sans-serif; cursor: pointer; }
@@ -419,6 +426,7 @@
   #ts-listas .falhou svg { color: var(--err); } #ts-listas .ver svg { color: var(--warn); } #ts-listas .nao_testado svg { color: var(--fg-color-label); } #ts-listas .passou svg { color: var(--ok); }
   #ts-listas .t { font-weight: 600; }
   #ts-listas .m { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+  #ts-listas .m em { font-style: normal; color: var(--ink); }
   #ts-listas .Mais { padding: 0 4px 9px 30px; font-size: 12px; color: var(--fg-color-label); overflow-wrap: anywhere; }
   #ts-listas .Mais p { margin: 0 0 4px; }
   #ts-listas summary { display: flex; align-items: center; gap: 10px; padding: 7px 4px 7px 0; border-bottom: 1px solid var(--line); cursor: pointer; list-style: none; }
@@ -427,6 +435,8 @@
   #ts-listas summary span { flex: 1; }
   #ts-listas details ul { padding-left: 14px; }
   #ts-listas .Notas { margin-top: 14px; font-size: 12px; color: var(--muted); }
+  #ts-listas .Notas p { margin: 0 0 6px; }
+  #ts-listas .Nada { margin: 16px 0 0; }
   #testes > footer { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 10px 16px; border-top: 1px solid var(--line); }
   #testes > footer span { flex: 1; min-width: 120px; font-size: 12px; color: var(--muted); }
 
@@ -572,6 +582,11 @@
     <aside id="testes" aria-label="Resultado dos testes">
       <header><h3 id="ts-titulo" role="status">A testar a placa…</h3></header>
       <div id="ts-contas"></div>
+      <div id="ts-mudou" hidden>
+        <div class="Seg" id="ts-modo" role="group" aria-label="O que mostrar"><button type="button" class="sel" data-mudou="" title="Todas as provas desta versão da placa">Tudo</button><button type="button" data-mudou="1" title="Só o que é diferente de outra versão da placa">O que mudou</button></div>
+        <span id="ts-resumo"></span>
+        <label id="ts-desde" hidden>desde <select id="ts-com" title="A versão da placa com que se compara: quando foi gravada, e o que lá havia por resolver"></select></label>
+      </div>
       <div id="ts-listas"></div>
       <footer><span id="ts-cenarios" role="status"></span><button class="mini" type="button" id="ts-correr" hidden>Correr os cenários</button><button class="mini prim" type="button" id="ts-testar">Testar outra vez</button></footer>
     </aside>
