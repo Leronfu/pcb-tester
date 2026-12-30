@@ -88,7 +88,7 @@ def resolve(ficheiro: str, projeto: Path) -> tuple[Path | None, str | None]:
             oficial = None
         else:
             dirs = _sistema_dirs(var)
-            oficial = rel if ".3dshapes/" in rel and ".." not in rel.split("/") else None
+            oficial = rel if ".3dshapes/" in rel and not rel.startswith("/") and ".." not in rel.split("/") else None  # nunca sai da cache
     elif os.path.isabs(ficheiro):
         dirs, rel, oficial = [Path("/")], ficheiro.lstrip("/"), None
     else:

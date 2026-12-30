@@ -244,8 +244,9 @@ def test_existe(oficial):
     assert componentes.existe("http://127.0.0.1:9/a.step") is None
 
 
-def test_um_caminho_que_sai_da_cache_nao_e_oficial(tmp_path):
-    assert modelos3d.resolve("${KICAD9_3DMODEL_DIR}/a.3dshapes/../../../x.step", tmp_path)[1] is None
+@pytest.mark.parametrize("rel", ["a.3dshapes/../../../x.step", "/tmp/a.3dshapes/x.step"])
+def test_um_caminho_que_sai_da_cache_nao_e_oficial(tmp_path, rel):
+    assert modelos3d.resolve("${KICAD9_3DMODEL_DIR}/" + rel, tmp_path)[1] is None
 
 
 def test_confirmar_e_gerar_outra_vez(kicad, capsys):
