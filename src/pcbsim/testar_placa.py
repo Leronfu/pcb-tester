@@ -113,10 +113,9 @@ class Resultado:
         from . import __version__
         from .comparar_placa import marca_codigo
 
-        return {"formato": FORMATO, "versao": 1, "pcbsim": __version__, "codigo": marca_codigo(), "veredicto": self.veredicto(), "falhou": self.falhou, "contagem": self.contar(),
-                "estados": NOMES, "areas": AREAS,
-                "provas": [p.para_dict() for p in self.provas], "notas": self.notas,
-                "pecas": self.pecas, "nets": self.nets}
+        return {"formato": FORMATO, "versao": 1, "pcbsim": __version__, "codigo": marca_codigo(),
+                "veredicto": self.veredicto(), "falhou": self.falhou, "contagem": self.contar(), "estados": NOMES, "areas": AREAS,
+                "provas": [p.para_dict() for p in self.provas], "notas": self.notas, "pecas": self.pecas, "nets": self.nets}
 
     def texto(self, tudo: bool = True) -> str:
         """Para o terminal e para o MCP, por estado e por área. Sem `tudo`, as que passaram só se contam."""

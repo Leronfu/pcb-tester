@@ -716,8 +716,9 @@ def cmd_testar_placa(args) -> int:
     if antes is None:
         print(r.texto(tudo=not args.resumo))
     else:
-        quando = f" (de {antes['quando']})" if isinstance(antes.get("quando"), str) else ""
-        c = comparar_placa.comparar(antes, json.loads(json.dumps(d)), f"{Path(args.comparar).name}{quando}")
+        outro = antes.get("projeto") if antes.get("projeto") != d["projeto"] else None  # outra pasta: diz-se qual
+        origem = ", ".join(str(x) for x in (antes.get("quando"), outro) if x)
+        c = comparar_placa.comparar(antes, json.loads(json.dumps(d)), Path(args.comparar).name + (f" ({origem})" if origem else ""))
         d["comparacao"] = c.para_dict()
         print(f"{r.veredicto()}\n\n{c.texto()}")
     if args.json:

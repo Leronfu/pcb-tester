@@ -4,6 +4,7 @@ Duas provas são a mesma quando têm a mesma área e o mesmo título: o motivo t
 
 - os avisos do mesmo tipo partilham o título ("Curto-circuito"): conta também de que peças são e a mensagem sem os
   valores. Os que são de uma net (ligação em falta, queda, cobre fino) reconhecem-se pela net;
+- um título que acaba na net ("U2 na entrada (+24V)") é o mesmo com outra net, se não houver dúvida de qual é;
 - uma prova não testada junta muitas peças: compara-se peça a peça, e com as outras provas dessa peça na mesma área.
 
 Um problema só conta como resolvido com uma prova de que a verificação se voltou a fazer (`_sem_problema`). Os outros
@@ -19,6 +20,7 @@ import hashlib
 import json
 import math
 import re
+from collections import Counter
 from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
@@ -47,6 +49,7 @@ _DE_UMA_NET = (
     (re.compile(r"Falta cobre na net (.+?): "), "Ligação em falta na {}"),
     (re.compile(r"\((.+)\) não est(?:ão ligados|á ligado) por cobre"), "Ligação em falta na {}"),
 )
+_NET_NO_FIM = re.compile(r" \(.*\)$")
 _VALOR = re.compile(r"(?<![\w+./-])[-+]?\d+(?:[.,]\d+)?(?= ?(?:%|°C|[munpµkM]?(?:V|A|W|Ω|F|Hz)\b|mm\b|s\b))")
 
 
@@ -81,7 +84,7 @@ def ler(ficheiro: Path | str) -> dict:
     numero = lambda x: x is None or isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x)  # noqa: E731
     for i, p in enumerate(d["provas"], 1):
         if not (isinstance(p, dict) and all(isinstance(p.get(k), str) for k in ("area", "titulo", "motivo")) and p.get("estado") in tp.ESTADOS
-                and textos(p.get("refs", [])) and numero(p.get("valor")) and numero(p.get("limite"))):
+                and textos(p.get("refs", [])) and all(numero(p.get(k)) for k in ("valor", "limite", "margem_pct"))):
             raise ErroComparar(f"{f} está estragado: a prova {i} não tem área, título, estado e motivo que se leiam")
     if not all(textos(d.get(k, [])) for k in ("pecas", "nets")):
         raise ErroComparar(f"{f} está estragado: não se leem as peças e as nets da placa")
@@ -300,10 +303,14 @@ def _emparelhar(antes: list[_Item], agora: list[_Item]) -> tuple[list[tuple[_Ite
     tira(lambda a, b: mesma(a, b) and a.testado != b.testado and (set(a.refs) & set(b.refs) or not a.refs or not b.refs))
     # Um aviso que ficou com menos peças, ou com mais: não está resolvido.
     tira(lambda a, b: mesma(a, b) and a.generico and b.generico and a.refs and b.refs and (set(a.refs) <= set(b.refs) or set(b.refs) <= set(a.refs)))
+    # O mesmo sítio da peça ligado a outra net: a entrada de um regulador que passou de +24V para +12V.
+    sitio = lambda x: (x.p["area"], _NET_NO_FIM.sub("", x.id)) if x.testado and not x.generico else None  # noqa: E731
+    na, nb = Counter(map(sitio, a_)), Counter(map(sitio, b_))
+    tira(lambda a, b: sitio(a) is not None and sitio(a) == sitio(b) and na[sitio(a)] == nb[sitio(b)] == 1)
     # Deixou de se testar, com outro título ("D1, LED" -> "Corrente máxima", D1). Uma não testada pode levar várias.
     levam = []
     for a in [a for a in a_ if a.testado]:
-        b = next((b for b in b_ if not b.testado and b.familia == a.familia and (not b.refs or b.refs == a.refs[:1])), None)
+        b = next((b for b in b_ if not b.testado and b.familia == a.familia and (not a.refs or not b.refs or b.refs == a.refs[:1])), None)
         if b is not None:
             pares.append((a, b))
             a_.remove(a)
@@ -380,7 +387,7 @@ def _notas(antes: dict, agora: dict, mesmo: bool) -> list[str]:
     notas = []
     if not mesmo:
         quem = "O resultado de antes não diz com que versão do NeoSim se fez" if not antes.get("codigo") else "Os dois resultados são de versões diferentes do NeoSim"
-        notas.append(f"{quem}: o que é novo, desapareceu ou mudou de valor pode vir do programa e não da placa. Para ter a certeza, volta a testar a placa "
+        notas.append(f"{quem}: as diferenças podem vir do programa e não da placa. Para ter a certeza, volta a testar a placa "
                      "antiga com esta versão (--json) e compara com esse ficheiro.")
     pa, pb = set(antes.get("pecas") or []), set(agora.get("pecas") or [])
     if pa and pb and pa != pb:

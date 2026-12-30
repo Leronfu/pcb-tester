@@ -7,7 +7,8 @@ from pathlib import Path
 
 import pytest
 
-from placas import ESP, J, LDO, LED, R, ambiente, com_pcb, peca, pista
+import test_isolamento as iso
+from placas import ESP, J, LDO, LED, R, ambiente, com_pcb, pista
 from pcbsim import cli, comparar_placa, testar_placa
 from pcbsim.comparar_placa import comparar
 
@@ -39,12 +40,27 @@ def quais(c, tipo):
     return {(d.prova["titulo"], *d.prova["refs"]) for d in c.de_tipo(tipo)}
 
 
-@pytest.mark.parametrize("nome", ["blink", "estacao", "reles-4-canais", "sem-mcu", "pisca-555", "potenciometro"])
-def test_consigo_propria_nao_ha_diferencas(nome):
-    d = json.loads(json.dumps(testar_placa.do_projeto(EXEMPLOS / nome, sem_cli=True).para_dict()))
-    c = comparar(d, copy.deepcopy(d))
-    assert c.iguais and not c.notas and "sem diferenças" in c.texto()
-    assert len(c.de_tipo("continua")) == d["contagem"]["falhou"] + d["contagem"]["ver"]  # o que falta resolver continua a ver-se
+@pytest.fixture(scope="module")
+def exemplos():
+    nomes = "blink", "estacao", "reles-4-canais", "sem-mcu", "pisca-555", "potenciometro"
+    return {n: json.loads(json.dumps(testar_placa.do_projeto(EXEMPLOS / n, sem_cli=True).para_dict())) for n in nomes}
+
+
+def test_consigo_propria_nao_ha_diferencas(exemplos):
+    for d in exemplos.values():
+        c = comparar(d, copy.deepcopy(d))
+        assert c.iguais and not c.notas and "sem diferenças" in c.texto()
+        assert len(c.de_tipo("continua")) == d["contagem"]["falhou"] + d["contagem"]["ver"]  # o que falta resolver continua a ver-se
+
+
+def test_nenhum_problema_se_perde(exemplos):
+    """Mesmo entre placas que não têm nada a ver, cada problema de cada lado aparece uma vez."""
+    problemas = lambda ps: sorted((p["titulo"], p["motivo"]) for p in ps if p is not None and p["estado"] in ("falhou", "ver"))  # noqa: E731
+    for a in exemplos.values():
+        for b in exemplos.values():
+            c = comparar(a, b)
+            assert problemas(d.antes for d in c.diferencas) == problemas(a["provas"])
+            assert problemas(d.agora for d in c.diferencas) == problemas(b["provas"])
 
 
 def test_uma_avaria_corrigida_e_outra_introduzida(tmp_path):
@@ -145,6 +161,20 @@ def test_os_avisos_com_o_mesmo_titulo_nao_se_confundem():
     assert [d.tipo for d in c.diferencas] == ["valor"]
 
 
+def test_uma_sobretensao_corrigida_na_net(tmp_path):
+    """O título da prova traz a net: mudar a entrada do regulador de +24V para +12V muda o título."""
+    mal, bem = placa(tmp_path, vin="+24V"), placa(tmp_path, vin="+12V")
+    c = comparar(mal, bem)
+    (d,) = [d for d in c.diferencas if d.prova["titulo"].startswith("U2 na entrada")]
+    assert d.tipo == "resolvido" and d.agora["titulo"] == "U2 na entrada (+12V)" and "Agora: U2 na entrada (+12V): 12 V" in c.texto()
+    (d,) = [d for d in comparar(bem, mal).diferencas if d.prova["titulo"].startswith("U2 na entrada")]
+    assert d.tipo == "pior"
+    # Com dois pinos de alimentação que mudaram os dois, não se sabe qual é qual.
+    v = lambda net, e: prova("tensao", f"U2 na alimentação ({net})", e)  # noqa: E731
+    c = comparar(res(v("+5V", "falhou"), v("+3V3", "passou")), res(v("A", "passou"), v("B", "falhou")))
+    assert {d.tipo for d in c.diferencas} == {"novo", "desapareceu"}
+
+
 def test_a_queda_e_o_cobre_fino_reconhecem_se_pela_net():
     mal = prova("cobre", "Pistas", "ver", "Queda nas pistas: o U1 recebe menos 0,4 V do que o J1 dá na +5V (8 % dos 5 V), por causa da resistência do cobre.", ["U1"])
     boa = prova("cobre", "Queda na +5V", "passou", "o U1 recebe menos 10,0 mV do que o J1 dá.", ["U1"], 0.01, 0.15, "V")
@@ -166,6 +196,23 @@ def test_as_mensagens_do_pcbsim_ainda_dizem_a_net(tmp_path):
     assert {"Queda na +5V", "Cobre fino na +5V"} <= ids, ids
     d = resultado(com_pcb(tmp_path, pecas, onde, pista("GND", 3, (0, 10), (90, 10))))
     assert "Ligação em falta na +5V" in {i.id for i in comparar_placa._itens(d)}
+
+
+def test_o_isolamento_de_uma_placa_corrigida(tmp_path):
+    """Como numa placa de tração: tira-se o cobre sem net e muda-se o furo de fixação de sítio."""
+    pistas = pista("TS_POS", 0.4, (5, 5), (10, 5)), pista("+5V", 0.4, (30, 5), (35, 5))
+    furo = lambda x, y: (f'(footprint "MountingHole" (layer "F.Cu") (at {x} {y}) (property "Reference" "H1") '  # noqa: E731
+                         '(pad "" np_thru_hole circle (at 0 0) (size 3.2 3.2) (drill 3.2) (layers "*.Cu" "*.Mask")))')
+    solta = pista("", 0.4, (12, 5), (13, 5))
+    antes = resultado(iso.placa(tmp_path, *pistas, solta, furo(5, 28), tensao_v=600))
+    agora = resultado(iso.placa(tmp_path, *pistas, furo(36, 20), tensao_v=600))
+    problemas = {("Cobre sem net junto ao TS",), ("Furos de fixação", "H1")}
+    assert problemas <= quais(comparar(antes, agora), "resolvido")
+    assert problemas <= quais(comparar(agora, antes), "pior")
+    # Sem a PCB não se mede nada: o que estava a ver deixou de se testar.
+    sem = resultado(ambiente(tmp_path, J("J1", "TS_POS", "TS_NEG"), J("J2", "+5V"), cfg=iso.cfg(tensao_v=600)))
+    c = comparar(antes, sem)
+    assert problemas <= {(d.antes["titulo"], *d.antes["refs"]) for d in c.de_tipo("pior") if d.antes} and not c.de_tipo("resolvido"), c.texto()
 
 
 def test_no_isolamento_so_se_resolve_o_que_se_voltou_a_medir():
@@ -193,19 +240,27 @@ def test_um_conector_protegido():
     assert not comparar(res(sem, outro), res(com, outro)).de_tipo("resolvido")
 
 
+def test_um_cenario_que_ja_nao_se_corre():
+    c1 = prova("firmware", "Cenário «a»", "falhou", "D1 aceso: apagado", [])
+    por_correr = prova("firmware", "Cenários", "nao_testado", "Há 1 por correr: «a».", [])
+    nenhum = prova("firmware", "Funcionamento", "nao_testado", "O firmware não correu neste teste", ["U1"])
+    for fica in (por_correr, nenhum):
+        assert [d.tipo for d in comparar(res(c1), res(fica)).diferencas] == ["pior"]
+
+
 def test_versoes_diferentes_do_pcbsim_dizem_se():
     marca = prova("isolamento", "Marcação na serigrafia", "passou", "estão escritos", [])
     furos = prova("isolamento", "Furos de fixação", "ver", "H1", ["H1"])
     novo = prova("cobre", "Verificação nova", "falhou", "não passa", ["R1"])
     for codigo in ("y", ""):
         c = comparar(res(marca, codigo=codigo), res(marca, furos, novo))
-        assert {d.tipo for d in c.diferencas} == {"novo"} and "pode vir do programa" in c.notas[0]
+        assert {d.tipo for d in c.diferencas} == {"novo"} and "podem vir do programa" in c.notas[0]
         assert {d.tipo for d in comparar(res(marca, furos, codigo=codigo), res(marca)).diferencas} == {"desapareceu"}
 
 
-def test_o_que_deixou_de_se_testar_nunca_fica_resolvido():
+def test_o_que_deixou_de_se_testar_nunca_fica_resolvido(exemplos):
     """Cada prova de uma placa real, uma de cada vez, a deixar de se testar."""
-    d = json.loads(json.dumps(testar_placa.do_projeto(EXEMPLOS / "reles-4-canais", sem_cli=True).para_dict()))
+    d = exemplos["reles-4-canais"]
     for i, p in enumerate(d["provas"]):
         if p["estado"] == "nao_testado":
             continue
@@ -225,6 +280,7 @@ def test_o_que_deixou_de_se_testar_nunca_fica_resolvido():
     ('{"formato": "testar-placa", "versao": 2, "provas": []}', "não conhece"), ('{"provas": [{"area": "cobre"}]}', "a prova 1"),
     ('{"provas": [{"area": "cobre", "titulo": "x", "motivo": "y", "estado": "bom"}]}', "a prova 1"),
     ('{"provas": [{"area": "cobre", "titulo": "x", "motivo": "y", "estado": "passou", "valor": NaN}]}', "a prova 1"),
+    ('{"provas": [{"area": "cobre", "titulo": "x", "motivo": "y", "estado": "passou", "margem_pct": "3"}]}', "a prova 1"),
     ('{"provas": [], "pecas": "R1"}', "peças"),
 ])
 def test_um_ficheiro_que_nao_serve(tmp_path, texto, diz):
@@ -249,7 +305,10 @@ def test_o_comando(tmp_path, capsys):
     assert cli.main(["testar-placa", str(d), "--json", str(f)]) == 0
     capsys.readouterr()
     assert cli.main(["testar-placa", str(d), "--comparar", str(f)]) == 0
-    assert "Comparação com antes.json (de 20" in (s := capsys.readouterr().out) and "sem diferenças" in s and "PASSOU" not in s
+    assert "Comparação com antes.json (20" in (s := capsys.readouterr().out) and "sem diferenças" in s and "PASSOU" not in s and str(d) not in s
+    outra = shutil.copytree(d, tmp_path / "v2")
+    assert cli.main(["testar-placa", str(outra), "--comparar", str(f)]) == 0
+    assert str(d) in capsys.readouterr().out  # o «antes» é de outra pasta: pode ser a versão anterior, ou um engano
     net = d / "sem-mcu.net"
     assert '(value "1k")' in net.read_text(encoding="utf-8")
     net.write_text(net.read_text(encoding="utf-8").replace('(value "1k")', '(value "10")'), encoding="utf-8")

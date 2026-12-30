@@ -44,7 +44,7 @@ alguma prova falha agora. Com `--json`, o ficheiro leva também as diferenças e
 | Continua por resolver | o que falha ou está a ver nas duas, sem mudar (não é uma diferença) |
 
 - **Quando é a mesma prova:** a mesma área e o mesmo título. Os avisos com o mesmo título distinguem-se pelas peças e pela mensagem sem os
-  valores, ou pela net. As não testadas comparam-se peça a peça.
+  valores, ou pela net. As não testadas comparam-se peça a peça. A entrada de um regulador que passou de `+24V` para `+12V` é a mesma prova.
 - **Problemas que já não aparecem:** alguns só dão uma prova quando existem (uma ligação em falta, cobre sem net junto ao TS). Contam como
   resolvidos se a mesma verificação se voltou a fazer e a peça e a net ainda estão na placa. Se isso não se sabe, ficam em Desapareceu:
   confirma-os.
@@ -141,3 +141,7 @@ Cada prova tem `area`, `titulo`, `estado`, `motivo`, `refs`, `valor`, `limite`, 
 `falta` (o que fazer para se testar), `pontos` e `linhas` (onde está na placa, em mm). Os nomes dos estados e das áreas
 para mostrar vêm em `estados` e `areas`.
 `pecas` e `nets` são as da placa testada, e `formato`, `versao`, `pcbsim` e `codigo` dizem quem escreveu o ficheiro (para o `--comparar`).
+
+Com `--comparar`, `comparacao` tem `contagem` por grupo, `pequenas` (as que mudaram pouco), `notas` e `diferencas`: cada uma com `tipo`
+(`pior`, `resolvido`, `melhor`, `novo`, `desapareceu`, `valor` ou `continua`) e as provas `antes` e `agora`. Uma delas é `null` quando
+não há prova desse lado; num `resolvido` ou num `pior`, quer dizer que a verificação se fez e não havia o problema.
