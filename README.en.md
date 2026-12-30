@@ -417,6 +417,7 @@ Details in [docs/testar-placa.md](docs/testar-placa.md) (in Portuguese).
 pcbsim testar-placa examples/reles-4-canais
 pcbsim testar-placa examples/reles-4-canais --resumo      # without the list of passed tests
 pcbsim testar-placa examples/sem-mcu --cenarios           # also runs the project's scenarios
+pcbsim testar-placa examples/sem-mcu --comparar antes.json  # only what changed since that result
 ```
 
 ### Scenarios and faults

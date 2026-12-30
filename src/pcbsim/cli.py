@@ -704,13 +704,25 @@ def cmd_validar(args) -> int:
 
 def cmd_testar_placa(args) -> int:
     """Tudo o que se verificou na placa, o que falhou e o que ficou por testar (testar_placa.py)."""
-    from . import testar_placa
+    from . import comparar_placa, testar_placa
 
     alvo = Path(args.projeto).resolve()
+    try:  # antes de testar, que demora; o --json pode escrever por cima deste ficheiro
+        antes = comparar_placa.ler(args.comparar) if args.comparar else None
+    except comparar_placa.ErroComparar as e:
+        raise SystemExit(f"--comparar: {e}") from None
     r = testar_placa.do_projeto(alvo, correr=args.cenarios, sem_cli=args.sem_kicad_cli, rapido=args.rapido, flash=args.flash)
-    print(r.texto(tudo=not args.resumo))
+    d = {"projeto": str(alvo), "quando": time.strftime("%Y-%m-%d %H:%M"), **r.para_dict()}
+    if antes is None:
+        print(r.texto(tudo=not args.resumo))
+    else:
+        outro = antes.get("projeto") if antes.get("projeto") != d["projeto"] else None  # outra pasta: diz-se qual
+        origem = ", ".join(str(x) for x in (antes.get("quando"), outro) if x)
+        c = comparar_placa.comparar(antes, json.loads(json.dumps(d)), Path(args.comparar).name + (f" ({origem})" if origem else ""))
+        d["comparacao"] = c.para_dict()
+        print(f"{r.veredicto()}\n\n{c.texto()}")
     if args.json:
-        Path(args.json).write_text(json.dumps({"projeto": str(alvo), **r.para_dict()}, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        Path(args.json).write_text(json.dumps(d, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     return 1 if r.falhou else 0
 
 
@@ -1343,6 +1355,7 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--cenarios", action="store_true", help="corre também os cenários do projeto (compila o firmware)")
     s.add_argument("--resumo", action="store_true", help="não mostra as provas que passaram, só quantas foram")
     s.add_argument("--json", metavar="FICHEIRO", help="escreve também o resultado em JSON")
+    s.add_argument("--comparar", metavar="ANTES.JSON", help="mostra só o que mudou desde este resultado, escrito antes com o --json")
     s.add_argument("--rapido", action="store_true", help="com --cenarios: sem icount (como no testar)")
     s.add_argument("--flash", help="com --cenarios: usa esta imagem de flash em vez de compilar")
     s.add_argument("--sem-kicad-cli", action="store_true")

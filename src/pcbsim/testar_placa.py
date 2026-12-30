@@ -29,6 +29,7 @@ from .biblioteca import _natural, nao_montado
 from .board import Ambiente, nome_familia, nome_gpio
 from .nomes import e_massa
 
+FORMATO = "testar-placa"  # do JSON, com a versão 1: quem o lê é o `comparar_placa.py`
 ESTADOS = ("falhou", "ver", "nao_testado", "passou")  # do que interessa mais para o que interessa menos
 NOMES = {"falhou": "Falhou", "ver": "A ver", "nao_testado": "Não testado", "passou": "Passou"}
 AREAS = {
@@ -86,6 +87,8 @@ class Prova:
 class Resultado:
     provas: list[Prova]
     notas: list[str] = field(default_factory=list)  # os avisos "info": o que a simulação supôs
+    pecas: list[str] = field(default_factory=list)  # as peças e as nets da placa, para comparar com outra versão dela
+    nets: list[str] = field(default_factory=list)
 
     def contar(self) -> dict[str, int]:
         return {e: sum(p.estado == e for p in self.provas) for e in ESTADOS}
@@ -107,8 +110,12 @@ class Resultado:
         return ", ".join(partes) + "."
 
     def para_dict(self) -> dict:
-        return {"veredicto": self.veredicto(), "falhou": self.falhou, "contagem": self.contar(), "estados": NOMES, "areas": AREAS,
-                "provas": [p.para_dict() for p in self.provas], "notas": self.notas}
+        from . import __version__
+        from .comparar_placa import marca_codigo
+
+        return {"formato": FORMATO, "versao": 1, "pcbsim": __version__, "codigo": marca_codigo(),
+                "veredicto": self.veredicto(), "falhou": self.falhou, "contagem": self.contar(), "estados": NOMES, "areas": AREAS,
+                "provas": [p.para_dict() for p in self.provas], "notas": self.notas, "pecas": self.pecas, "nets": self.nets}
 
     def texto(self, tudo: bool = True) -> str:
         """Para o terminal e para o MCP, por estado e por área. Sem `tudo`, as que passaram só se contam."""
@@ -742,7 +749,7 @@ def testar(amb: Ambiente, cenarios: list[str] | None = None, corridos: list[dict
     notas = p.avisos()
     ordem = {a: i for i, a in enumerate(AREAS)}
     provas = sorted(p.out, key=lambda x: (ESTADOS.index(x.estado), ordem[x.area]))
-    return Resultado(provas, notas)
+    return Resultado(provas, notas, sorted(p.nl.components, key=_natural), sorted(p.nl.nets))
 
 
 def cenarios_do_projeto(alvo: Path):

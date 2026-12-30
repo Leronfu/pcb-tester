@@ -406,6 +406,7 @@ Não verifica emissões nem as distâncias entre pistas do mesmo lado (para isso
 pcbsim testar-placa examples/reles-4-canais
 pcbsim testar-placa examples/reles-4-canais --resumo      # sem a lista das que passaram
 pcbsim testar-placa examples/sem-mcu --cenarios           # corre também os cenários do projeto
+pcbsim testar-placa examples/sem-mcu --comparar antes.json  # só o que mudou desde esse resultado
 ```
 
 ### Cenários e avarias
