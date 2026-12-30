@@ -11,16 +11,67 @@ A vista 3D usa, para cada componente, o primeiro modelo que encontrar por esta o
    3. na cache `~/.pcbsim/modelos3d`;
    4. na biblioteca oficial do KiCad (só STEP), descarregada uma vez para a cache. Se a
       rede falhar, volta a tentar ao fim de 5 minutos.
-3. Sem modelo, a peça fica com uma **forma simples** gerada pelo tipo (resistência,
+3. **Um modelo criado pelo pcbsim** ao gerar o `.pcb_sim` (ver abaixo). É o último
+   recurso: qualquer outro modelo lhe ganha, mesmo que apareça mais tarde.
+4. Sem modelo, a peça fica com uma **forma simples** gerada pelo tipo (resistência,
    condensador, CI, conector...), com o tamanho do footprint.
 
 O código está em `src/pcbsim/modelos3d.py`. O STEP é lido na própria janela com o
 occt-import-js (`ui/occt-worker.js`).
 
+## Modelos criados ao gerar o `.pcb_sim`
+
+O `pcbsim criar`, a importação no Início e a ferramenta MCP `criar_pcb_sim` criam um
+modelo para cada footprint que fica sem nenhum: uma caixa ou um cilindro em pé. Não é
+preciso IA nem rede.
+
+- A largura, o comprimento e a posição vêm do corpo do footprint (camada Fab). Sem Fab,
+  vêm do courtyard ou dos pads, e ficam também como supostos.
+- A **altura é sempre suposta** até alguém a confirmar. Sai do nome do footprint, quando
+  a traz (`..._H8mm`, `CP_Elec_6.3x7.7`), ou de um valor típico da família. O resumo da
+  geração lista as alturas supostas.
+- Uma peça com modelo na biblioteca oficial do KiCad ainda por descarregar não conta
+  como em falta, e a geração não descarrega nada.
+- Um footprint sem pads (logótipo, desenho) não ganha modelo.
+- Os ficheiros ficam ao lado do `.pcb_sim`, em `pcbsim-biblioteca/modelos3d/`. Se o
+  `.pcb_sim` estiver dentro da pasta do KiCad ou da do firmware, não se cria nenhum.
+- Servem para ver e para medir folgas. Não mudam a simulação, o cobre nem o passa/falha.
+
+Gerar outra vez mantém os modelos importados e as medidas confirmadas. Num projeto que já
+existe, `pcbsim modelos3d <projeto> --criar` faz o mesmo.
+
+### Confirmar as medidas
+
+- **Na janela**: na lista dos modelos em falta e criados, escreve a altura e carrega em
+  **Confirmar altura**.
+- **No terminal**: `--altura`, `--largura` e `--comprimento` em mm, com `--para REF`, e
+  `--fonte` para dizer de onde vêm. `--forma caixa|cilindro` muda a forma.
+
+  ```sh
+  pcbsim modelos3d ~/Documents/pcbsim-placas/minha-placa --para C3 --altura 12,5 --fonte "datasheet, p. 3"
+  ```
+- **No ficheiro**: muda o valor no `modelos3d.toml` e corre `--criar`. Um valor mudado à
+  mão conta como confirmado. Se o valor suposto estava certo, tira o nome dele de `supostas`.
+- **Com a IA**: ela lê as medidas na datasheet e propõe-nas com a página de cada uma
+  (`propor_modelo3d`, que não grava nada). Só depois de a pessoa as confirmar é que as
+  grava (`guardar_modelo3d`, com o código da proposta).
+
+Uma medida confirmada vale para todas as peças com o mesmo footprint. Numa peça que já tem
+modelo do KiCad ou importado, só se confirma a altura. Em Python, depois de
+`modelos3d.aplicar`, cada componente da placa traz `altura` e `altura_estado`
+(`"confirmada"` ou `"suposta"`).
+
+### Juntar outra origem de modelos
+
+`criar_modelos3d.PASSOS` é a ordem em que se procura um modelo para as peças que o KiCad
+não tem. Cada passo recebe as que os anteriores deixaram sem modelo; o último é
+`criar_simples`.
+
 ## Peças sem modelo
 
-Na janela, o canto inferior direito mostra `Modelos 3D: 57 de 59 peças · 2 sem
-modelo`. Carregar em **2 sem modelo** abre a lista, com uma linha por footprint.
+Na janela, o canto inferior direito mostra `Modelos 3D: 57 de 59 peças, 2 sem
+modelo`. Carregar em **2 sem modelo** abre a lista, com uma linha por footprint. As
+peças com um modelo criado também lá estão, para lhes importar um STEP.
 
 - Carregar numa linha centra a vista na peça.
 - **Importar STEP…** abre o diálogo de ficheiros. O modelo escolhido é copiado para a
@@ -48,7 +99,8 @@ pcbsim modelos3d ~/Documents/pcbsim-placas/minha-placa --importar ~/Downloads/re
   Só funciona quando o projeto já tem o `.pcb_sim`; o pcbsim nunca escreve na pasta
   do KiCad.
 - `--offset "x y z"` (mm), `--rotacao "x y z"` (graus) e `--escala` ajustam o modelo.
-- `--substituir` troca um modelo já associado à mesma chave.
+- `--substituir` troca um modelo já associado à mesma chave (para um criado pelo pcbsim
+  não é preciso; uma altura confirmada passa para o modelo novo).
 
 A IA tem as ferramentas MCP `modelos3d_em_falta` e `associar_modelo3d`, que fazem o
 mesmo. Sem `substituir = true`, a IA não troca uma associação que já exista.
@@ -74,17 +126,44 @@ ficheiro = "borne-3-vias.wrl"
 offset_mm = [0.0, -1.27, 0.0]
 ```
 
+```toml
+# Criado pelo pcbsim, com a altura por confirmar
+[[modelo]]
+footprint = "Capacitor_THT:CP_Radial_D10.0mm_P5.00mm"
+ficheiro = "CP_Radial_D10.0mm_P5.00mm-0f1e2d3c.wrl"
+origem = "criado pelo pcbsim"
+forma = "cilindro"
+largura_mm = 10.0
+comprimento_mm = 10.0
+altura_mm = 16.0
+centro_mm = [2.5, 0.0]
+supostas = ["altura_mm"]
+do_footprint = ["largura_mm", "comprimento_mm"]
+
+# Só a altura de uma peça que já tem modelo
+[[modelo]]
+mpn = "SRD-05VDC-SL-C"
+altura_mm = 15.5
+```
+
 (Os nomes dos ficheiros e os 8 carateres do SHA-256 são ilustrativos.)
 
 | Campo | Obrigatório | O que é |
 |---|---|---|
 | `footprint`, `mpn` ou `ref` | um (e só um) | A que peças se aplica. Um `footprint` com a biblioteca (`Lib:Nome`) só vale para essa biblioteca; só com o nome vale para todas. O `mpn` compara-se sem espaços, sem maiúsculas/minúsculas e sem sufixos de embalagem (`#PBF`, `-TR`...). A `ref` só vale na biblioteca do projeto. |
-| `ficheiro` | sim | O modelo, `.step`, `.stp` ou `.wrl`, relativo à pasta do `modelos3d.toml` e dentro dela. |
+| `ficheiro` | sim, exceto se a entrada só disser a altura | O modelo, `.step`, `.stp` ou `.wrl`, relativo à pasta do `modelos3d.toml` e dentro dela. |
 | `offset_mm` | não | Deslocamento `[x, y, z]` em mm, como no KiCad. |
 | `rotacao_graus` | não | Rotação `[x, y, z]` em graus, como no KiCad. |
 | `escala` | não | Um número ou `[x, y, z]`. |
 | `origem` | não | De onde veio o ficheiro (o pcbsim escreve o endereço ou o nome original). |
 | `nome` | não | Nota livre. |
+| `altura_mm` | não | Altura da peça acima da placa, em mm. Serve em qualquer entrada. Uma altura confirmada ganha a uma suposta. |
+| `supostas` | não | Quais das medidas ninguém confirmou, ex.: `["altura_mm"]`. |
+| `do_footprint` | não | Quais das medidas vêm do corpo do footprint: mudam com ele ao gerar outra vez. |
+| `fonte_medidas` | não | De onde vêm as medidas confirmadas (datasheet e página). |
+| `forma` | não | `caixa` ou `cilindro`: a entrada é um modelo criado pelo pcbsim. Precisa das três medidas. |
+| `largura_mm`, `comprimento_mm` | com `forma` | Tamanho em X e em Y do footprint. Num cilindro são o diâmetro. |
+| `centro_mm` | não | Centro do corpo `[x, y]` em relação à origem do footprint, com o Y para cima, como nos modelos do KiCad. |
 
 Quando duas associações servem à mesma peça, ganha a do projeto. Dentro de cada
 biblioteca, a referência ganha ao MPN e o MPN ganha ao footprint. Entradas com erros

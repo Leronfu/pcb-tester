@@ -191,12 +191,34 @@ HEIGHTS = [
 ]
 
 
+def altura_do_nome(lib: str) -> float | None:
+    """A altura (mm) que se tira do nome do footprint, ou None. Escrita no nome
+    (`L_12x12mm_H8mm`, `CP_Elec_6.3x7.7`) ou suposta pela família das peças que ficam em pé."""
+    nome = lib.split(":")[-1]
+    m = re.search(r"_H(\d+(?:\.\d+)?)mm", nome) or re.match(r"C(?:P)?_Elec_\d+(?:\.\d+)?x(\d+(?:\.\d+)?)", nome)
+    if m:
+        return float(m[1]) or None
+    d = re.search(r"_D(\d+(?:\.\d+)?)mm", nome)
+    if d and nome.startswith(("CP_Radial", "C_Radial")):
+        return max(11.0, round(1.6 * float(d[1]), 1))  # eletrolítico em pé: ~1,6 vezes o diâmetro, no mínimo 11 mm
+    if d and nome.startswith("C_Disc"):
+        return float(d[1]) + 2.0  # disco em pé, com 2 mm de pernas
+    if d and "_Axial" in nome and "Horizontal" in nome:
+        return float(d[1])  # deitada: o diâmetro
+    m = re.match(r"TO-(92|126|218|220|247|264|3P)", nome)
+    if m and "Horizontal" in nome:
+        return 5.0
+    if m:
+        return {"92": 8.0, "126": 16.0, "220": 20.0}.get(m[1], 26.0)
+    return None
+
+
 def classify(lib: str, ref: str) -> tuple[float, str]:
     text = f"{lib} {ref}"
     for pat, h, kind in HEIGHTS:
         if re.search(pat, text, re.I):
-            return h, kind
-    return 1.5, "generico"
+            return (altura_do_nome(lib) or h) if h else h, kind
+    return altura_do_nome(lib) or 1.5, "generico"
 
 
 def parse_pcb(path: str | Path) -> dict:
@@ -326,7 +348,9 @@ def parse_pcb(path: str | Path) -> dict:
                 "rot": frot,
                 "lado": side,
                 "caixa": [round(v, 4) for v in bbox],
+                "caixa_de": "fab" if fab else "courtyard" if crt else "pads",
                 "altura": height,
+                "altura_estado": "suposta",  # "confirmada" quando o modelos3d.toml a traz (modelos3d.aplicar)
                 "tipo": kind,
                 "pads": pads,
                 "modelos": models,
