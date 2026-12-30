@@ -8,6 +8,7 @@ pcbsim testar-placa examples/reles-4-canais               # tudo, com as contas
 pcbsim testar-placa placa.pcb_sim --resumo                # sem a lista das que passaram
 pcbsim testar-placa placa.pcb_sim --cenarios              # compila o firmware e corre também os cenários
 pcbsim testar-placa placa.pcb_sim --json resultado.json
+pcbsim testar-placa placa.pcb_sim --comparar antes.json   # só o que mudou desde esse resultado
 ```
 
 O código de saída é 1 se alguma prova falhou.
@@ -20,6 +21,37 @@ O código de saída é 1 se alguma prova falhou.
 | `passou` | verificou-se, com o valor, o limite e a conta |
 
 O veredicto nunca diz que a placa está boa: diz quantas provas passaram e quantas ficaram por testar.
+
+## Comparar duas versões da placa
+
+Antes de mexer na placa, guarda o resultado. Depois da correção, compara:
+
+```sh
+pcbsim testar-placa placa.pcb_sim --json antes.json
+pcbsim testar-placa placa.pcb_sim --comparar antes.json
+```
+
+Mostra o veredicto da versão atual e as diferenças. Para a lista toda, corre sem `--comparar`. O código de saída é o mesmo: 1 se
+alguma prova falha agora. Com `--json`, o ficheiro leva também as diferenças em `comparacao` e pode ser o «antes» da vez seguinte.
+
+| Grupo | |
+|---|---|
+| Pior | passava e agora falha, está a ver ou não se testa; ou estava a ver e falha; ou falhava e deixou de se testar; ou não se testava e há um problema |
+| Resolvido | falhava ou estava a ver, e agora passa |
+| Melhor | falhava e agora está a ver, ou não se testava e agora passa |
+| Novo, Desapareceu | provas que só há numa das versões |
+| Mesmo estado, outro valor | a partir de 2 % do limite, ou de 5 °C; as que mudaram menos só se contam |
+| Continua por resolver | o que falha ou está a ver nas duas, sem mudar (não é uma diferença) |
+
+- **Quando é a mesma prova:** a mesma área e o mesmo título. Os avisos com o mesmo título distinguem-se pelas peças e pela mensagem sem os
+  valores, ou pela net. As não testadas comparam-se peça a peça.
+- **Problemas que já não aparecem:** alguns só dão uma prova quando existem (uma ligação em falta, cobre sem net junto ao TS). Contam como
+  resolvidos se a mesma verificação se voltou a fazer e a peça e a net ainda estão na placa. Se isso não se sabe, ficam em Desapareceu:
+  confirma-os.
+- **Referências:** se a R12 passa a R14, são duas peças diferentes. A comparação diz que peças só há numa das versões.
+- **Versões do NeoSim:** o ficheiro leva uma impressão do código e das fichas do programa (`codigo`). Se não é a mesma, a comparação avisa, e um
+  problema que aparece ou desaparece nunca conta como pior nem como resolvido. Para evitar isso, volta a testar a placa antiga com a versão atual.
+- **Ficheiro do projeto:** as diferenças também podem vir do `.pcb_sim` (outra fonte, outra `tensao_v`). Usa o mesmo nas duas.
 
 ## O que conta como não testado
 
@@ -108,3 +140,4 @@ mudança só no firmware não se vê: corre-os outra vez).
 Cada prova tem `area`, `titulo`, `estado`, `motivo`, `refs`, `valor`, `limite`, `unidade`, `margem_pct`, `como` (a conta),
 `falta` (o que fazer para se testar), `pontos` e `linhas` (onde está na placa, em mm). Os nomes dos estados e das áreas
 para mostrar vêm em `estados` e `areas`.
+`pecas` e `nets` são as da placa testada, e `formato`, `versao`, `pcbsim` e `codigo` dizem quem escreveu o ficheiro (para o `--comparar`).
