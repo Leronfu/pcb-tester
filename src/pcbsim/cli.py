@@ -443,10 +443,13 @@ class Editor:
     """Edição dos periféricos externos na janela, guardada no .pcb_sim."""
 
     def __init__(self, cfg, nl, sch: Path, pcb: Path | None, usar_cobre: bool, usada, amb):
+        from . import versoes_placa
+
         self.cfg, self.nl, self.sch, self.pcb, self.usar_cobre = cfg, nl, sch, pcb, usar_cobre
         self.usada, self.amb = usada, amb
         self.lock = threading.Lock()
         self.lido = versao(cfg.caminho)  # o .pcb_sim no disco quando se leu (ou gravou) aqui
+        self.versao_placa = versoes_placa.da_placa(sch, pcb)  # os ficheiros do KiCad que se leram
 
     def estado(self) -> dict:
         from . import perifericos, projeto_sim

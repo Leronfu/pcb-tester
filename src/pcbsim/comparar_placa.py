@@ -30,7 +30,7 @@ from .biblioteca import _natural
 
 TIPOS = {
     "pior": "Pior", "resolvido": "Resolvido", "melhor": "Melhor", "novo": "Novo", "desapareceu": "Desapareceu",
-    "valor": "Mesmo estado, outro valor", "continua": "Continua por resolver",
+    "valor": "Mesmo estado, outro valor", "por_correr": "Cenários por correr", "continua": "Continua por resolver",
 }
 DIFERENCAS = tuple(t for t in TIPOS if t != "continua")
 MUDA_PCT = 2.0  # uma prova que passou só aparece por mudar de valor a partir disto, em % do limite
@@ -65,6 +65,16 @@ def marca_codigo() -> str:
     for nome, f in fs:
         h.update(nome.encode() + b"\0" + f.read_bytes() + b"\0")
     return h.hexdigest()[:16] if fs else ""
+
+
+def marca_config(cfg) -> str:
+    """Impressão do que o .pcb_sim diz e pode mudar os resultados (`ConfigSim`): tudo menos o nome e as notas."""
+    from . import perifericos, projeto_sim
+
+    d = projeto_sim.para_dict(cfg)
+    if d.get("externo"):  # como fica no ficheiro: o que é igual ao da ficha não se escreve
+        d["externo"] = perifericos.reduzir(d["externo"], perifericos.catalogo(cfg.pasta if cfg.caminho else None))
+    return hashlib.sha256(json.dumps({k: v for k, v in d.items() if k not in ("nome", "notas")}, sort_keys=True, default=str).encode()).hexdigest()[:16]
 
 
 def ler(ficheiro: Path | str) -> dict:
@@ -176,7 +186,8 @@ def _sem_problema(x: _Item, d: dict, itens: list[_Item]) -> dict | None:
         return next((y.p for y in familia if y.estado == "passou" and net in y.p["motivo"].split(": ")[0].split(", ")), None)
     if f == "descargas" and x.id.endswith(" sem proteção") and x.refs:
         do_conector = [y for y in familia if y.refs[:1] == x.refs[:1]]
-        return do_conector[0].p if do_conector and all(y.estado == "passou" for y in do_conector) else None
+        solto = any("Ilha-" in y.id + y.p["motivo"] for y in do_conector)  # sem a pista, a descarga não chega ao CI, e o resto também não
+        return do_conector[0].p if do_conector and not solto and all(y.estado == "passou" for y in do_conector) else None
     return None
 
 
@@ -212,7 +223,36 @@ class Diferenca:
 
     @property
     def prova(self) -> dict:
-        return self.antes if self.antes is not None and (self.agora is None or self.tipo == "resolvido") else self.agora
+        return self.antes if self.antes is not None and (self.agora is None or self.tipo in ("resolvido", "por_correr")) else self.agora
+
+    @property
+    def titulo(self) -> str:
+        """O da prova, com as peças se nem ele nem a mensagem dizem quais são."""
+        p, refs = self.prova, self.prova.get("refs") or []
+        return p["titulo"] + (f" {tp._lista(refs)}" if refs and not any(refs[0] in x for x in (p["titulo"], p["motivo"][:40])) else "")
+
+    @property
+    def frase(self) -> str:
+        """O que mudou no estado: "falhava, agora passa"."""
+        a, b, estado = self.antes, self.agora, self.prova["estado"]
+        if self.tipo in ("continua", "novo"):
+            return _AGORA[estado]
+        if self.tipo == "desapareceu":
+            return f"{_ANTES[estado]} e já não aparece"
+        if self.tipo == "por_correr":
+            return f"{_ANTES[a['estado']]}, ainda não correu agora"
+        if self.tipo == "valor":
+            ma, mb = a.get("margem_pct"), b.get("margem_pct")
+            return _AGORA[estado] + (f", com a margem de {tp._n(ma, 0)} % para {tp._n(mb, 0)} %" if None not in (ma, mb) and round(ma) != round(mb) else "")
+        return f"{'passava' if a is None else _ANTES[a['estado']]}, agora {'passa' if b is None else _AGORA[b['estado']]}"
+
+    @property
+    def textos(self) -> tuple[str, str]:
+        """O que a prova dizia antes e o que diz agora. "" do lado em que não há (num `novo` ou `desapareceu`)."""
+        outra = lambda q: f"{q['titulo']}: " if q["titulo"] != self.prova["titulo"] else ""  # noqa: E731
+        dos_dois = self.tipo not in ("novo", "desapareceu")
+        return (outra(self.antes) + self.antes["motivo"] if self.antes is not None else "verificou-se e não havia este problema." if dos_dois else "",
+                outra(self.agora) + self.agora["motivo"] if self.agora is not None else "verificou-se outra vez e já não há este problema." if dos_dois else "")
 
 
 @dataclass
@@ -220,6 +260,7 @@ class Comparacao:
     diferencas: list[Diferenca]
     notas: list[str] = field(default_factory=list)
     pequenas: int = 0  # provas que passaram nas duas e mudaram pouco de valor
+    dica: str = ""  # o que fazer no terminal quando os resultados são de versões diferentes do pcbsim
     de: str = ""  # com que resultado se comparou
 
     def de_tipo(self, tipo: str) -> list[Diferenca]:
@@ -231,7 +272,7 @@ class Comparacao:
 
     def para_dict(self) -> dict:
         return {"de": self.de, "contagem": {t: len(self.de_tipo(t)) for t in TIPOS}, "tipos": TIPOS, "pequenas": self.pequenas, "notas": self.notas,
-                "diferencas": [{"tipo": d.tipo, "antes": d.antes, "agora": d.agora} for d in self.diferencas]}
+                "diferencas": [{"tipo": d.tipo, "titulo": d.titulo, "frase": d.frase, "textos": d.textos, "antes": d.antes, "agora": d.agora} for d in self.diferencas]}
 
     def texto(self) -> str:
         out = [f"Comparação com {self.de}:" if self.de else "Comparação:"]
@@ -240,7 +281,7 @@ class Comparacao:
         if self.pequenas:
             n = self.pequenas
             out.append(f"{n} {'prova que passou mudou' if n == 1 else 'provas que passaram mudaram'} pouco de valor (menos de {MUDA_PCT:g} % do limite ou de {MUDA_C:g} °C).")
-        out += [f"Atenção: {n}" for n in self.notas]
+        out += [f"Atenção: {n}" for n in self.notas] + ([self.dica] if self.dica else [])
         for t, nome in TIPOS.items():
             ds = self.de_tipo(t)
             if not ds:
@@ -260,28 +301,10 @@ def _area(p: dict) -> str:
 
 
 def _linhas(d: Diferenca) -> list[str]:
-    p, a, b = d.prova, d.antes, d.agora
-    refs = p.get("refs") or []
-    quem = f" {tp._lista(refs)}" if refs and not any(refs[0] in x for x in (p["titulo"], p["motivo"][:40])) else ""
-    cab = f"  [{_area(p)}] {p['titulo']}{quem}: "
-    if d.tipo == "continua":
-        return [cab + f"{_AGORA[p['estado']]}. {p['motivo']}"]
-    if d.tipo == "novo":
-        return [cab + f"{_AGORA[b['estado']]}. {b['motivo']}"]
-    if d.tipo == "desapareceu":
-        return [cab + f"{_ANTES[a['estado']]} e já não aparece. {a['motivo']}"]
-    antes = "passava" if a is None else _ANTES[a["estado"]]
-    agora = "passa" if b is None else _AGORA[b["estado"]]
-    if d.tipo == "valor":
-        ma, mb = a.get("margem_pct"), b.get("margem_pct")
-        margem = f", com a margem de {tp._n(ma, 0)} % para {tp._n(mb, 0)} %" if ma is not None and mb is not None and round(ma) != round(mb) else ""
-        out = [cab + f"{agora}{margem}"]
-    else:
-        out = [cab + f"{antes}, agora {agora}"]
-    outra = lambda q: f"{q['titulo']}: " if q["titulo"] != p["titulo"] else ""  # noqa: E731
-    out.append("      Antes: " + (outra(a) + a["motivo"] if a is not None else "verificou-se e não havia este problema."))
-    out.append("      Agora: " + (outra(b) + b["motivo"] if b is not None else "verificou-se outra vez e já não há este problema."))
-    return out
+    cab = f"  [{_area(d.prova)}] {d.titulo}: {d.frase}"
+    if d.tipo in ("continua", "novo", "desapareceu"):
+        return [f"{cab}. {d.prova['motivo']}"]
+    return [cab, *(f"      {quando}: {texto}" for quando, texto in zip(("Antes", "Agora"), d.textos))]
 
 
 def _emparelhar(antes: list[_Item], agora: list[_Item]) -> tuple[list[tuple[_Item, _Item]], list[_Item], list[_Item]]:
@@ -324,6 +347,12 @@ def _emparelhar(antes: list[_Item], agora: list[_Item]) -> tuple[list[tuple[_Ite
             pares.append((a, b))
             a_.remove(a)
             b_.remove(b)
+    # Os cenários que estavam por correr ("Cenários"), ou que não havia ("Funcionamento"), e agora correram.
+    for a in [a for a in a_ if not a.testado and a.familia == ("firmware", "cenarios")]:
+        if cs := [b for b in b_ if b.testado and b.familia == a.familia]:
+            pares += [(a, b) for b in cs]
+            a_.remove(a)
+            b_ = [b for b in b_ if b not in cs]
     return pares, a_, b_
 
 
@@ -354,7 +383,9 @@ def comparar(antes: dict, agora: dict, de: str = "") -> Comparacao:
     ds, pequenas = [], 0
     for a, b in pares:
         if a.estado != b.estado:
-            ds.append(Diferenca(_tipo(a.estado, b.estado), a.p, b.p))
+            # Um cenário que há para correr não deixou de se testar: falta corrê-lo.
+            por_correr = a.testado and b.id == "Cenários" and not b.testado
+            ds.append(Diferenca("por_correr" if por_correr else _tipo(a.estado, b.estado), a.p, b.p))
         elif a.testado:
             m = _mudou(a.p, b.p)
             if m:
@@ -364,31 +395,41 @@ def comparar(antes: dict, agora: dict, de: str = "") -> Comparacao:
             elif m is None:
                 pequenas += 1
     ditos = set()  # as famílias em que os problemas já dizem o que o resumo ("Ligações da PCB") dizia
+    provas = []  # as que mostram que um problema se resolveu, ou que não o havia: não são novas nem desapareceram
     for x in [x for x in so_antes if x.estado in _PROBLEMA]:
         s = _sem_problema(x, agora, ib) if mesmo else None
         ds.append(Diferenca("desapareceu" if s is None else "resolvido", x.p, s or None))
         ditos |= {x.familia} if s is not None else set()
+        provas.append(s)
     for x in [x for x in so_agora if x.estado in _PROBLEMA]:
         s = _sem_problema(x, antes, ia) if mesmo else None
         ds.append(Diferenca("novo" if s is None else "pior", s or None, x.p))
         ditos |= {x.familia} if s is not None else set()
+        provas.append(s)
+    # Um LED do circuito entra e sai das não testadas com o cenário que o vê, e esse já está nas diferenças.
+    certos = lambda xs: {x.id for x in xs if x.id.startswith("Cenário «") and x.estado == "passou"}  # noqa: E731
+    dos_cenarios = set(antes.get("pecas") or []) & set(agora.get("pecas") or []) if certos(ia) != certos(ib) else set()
     for tipo, xs in (("desapareceu", so_antes), ("novo", so_agora)):
         for x in xs:
-            if x.estado not in _PROBLEMA and not (x.id in _RESUMOS and x.familia in ditos):
+            if x.id == tp.LEDS_DO_CIRCUITO and set(x.refs) <= dos_cenarios:
+                continue
+            if x.estado not in _PROBLEMA and not (x.id in _RESUMOS and x.familia in ditos) and not any(x.p is s for s in provas):
                 ds.append(Diferenca(tipo, x.p, None) if tipo == "desapareceu" else Diferenca(tipo, None, x.p))
     ds = _juntar(ds)
     ordem, tipos = list(tp.AREAS), list(TIPOS)
     area = lambda d: ordem.index(d.prova["area"]) if d.prova["area"] in ordem else len(ordem)  # noqa: E731
     ds.sort(key=lambda d: (tipos.index(d.tipo), tp.ESTADOS.index((d.agora or d.antes)["estado"]), area(d)))
-    return Comparacao(ds, _notas(antes, agora, mesmo), pequenas, de)
+    dica = "" if mesmo else "Para ter a certeza, volta a testar a placa antiga com esta versão (--json) e compara com esse ficheiro."
+    return Comparacao(ds, _notas(antes, agora, mesmo), pequenas, dica, de)
 
 
 def _notas(antes: dict, agora: dict, mesmo: bool) -> list[str]:
     notas = []
     if not mesmo:
         quem = "O resultado de antes não diz com que versão do NeoSim se fez" if not antes.get("codigo") else "Os dois resultados são de versões diferentes do NeoSim"
-        notas.append(f"{quem}: as diferenças podem vir do programa e não da placa. Para ter a certeza, volta a testar a placa "
-                     "antiga com esta versão (--json) e compara com esse ficheiro.")
+        notas.append(f"{quem}: as diferenças podem vir do programa e não da placa.")
+    if antes.get("config") and agora.get("config") and antes["config"] != agora["config"]:
+        notas.append("O .pcb_sim também mudou: parte das diferenças pode vir daí e não da placa.")
     pa, pb = set(antes.get("pecas") or []), set(agora.get("pecas") or [])
     if pa and pb and pa != pb:
         partes = [f"{oque} {tp._lista(sorted(x, key=_natural), 12)}" for oque, x in (("só antes:", pa - pb), ("só agora:", pb - pa)) if x]

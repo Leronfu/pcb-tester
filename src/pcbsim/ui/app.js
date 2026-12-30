@@ -2610,30 +2610,43 @@ $("fw-pinos").addEventListener("click", (ev) => {
 // ---------------------------------------------------------------------------
 // Aba Testes: as verificações da placa e os cenários do firmware (POST /testar, testes.js)
 
-const ts = { aberto: false, dados: null, sel: null, abertas: new Set(), t: null, texto: "" };
+const ts = { aberto: false, dados: null, sel: null, abertas: new Set(), t: null, texto: "", pedido: 0, opcoes: "",
+  // Passa por um recarregar da página: a versão da placa que se viu, se só o que mudou, e desde qual (a escolhida).
+  versao: "", mudou: false, com: "", ...JSON.parse(sessionStorage.getItem("testes") || "{}") };
+const tsLembrar = () => sessionStorage.setItem("testes", JSON.stringify({ versao: ts.versao, mudou: ts.mudou, com: ts.com }));
+const tsLinhas = () => testes.visiveis(ts.dados, ts.mudou);
 
 async function tsLer(corpo = {}) {
   clearTimeout(ts.t);
+  const pedido = ++ts.pedido; // uma resposta atrasada não tapa a do pedido que se fez depois
   try {
-    const r = await fetch("/testar", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(corpo) });
+    const r = await fetch("/testar", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...corpo, comparar: ts.com }) });
     const texto = await r.text(), d = JSON.parse(texto);
+    if (pedido !== ts.pedido) return;
     if (!r.ok) {
       ts.dados = null; ts.texto = "";
       contaAba("testes", 0);
       $("ts-titulo").textContent = `Não foi possível testar: ${d.erro || "erro " + r.status}.`;
       $("ts-contas").innerHTML = $("ts-listas").innerHTML = $("ts-cenarios").textContent = "";
+      $("ts-mudou").hidden = true;
       return;
     }
     if (d.cenarios.a_correr) ts.t = setTimeout(tsLer, 1000);
     ts.quando = new Date().toLocaleTimeString("pt-PT", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
     if (texto === ts.texto) { tsMostrar(); return; }
-    const antes = ts.sel != null && ts.dados ? ts.dados.provas[ts.sel] : null; // a linha aberta continua aberta
+    const chave = (p) => JSON.stringify([p.tipo, p.area, p.titulo, p.motivo]), antes = ts.sel != null && ts.dados ? chave(tsLinhas()[ts.sel]) : null;
     ts.texto = texto; ts.dados = d;
-    ts.sel = antes ? d.provas.findIndex((p) => p.area === antes.area && p.titulo === antes.titulo && p.motivo === antes.motivo) : null;
-    if (ts.sel === -1) ts.sel = null;
+    const c = d.comparacao;
+    if (!c) ts.mudou = false;
+    else if (c.versao !== ts.versao) { // outra versão da placa: abre no que mudou
+      ts.versao = c.versao; ts.mudou = c.nova && testes.mudou(c);
+      tsLembrar();
+    }
+    const sel = antes ? tsLinhas().findIndex((p) => chave(p) === antes) : -1; // a linha aberta continua aberta
+    ts.sel = sel < 0 ? null : sel;
     contaAba("testes", d.contagem.falhou + d.contagem.ver);
     tsMostrar();
-  } catch (e) { $("ts-titulo").textContent = "Não foi possível testar: o NeoSim não respondeu."; }
+  } catch (e) { if (pedido === ts.pedido) $("ts-titulo").textContent = "Não foi possível testar: o NeoSim não respondeu."; }
 }
 
 function tsMostrar() {
@@ -2641,8 +2654,9 @@ function tsMostrar() {
   if (!d) return;
   $("ts-titulo").textContent = d.veredicto;
   $("ts-contas").innerHTML = testes.contas(d);
+  tsComparacao(d.comparacao);
   const foco = $("ts-listas").contains(document.activeElement) ? document.activeElement.dataset.i : null, topo = $("ts-listas").scrollTop;
-  $("ts-listas").innerHTML = testes.listas(d, ts.sel, ts.abertas);
+  $("ts-listas").innerHTML = (ts.mudou ? testes.mudancas : testes.listas)(d, ts.sel, ts.abertas);
   $("ts-listas").scrollTop = topo;
   if (foco != null) { const b = $("ts-listas").querySelector(`[data-i="${foco}"]`); if (b) b.focus({ preventScroll: true }); }
   $("ts-cenarios").textContent = testes.cenarios(d.cenarios) || `Testado às ${ts.quando}.`;
@@ -2651,8 +2665,30 @@ function tsMostrar() {
   tsRotulos();
 }
 
+// A linha "Tudo" / "O que mudou", quando há outra versão da placa com que comparar.
+function tsComparacao(c) {
+  $("ts-mudou").hidden = !c;
+  if (!c) return;
+  $("ts-modo").querySelectorAll("button").forEach((b) => { const sim = !!b.dataset.mudou === ts.mudou; b.classList.toggle("sel", sim); b.setAttribute("aria-pressed", String(sim)); });
+  $("ts-resumo").hidden = ts.mudou;
+  $("ts-desde").hidden = !ts.mudou;
+  $("ts-resumo").innerHTML = testes.resumo(c);
+  const opcoes = testes.versoes(c);
+  if (opcoes !== ts.opcoes) $("ts-com").innerHTML = ts.opcoes = opcoes; // sem isto, a lista aberta fechava-se a cada pedido
+  $("ts-com").value = c.com;
+}
+
+function tsVer(mudou) {
+  if (ts.mudou === mudou) return;
+  if (ts.sel != null) { focusAnim = null; frame("iso"); } // fecha a linha, como carregar nela outra vez
+  ts.mudou = mudou; ts.sel = null;
+  tsLembrar();
+  tsMostrar();
+  $("ts-listas").scrollTop = 0;
+}
+
 function tsRotulos() {
-  if (ts.aberto) rotulos(ts.dados ? testes.assinaladas(ts.dados, ts.sel).map((x) => ({ ref: x.ref, texto: x.ref, classe: x.estado })) : []);
+  if (ts.aberto) rotulos(ts.dados ? testes.assinaladas(tsLinhas(), ts.sel, ts.mudou).map((x) => ({ ref: x.ref, texto: x.ref, classe: x.estado })) : []);
 }
 
 function tsAbrir(on) {
@@ -2673,18 +2709,22 @@ function tsAbrir(on) {
 }
 $("ts-testar").addEventListener("click", () => tsLer());
 $("ts-correr").addEventListener("click", () => tsLer({ correr: true }));
+$("ts-modo").addEventListener("click", (ev) => { const b = ev.target.closest("button"); if (b) tsVer(!!b.dataset.mudou); });
+$("ts-com").addEventListener("change", (ev) => { ts.com = ev.target.value; tsLembrar(); tsLer(); });
 $("ts-contas").addEventListener("click", (ev) => {
-  const b = ev.target.closest("[data-ir]"), alvo = b && $(`ts-${b.dataset.ir}`);
-  if (alvo) alvo.scrollIntoView({ block: "start" });
+  const b = ev.target.closest("[data-ir]");
+  if (!b) return;
+  tsVer(false); // as contas são as de tudo
+  $(`ts-${b.dataset.ir}`).scrollIntoView({ block: "start" });
 });
 $("ts-listas").addEventListener("toggle", (ev) => {
-  const a = ev.target.dataset.area;
+  const a = ev.target.dataset.dobra;
   if (a) ts.abertas[ev.target.open ? "add" : "delete"](a);
 }, true);
 $("ts-listas").addEventListener("click", (ev) => {
   const b = ev.target.closest("[data-i]");
   if (!b) return;
-  const i = Number(b.dataset.i), p = ts.dados.provas[i];
+  const i = Number(b.dataset.i), p = tsLinhas()[i];
   ts.sel = ts.sel === i ? null : i;
   tsMostrar();
   if (ts.sel == null) { focusAnim = null; frame("iso"); return; }

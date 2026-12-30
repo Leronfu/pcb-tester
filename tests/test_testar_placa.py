@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 from placas import ESP, J, LDO, LED, NMOS, NPN, R, RELE, ambiente, com_pcb, peca, pista
-from pcbsim import cli, dc, kicad, servidor_mcp, testar, testar_placa
+from pcbsim import cli, comparar_placa, dc, espaco, kicad, servidor_mcp, testar, testar_placa
 from pcbsim.biblioteca import Biblioteca
 from pcbsim.board import Periferico
 
@@ -235,7 +235,10 @@ def test_o_pedido_da_janela_corre_os_cenarios(copia):
         while (d := pedir())["cenarios"]["a_correr"] and time.monotonic() < fim:
             time.sleep(0.2)
         assert d["cenarios"]["feitos"] == 3 and not d["cenarios"]["erro"]
-        assert sum(p["titulo"].startswith("Cenário «") and p["estado"] == "passou" for p in d["provas"]) == 3
+        passaram = lambda provas: sum(p["titulo"].startswith("Cenário «") and p["estado"] == "passou" for p in provas)  # noqa: E731
+        assert passaram(d["provas"]) == 3 and d["comparacao"] is None  # só há esta versão da placa
+        (guardado,) = (espaco.casa() / "testes").glob("*/*.json")
+        assert passaram(comparar_placa.ler(guardado)["provas"]) == 3
         with (copia / "cenarios.toml").open("a", encoding="utf-8") as f:
             f.write("\n# mudou\n")
         assert pedir()["cenarios"]["feitos"] == 0  # os resultados eram dos cenários de antes
