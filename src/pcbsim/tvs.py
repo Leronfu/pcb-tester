@@ -10,6 +10,10 @@ O I é a corrente de pico que a sobretensão mete no TVS. Vem de fora da placa (
 A linha é a net do TVS e as que ficam do outro lado de um fusível, de uma bobine, de uma resistência de menos de `R_FIO_OHM`
 ou de uma proteção que ela atravessa (USBLC6: pinos 1 e 6): uma sobretensão lenta chega lá inteira. Atrás de outra
 resistência ou de um díodo a tensão no pino é outra, e não se compara. Um máximo que a ficha não diz fica por testar.
+
+Um pino do MCU nunca dá "falhou", só "ver": um TVS que não conduza a 3,3 V só tem 0,3 V até ao máximo do pino, e para
+limitar aí 16 A precisava de menos de 0,02 Ω. Supõe-se que os díodos internos do pino levam o que ele deixa passar, como
+no `esd.py`.
 """
 
 from __future__ import annotations
@@ -24,6 +28,7 @@ from .nomes import e_massa
 R_FIO_OHM = 0.1  # uma resistência abaixo disto (0 Ω, um shunt) não segura nada
 V_NADA = 0.01  # uma linha que a solução DC deixa a zero não prova nada
 _TRANSISTORES = {"nmos", "pmos", "npn", "pnp"}
+_ESTADOS = ("falhou", "ver", "passou")  # do pior para o melhor
 
 
 @dataclass
@@ -34,6 +39,11 @@ class Pino:
     onde: str  # "na alimentação", "no GPIO19", "no CANH"
     maximo: float | None  # em relação à massa (V); None: não se sabe
     campo: str  # o campo da ficha que o diz ou que falta; "ficha": falta a ficha toda; "": depende dos outros pinos
+
+    @property
+    def do_mcu(self) -> bool:
+        """Um GPIO ou o EN do MCU (a alimentação dele não é)."""
+        return self.campo == "v_max_pino_v"
 
 
 @dataclass
@@ -64,19 +74,22 @@ class Linha:
         """No pior caso: com a tensão de rutura máxima, se a ficha a diz."""
         return max(self.vbr, self.vbr_max or 0.0) + self.rd * self.i_a
 
+    def estado_de(self, p: Pino) -> str:
+        """"falhou" se já a rutura passa do máximo, ou se passa dele com a corrente do .pcb_sim; "ver" se só passa com
+        valores supostos ou com a rutura no máximo dela, e sempre que passa num pino do MCU."""
+        if self.v_limite <= p.maximo:
+            return "passou"
+        certo = self.vbr > p.maximo or self.v_tipica > p.maximo and not self.i_suposta and not self.rd_suposta
+        return "falhou" if certo and not p.do_mcu else "ver"
+
     @property
     def fraco(self) -> Pino | None:
-        """O pino que aguenta menos, dos que têm o máximo na ficha."""
-        return min((p for p in self.pinos if p.maximo is not None), key=lambda p: p.maximo, default=None)
+        """O pino que decide, dos que têm o máximo na ficha: o de pior estado e, com o mesmo, o que aguenta menos."""
+        return min((p for p in self.pinos if p.maximo is not None), key=lambda p: (_ESTADOS.index(self.estado_de(p)), p.maximo), default=None)
 
     @property
     def estado(self) -> str:
-        """"falhou" se já a rutura passa do máximo, ou se passa dele com a corrente do .pcb_sim; "ver" se só passa com
-        valores supostos ou com a rutura no máximo dela."""
-        m = self.fraco.maximo
-        if self.vbr > m or self.v_tipica > m and not self.i_suposta and not self.rd_suposta:
-            return "falhou"
-        return "ver" if self.v_limite > m else "passou"
+        return self.estado_de(self.fraco)
 
 
 # --- o [tvs] do .pcb_sim -----------------------------------------------------------------------------------------

@@ -88,12 +88,17 @@ TVS e cada linha a que está ligado:
 | Estado | |
 |---|---|
 | `falhou` | já o `vbr_v` passa do máximo, ou passa dele com a corrente que está no `.pcb_sim` |
-| `ver` | só passa com a corrente suposta, com a resistência dinâmica suposta, ou com o Vbr no máximo da datasheet (`vbr_max_v`) |
+| `ver` | só passa com a corrente suposta, com a resistência dinâmica suposta, ou com o Vbr no máximo da datasheet (`vbr_max_v`); ou passa do máximo de um pino do MCU |
 | `nao_testado` | a ficha do TVS não tem `vbr_v`, ou a de uma peça da linha não diz o máximo do pino (diz qual e que campo falta) |
 | `passou` | no pior caso, limita abaixo do que todas aguentam |
 
 A corrente de pico depende do que causa a sobretensão (um cabo comprido, um motor, uma descarga) e não está na placa: escreve-a em
 `i_pico_a`, no [`[tvs]`](formato-pcb_sim.md) do `.pcb_sim`. Sem ela supõem-se 16 A, os da IEC 61000-4-2 (8 kV por contacto) aos 30 ns.
+
+Os pinos do MCU (os GPIO e o EN, não a alimentação) nunca dão `falhou`: ficam a `ver`, com as duas tensões. Um TVS que não conduza a 3,3 V só
+tem 0,3 V até aos 3,6 V que o pino aguenta, e para limitar 16 A aí precisava de menos de 0,02 Ω. Até uma proteção habitual passa disso: o
+USBLC6-2 no USB do ESP32-S3 só conduz aos 7,2 V. Supõe-se que os díodos internos do pino levam a parte da descarga que o TVS deixa passar; a
+corrente que lá chega está em Interferências, quando a linha vem de um conector.
 
 A linha é a net do TVS e o que está do outro lado de um fusível, de uma bobine, de um 0 Ω ou shunt (menos de 0,1 Ω), ou do próprio TVS (os
 pinos 1 e 6 do USBLC6). Com vários TVS na mesma linha, conta o que limita mais abaixo.

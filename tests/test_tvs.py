@@ -135,8 +135,35 @@ def test_usb_atravessa_o_tvs_e_o_vbus_tem_numeros_proprios(tmp_path):
     ps = provas(tmp_path, *base("+5V", io={4: "DENTRO"}), CON("J2", "FORA", "GND"), d2)
     vbus, dados = ps["Limite do D2 (+5V)"], ps["Limite do D2 (FORA)"]
     assert vbus.estado == "passou" and vbus.valor == pytest.approx(6.1 + 0.5 * 16) and vbus.limite == 15
-    assert dados.estado == "falhou" and (dados.valor, dados.limite) == (7.2, 3.6) and "U1 não aguenta mais de 3,6 V no GPIO4" in dados.motivo
+    assert dados.estado == "ver" and (dados.valor, dados.limite) == (7.2, 3.6)
+    assert "só começa a conduzir aos 7,2 V, e o U1 não aguenta mais de 3,6 V no GPIO4. Num pino do MCU" in dados.motivo
     assert ps["D2 em funcionamento normal (+5V)"].limite == 5.25
+
+
+@pytest.mark.parametrize("cfg", [{}, {"i_pico_a": 5}])
+def test_um_pino_do_mcu_fica_a_ver_e_nao_esconde_os_outros(tmp_path, cfg):
+    """Os díodos internos do GPIO levam parte da descarga. A alimentação do MCU e os pinos dos outros CIs continuam a falhar."""
+    def limite(titulo, *pecas):
+        p = provas(tmp_path, *base(io={4: "TX", 5: "RX"}), *pecas, **cfg)[titulo]
+        return p.estado, p.valor, p.limite, "Num pino do MCU" in p.motivo
+
+    tvs1 = TVS("D1", "TX", "SMAJ7.5A")
+    can = peca("U4", "TCAN334DR", "Interface_CAN_LIN:TCAN334", {"1": ("TXD", "TX"), "2": ("GND", "GND"), "3": ("VCC", "+3V3"), "4": ("RXD", "RX")})
+    assert limite("Limite do D1 (TX)", tvs1) == ("ver", 8.77, 3.6, True)
+    assert limite("Limite do D1 (TX)", tvs1, can) == ("falhou", 8.77, 5.0, False)  # o TXD do TCAN334 aguenta 5 V
+    assert limite("Limite do D1 (+3V3)", TVS("D1", "+3V3", "SMAJ7.5A")) == ("falhou", 8.77, 3.6, False)
+
+
+def test_um_pino_do_mcu_com_a_corrente_do_pcb_sim(tmp_path):
+    """Uma rutura de 3,5 V só passa dos 3,6 V com a corrente: 3,5 V + 0,5 Ω · 2 A = 4,5 V."""
+    (tmp_path / "pcbsim-biblioteca").mkdir()
+    (tmp_path / "pcbsim-biblioteca" / "x.toml").write_text(
+        '[[peca]]\nid = "x"\ntipo = "protecao"\nprioridade = 110\nreconhecer.valor = ["^MEUTVS"]\npinos = { catodo = ["1"], anodo = ["2"] }\n'
+        'eletrico = { vbr_v = 3.5, v_rwm_v = 3.3, r_din_ohm = 0.5 }\n')
+    pecas = *base(io={4: "TX"}), CON("J3", "TX", "GND"), TVS("D1", "TX", "MEUTVS")
+    p = provas(tmp_path, *pecas, i_pico_a=2)["Limite do D1 (TX)"]
+    assert p.estado == "ver" and p.valor == pytest.approx(4.5) and "4,5 V" in p.motivo and "3,6 V no GPIO4" in p.motivo and "Num pino do MCU" in p.motivo
+    assert provas(tmp_path, *pecas, i_pico_a=0.1)["Limite do D1 (TX)"].estado == "passou"
 
 
 # --- em funcionamento normal ---------------------------------------------------------------------------------------

@@ -356,16 +356,20 @@ class _Provas:
             return
         amp = f"{x.i_a:g} A".replace(".", ",")
         aguenta = f"o {p.ref} não aguenta mais de {_v(p.maximo)} {p.onde}"
+        do_mcu = (" Num pino do MCU isto fica a ver, porque se supõe que os díodos internos dele levam parte da descarga. Confirma a corrente que lá chega "
+                  "(está em Interferências, se a linha vem de um conector), ou põe uma resistência em série entre o TVS e o pino.")
         if x.estado == "passou":
             motivo = f"com {amp}{' supostos' if x.i_suposta else ''} limita a {_v(x.v_limite)}; {aguenta}."
         elif x.vbr > p.maximo:
-            motivo = f"só começa a conduzir aos {_v(x.vbr)}, e {aguenta}: estraga-se antes de o TVS o proteger. Usa um TVS que limite mais abaixo, ou uma peça que aguente mais."
+            motivo = f"só começa a conduzir aos {_v(x.vbr)}, e {aguenta}" + (
+                f".{do_mcu}" if p.do_mcu else ": estraga-se antes de o TVS o proteger. Usa um TVS que limite mais abaixo, ou uma peça que aguente mais.")
         elif x.estado == "falhou":
             motivo = f"com {amp} deixa a linha chegar a {_v(x.v_tipica)}, e {aguenta}. Usa um TVS que limite mais abaixo, ou uma peça que aguente mais."
         else:
             motivo = f"com {amp} pode deixar a linha chegar a {_v(x.v_limite)}, e {aguenta}." + (
                 " A corrente é suposta: escreve a que esperas em i_pico_a, no [tvs] do .pcb_sim." if x.i_suposta else
-                " A resistência dinâmica é suposta: põe r_din_ohm na ficha do TVS." if x.rd_suposta else f" Com a tensão de rutura típica fica em {_v(x.v_tipica)}.")
+                " A resistência dinâmica é suposta: põe r_din_ohm na ficha do TVS." if x.rd_suposta else
+                do_mcu if x.v_tipica > p.maximo else f" Com a tensão de rutura típica fica em {_v(x.v_tipica)}.")
         if x.vbr_max is None:
             rutura = "Vbr típico: a ficha não dá o máximo"
         else:
