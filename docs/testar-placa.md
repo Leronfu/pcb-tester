@@ -61,6 +61,7 @@ alguma prova falha agora. Com `--json`, o ficheiro leva também as diferenças e
 - LEDs e relés que é o circuito a ligar, e o firmware, até um cenário os ver a trabalhar.
 - Condensadores sem a tensão nominal no esquemático, ou entre duas massas.
 - Um condensador entre a massa e o lado isolado: a tensão entre os dois vem de fora da placa.
+- Um TVS sem a tensão de rutura na ficha, e os pinos da linha dele de que a ficha não diz o máximo absoluto.
 - Proteções contra descargas sem a tensão de rutura na ficha, e conectores que vão ter a peças de que não se sabe o que aguentam.
 - Os cenários que ainda não acabaram (o motivo diz quantos faltam).
 - O que o NeoSim não faz: emissões (CISPR 32), distâncias entre pistas do mesmo lado (só mede as que há
@@ -76,6 +77,32 @@ Yageo CC, Murata GRM e TDK série C. Os picos ao ligar não contam.
 Quando a solução DC não dá a tensão (o BST e o SS de um conversor, as saídas isoladas de um CI), usa-se a tensão entre esses
 dois pinos que a ficha do CI traz da datasheet (`v_entre_pinos_v`). Com um sistema de tração, junta-se o caso com o acumulador
 ligado.
+
+## TVS
+
+Um TVS bem ligado não protege nada se limitar acima do máximo absoluto das peças da linha: elas estragam-se primeiro (`tvs.py`). Para cada
+TVS e cada linha a que está ligado:
+
+`V = Vbr + Rd · I`, contra o menor máximo absoluto dos CIs e transístores da linha
+
+| Estado | |
+|---|---|
+| `falhou` | já o `vbr_v` passa do máximo, ou passa dele com a corrente que está no `.pcb_sim` |
+| `ver` | só passa com a corrente suposta, com a resistência dinâmica suposta, ou com o Vbr no máximo da datasheet (`vbr_max_v`) |
+| `nao_testado` | a ficha do TVS não tem `vbr_v`, ou a de uma peça da linha não diz o máximo do pino (diz qual e que campo falta) |
+| `passou` | no pior caso, limita abaixo do que todas aguentam |
+
+A corrente de pico depende do que causa a sobretensão (um cabo comprido, um motor, uma descarga) e não está na placa: escreve-a em
+`i_pico_a`, no [`[tvs]`](formato-pcb_sim.md) do `.pcb_sim`. Sem ela supõem-se 16 A, os da IEC 61000-4-2 (8 kV por contacto) aos 30 ns.
+
+A linha é a net do TVS e o que está do outro lado de um fusível, de uma bobine, de um 0 Ω ou shunt (menos de 0,1 Ω), ou do próprio TVS (os
+pinos 1 e 6 do USBLC6). Com vários TVS na mesma linha, conta o que limita mais abaixo.
+
+Vê também se o TVS fica sem conduzir em funcionamento normal: a tensão da linha (a do rail ou, num sinal, a maior da solução DC) contra a
+tensão de trabalho dele (`v_rwm_v`). Acima dela é «a ver»; acima da tensão de rutura, ou com o TVS ao contrário, falha.
+
+O que não vê: a indutância das pistas (que soma tensão), os condensadores da linha (que a seguram), as peças atrás de uma resistência ou de um
+díodo, e os condensadores, LEDs, díodos e relés da própria linha.
 
 ## Isolamento TS/LV
 

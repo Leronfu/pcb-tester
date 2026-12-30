@@ -35,6 +35,7 @@ tabela "Absolute Maximum Ratings" da datasheet, nunca de um palpite.
 | `mcu` | `v_max_pino_v` | cada GPIO ligado a um rail ou que o circuito leva acima do máximo |
 | `regulador` | `v_max_entrada_v` | a net do pino `entrada` |
 | `temporizador`, `ampop`, `comparador`, `logica`, `buffer`, `flipflop`, `ci` | `v_max_alim_v` | a net do pino `vcc`, contra a do `gnd` ou do `vee` (também `alimentacao`, `dvdd` ou `vdd`, contra `massa` ou `dgnd`) |
+| qualquer CI | `v_max_pinos_v = { canh = 14.0 }` | o papel de cada pino contra a massa; só se compara com a tensão a que um TVS da mesma linha limita |
 | `rele` | `v_max_bobina` (fração de `v_bobina_v`, ex.: 1.3) | a bobina, com o lado que não está num rail à massa |
 
 Quando a ficha junta peças de fabricantes diferentes, o máximo pode ir por peça, numa
@@ -72,6 +73,20 @@ o campo não se verifica.
 | `ci` | `esd_contacto_v = { canh = 12000 }` | volts por contacto da IEC 61000-4-2 que cada pino aguenta (não é o HBM) |
 | `protecao`, `diodo` | `ifsm_a` | pico de corrente não repetitivo |
 | `nmos` | `v_ds_max_v`, `e_avalanche_j`, `i_avalanche_a` | tensão máxima e avalanche não repetitiva |
+
+### TVS (`protecao`)
+
+O `testar-placa` compara a tensão a que o TVS limita com os máximos absolutos das peças da mesma linha. Cada campo é um número ou uma tabela
+por valor/MPN:
+
+| Campo | O que é |
+|---|---|
+| `vbr_v` | tensão de rutura típica, ou o meio entre a mínima e a máxima (sem ela não se verifica) |
+| `vbr_max_v` | tensão de rutura máxima, para o pior caso |
+| `r_din_ohm` | resistência dinâmica: (VC − VBR) / IPP; sem ela supõe-se 1 Ω |
+| `v_rwm_v` | tensão de trabalho (VRWM, VR ou VRM): até aqui não conduz |
+| `bidirecional` | `true`, ou a expressão regular dos valores que conduzem igual nos dois sentidos |
+| `vbr_pinos_v`, `r_din_pinos_ohm` | por papel (`{ vbus = 6.1 }`), nos pinos que não têm os mesmos números dos outros |
 
 ### Fichas do projeto feitas só para o modelo SPICE
 

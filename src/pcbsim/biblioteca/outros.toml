@@ -91,7 +91,7 @@ reconhecer.valor = ["TCAN\\d{3}", "SN65HVD2[3-5]\\d", "MCP2551", "MCP2562", "TJA
 # (r_h e r_l dão 2,9 V e 0,9 V, o meio das gamas); RIN 15 a 40 kΩ; VIT 0,5 a 0,9 V; TXD VIL 0,8 V e
 # VIH 2 V; RXD VOH >= 0,8·VCC e VOL 0,2 V típ. a 2 mA; ICC recessivo 3,5 mA e em standby 15 µA (máx.).
 # VCC máximo absoluto 5 V (p. 5). Consumo com o barramento sempre a transmitir: 65 mW a 3,3 V (p. 6, PD) = 19,7 mA.
-# CANH e CANL aguentam ±12 kV por contacto (IEC 61000-4-2, p. 5).
+# CANH e CANL aguentam ±12 kV por contacto (IEC 61000-4-2, p. 5) e ±14 V à massa; os pinos da lógica, 5 V (máximos absolutos, 5.1, p. 5).
 [[peca]]
 id = "TCAN334"
 tipo = "ci"
@@ -100,7 +100,7 @@ prioridade = 95
 reconhecer.valor = ["TCAN334"]
 pinos = { txd = ["TXD"], gnd = ["GND"], vcc = ["VCC"], rxd = ["RXD"], canl = ["CANL"], canh = ["CANH"], stb = ["STB"], shdn = ["SHDN"] }
 spice = { ficheiro = "modelos/pcbsim.lib", modelo = "pcbsim_can", pinos = ["txd", "gnd", "vcc", "rxd", "canl", "canh", "stb", "shdn"], saidas = ["rxd"] }
-eletrico = { v_max_alim_v = 5.0, icc_a = 0.0197, esd_contacto_v = { canh = 12000, canl = 12000 } }
+eletrico = { v_max_alim_v = 5.0, icc_a = 0.0197, esd_contacto_v = { canh = 12000, canl = 12000 }, v_max_pinos_v = { canh = 14.0, canl = 14.0, txd = 5.0, rxd = 5.0, stb = 5.0, shdn = 5.0 } }
 
 # TI SBAS994B, 6.8 (p. 8 a 10): entradas 250 kΩ (ganho 1 a 4), IDVDD 19,5 mA típ. (alta resolução),
 # DCDC_OUT 3,0 V típ., HLDO_OUT 2,9 V sem carga e 2,8 V com 1 mA (100 Ω); máximos: DVDD 6,5 V e DCDC_CAP 3,5 V (p. 4),
@@ -116,7 +116,8 @@ spice = { ficheiro = "modelos/pcbsim.lib", modelo = "pcbsim_amc131m03", pinos = 
 eletrico = { v_max_alim_v = 6.5, icc_a = 0.0195, v_entre_pinos_v = [["dcdc_out", "dcdc_hgnd", 3.0], ["hldo_out", "hgnd", 3.2], ["dcdc_cap", "dgnd", 3.5]] }
 
 # TI SBOS547: pinos do encapsulamento DGS (VSSOP-10); VS 2,7 a 5,5 V, máximo absoluto 6 V; 330 µA típ.; entrada
-# VBUS de 830 kΩ. As entradas IN+ e IN− (0,1 nA) não contam. Quem o lê é o monitores.py.
+# VBUS de 830 kΩ. As entradas IN+ e IN− (0,1 nA) não contam. Máximos absolutos à massa: IN+, IN− e VBUS 40 V, SDA 6 V (o do SCL
+# depende do VS). Quem o lê é o monitores.py.
 [[peca]]
 id = "INA226"
 tipo = "ci"
@@ -126,7 +127,7 @@ reconhecer.valor = ["INA226"]
 reconhecer.lib = ["INA226"]
 datasheet = "https://www.ti.com/lit/ds/symlink/ina226.pdf"
 pinos = { a1 = ["#1"], a0 = ["#2"], alerta = ["#3"], sda = ["#4"], scl = ["#5"], vcc = ["#6"], gnd = ["#7"], vbus = ["#8"], in_menos = ["#9"], in_mais = ["#10"] }
-eletrico = { v_max_alim_v = 6.0 }
+eletrico = { v_max_alim_v = 6.0, v_max_pinos_v = { in_mais = 40.0, in_menos = 40.0, vbus = 40.0, sda = 6.0 } }
 spice = { ficheiro = "modelos/pcbsim.lib", modelo = "pcbsim_ina226", pinos = ["vcc", "gnd", "vbus", "in_mais", "in_menos"] }
 
 [[peca]]

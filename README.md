@@ -393,6 +393,7 @@ O `pcbsim testar-placa` diz o que passou, o que falhou e o que ficou por testar,
 
 - as ligações do cobre contra o esquemático, a alimentação e os curtos;
 - as tensões e as correntes contra os máximos das fichas, e a tensão e a polaridade dos condensadores;
+- a tensão a que cada TVS limita contra o máximo das peças que protege;
 - as tolerâncias das resistências e a temperatura de cada peça;
 - as interferências, por estimativa: descargas eletrostáticas nos conectores e pistas rápidas sobre cortes no
   plano de massa. Dão pontos a ver, nunca uma falha, e não substituem o ensaio;
