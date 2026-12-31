@@ -387,3 +387,94 @@ def resultado_testes(res: dict) -> dict:
     if "notas" in novo and isinstance(novo["notas"], list):
         novo["notas"] = [texto_mensagem(n) for n in novo["notas"]]
     return novo
+
+
+_PAPEIS_FW = {
+    "saída": "output",
+    "entrada": "input",
+    "interrupção": "interrupt",
+    "analógica": "analog",
+    "TX do CAN": "CAN TX",
+    "RX do CAN": "CAN RX",
+    "periférico": "peripheral",
+    "TX da porta série": "Serial TX",
+    "RX da porta série": "Serial RX",
+}
+
+_PROVA_FW = {
+    "Alimentação do chip": "Chip power",
+    "EN a 1, fora de reset": "EN high, out of reset",
+    "Pinos de arranque": "Strapping pins",
+    "Firmware": "Firmware",
+}
+
+_PROVA_VAL_FW = {
+    "sem tensão": "no voltage",
+    "ver os avisos": "see warnings",
+    "no nível certo": "at the right level",
+    "não está a correr": "not running",
+}
+
+
+def _fw_texto(s: str) -> str:
+    if not s:
+        return s
+    if s in _PROVA_VAL_FW:
+        return _PROVA_VAL_FW[s]
+    exatas = {
+        "Esta placa não tem MCU": "This board has no MCU",
+        "Não há firmware: a simulação corre só o circuito.": "No firmware: simulation runs the circuit only.",
+        "O firmware ainda não corre": "Firmware is not running yet",
+        "Carrega em Simular placa para o arrancar.": "Click Simulate board to start it.",
+        "Carrega em Simular placa para o compilar e arrancar.": "Click Simulate board to build and start it.",
+        "A simulação parou": "Simulation stopped",
+        "Carrega em Simular placa para arrancar outra vez.": "Click Simulate board to start it again.",
+        "Os pinos dele põem-se à mão em Periféricos: 0, 1 ou solto.": "Its pins can be set manually in Peripherals: 0, 1, or floating.",
+        "ainda não se escreve na porta série de um STM32": "writing to an STM32 serial port is not supported yet",
+        "o firmware não está a correr": "firmware is not running",
+    }
+    if s in exatas:
+        return exatas[s]
+    if m := re.match(r"^O (.+) está sem firmware$", s):
+        return f"{m.group(1)} has no firmware"
+    if m := re.match(r"^O (.+) está parado$", s):
+        return f"{m.group(1)} is stopped"
+    if m := re.match(r"^O (.+) está a correr$", s):
+        return f"{m.group(1)} is running"
+    if m := re.match(r"^a correr há (\d+) s$", s):
+        return f"running for {m.group(1)} s"
+    if m := re.match(r"^([0-9,]+ V), mínimo ([0-9,]+ V)$", s):
+        return f"{_num_en(m.group(1))}, min {_num_en(m.group(2))}"
+    if m := re.match(r"^([0-9,]+ V), arranca acima de ([0-9,]+ V)$", s):
+        return f"{_num_en(m.group(1))}, boots above {_num_en(m.group(2))}"
+    if m := re.match(r"^(.+), (\d+) ficheiro\(s\) de código$", s):
+        return f"{m.group(1)}, {m.group(2)} source file(s)"
+    return s.replace("Para o correr, escolhe o .hex ou o .elf que compilaste.", "To run it, select the compiled .hex or .elf file.")
+
+
+def estado_firmware(res: dict | None) -> dict | None:
+    """Traduz o payload de `POST /firmware` quando o idioma é inglês."""
+    if not _en() or not isinstance(res, dict):
+        return res
+    novo = {**res}
+    for k in ("titulo", "motivo", "fonte", "serie"):
+        if novo.get(k):
+            novo[k] = _fw_texto(novo[k])
+    if isinstance(novo.get("provas"), list):
+        novo["provas"] = [
+            {**p, "nome": _PROVA_FW.get(p.get("nome", ""), p.get("nome", "")), "valor": _fw_texto(p.get("valor", ""))}
+            for p in novo["provas"]
+        ]
+    if isinstance(novo.get("pinos"), list):
+        novo["pinos"] = [
+            {
+                **p,
+                "codigo": [_PAPEIS_FW.get(c, c) for c in p.get("codigo", [])],
+                "na_placa": [
+                    {**x, "texto": texto_periferico(x.get("texto", ""))}
+                    for x in p.get("na_placa", [])
+                ],
+            }
+            for p in novo["pinos"]
+        ]
+    return novo

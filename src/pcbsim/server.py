@@ -294,7 +294,7 @@ def serve(sim, host: str = "127.0.0.1", port: int = 0, editor=None) -> Threading
                     self._json(409, {"erro": erro})
                     return
                 r = estado_firmware.calcular(atual, getattr(getattr(ctx, "projeto", None), "fw", None), _imagem(getattr(ctx, "projeto", None)))
-                self._json(200 if r is not None else 404, r if r is not None else {"erro": "sem placa"})
+                self._json(200 if r is not None else 404, traducao.estado_firmware(r) if r is not None else {"erro": "sem placa"})
             elif path == "/energia":
                 atual = ctx.atual()
                 r = atual.fluxo(bool(body.get("tudo"))) if getattr(atual, "ambiente", None) is not None else None
