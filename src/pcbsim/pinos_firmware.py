@@ -3,7 +3,7 @@
 Serve para a IA (pelo MCP) escrever um `.pcb_sim` que bate com o firmware: um pino
 do conector que o firmware lê com `digitalRead` é uma entrada, não um sinal de
 saída; um `analogRead` é um analógico. É uma leitura por padrões do código C/C++
-(Arduino e ESP-IDF), não um compilador: o que não se consegue resolver (pinos num
+(Arduino, ESP-IDF e, nos STM32, a HAL do CubeMX), não um compilador: o que não se consegue resolver (pinos num
 array, contas com variáveis) fica em `nao_resolvidos`, para a IA ver no código.
 
     r = analisar(pasta_do_firmware, familia="esp32s3")
@@ -17,15 +17,18 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from .board import nome_gpio
+
 EXTENSOES = {".c", ".cc", ".cpp", ".cxx", ".h", ".hh", ".hpp", ".ino"}
-IGNORAR = {".pio", ".pcbsim", ".git", "build", ".vscode", "managed_components", "test"}
+IGNORAR = {".pio", ".pcbsim", ".git", "build", ".vscode", "managed_components", "test", "CMSIS"}
+_HAL_DA_ST = re.compile(r"STM32\w+_HAL_Driver", re.I)  # Drivers/STM32G4xx_HAL_Driver: não é código do projeto
 MAX_FICHEIROS = 400
 MAX_BYTES = 512 * 1024
 
 # Papel de cada uso -> direção do pino vista de fora.
 SAIDAS = {"saida", "pwm"}
 ENTRADAS = {"entrada", "interrupcao"}
-BARRAMENTOS = {"i2c_sda", "i2c_scl", "uart_tx", "uart_rx", "can_tx", "can_rx", "spi_sck", "spi_miso", "spi_mosi", "spi_cs"}
+BARRAMENTOS = {"i2c_sda", "i2c_scl", "uart_tx", "uart_rx", "can_tx", "can_rx", "spi_sck", "spi_miso", "spi_mosi", "spi_cs", "periferico"}
 
 # Canal do ADC1 -> GPIO.
 _ADC1 = {
@@ -52,6 +55,7 @@ class Resultado:
     usos: list[Uso] = field(default_factory=list)
     nao_resolvidos: list[tuple[str, str, int]] = field(default_factory=list)  # (expressão, ficheiro, linha)
     ficheiros: int = 0
+    familia: str = "esp32"
 
     def por_gpio(self) -> dict[int, list[Uso]]:
         out: dict[int, list[Uso]] = {}
@@ -68,7 +72,7 @@ class Resultado:
         if "analogico" in papeis and not papeis & SAIDAS:
             return "analogico"
         sai, ent = bool(papeis & SAIDAS), bool(papeis & ENTRADAS)
-        modos = {u.papel for u in self.usos if u.gpio == gpio and u.texto.startswith(("pinMode", "gpio_set_direction", "gpio_config"))}
+        modos = {u.papel for u in self.usos if u.gpio == gpio and u.texto.startswith(("pinMode", "gpio_set_direction", "gpio_config", "HAL_GPIO_Init"))}
         if sai and ent and modos == {"saida"}:
             return "saida"  # digitalWrite(LED, !digitalRead(LED)): lê o nível da própria saída
         if sai and ent:
@@ -87,7 +91,7 @@ class Resultado:
                     continue
                 vistos.add((u.papel, u.onde()))
                 partes.append(f"{u.papel} ({u.onde()}: {u.texto})")
-            linhas.append(f"- GPIO{g} [{d}]: " + "; ".join(partes[:6]) + (f"; +{len(partes) - 6}" if len(partes) > 6 else ""))
+            linhas.append(f"- {nome_gpio(self.familia, g)} [{d}]: " + "; ".join(partes[:6]) + (f"; +{len(partes) - 6}" if len(partes) > 6 else ""))
         if self.nao_resolvidos:
             linhas.append("Não resolvidos (vê no código):")
             for expr, f, n in self.nao_resolvidos[:20]:
@@ -116,7 +120,7 @@ def _fontes(pasta: Path) -> list[Path]:
         if len(out) >= MAX_FICHEIROS:
             break
         rel = p.relative_to(pasta).parts
-        if any(x in IGNORAR or x.startswith(".") for x in rel[:-1]):
+        if any(x in IGNORAR or x.startswith(".") or _HAL_DA_ST.fullmatch(x) for x in rel[:-1]):
             continue
         if p.is_file() and p.suffix.lower() in EXTENSOES and p.stat().st_size <= MAX_BYTES:
             out.append(p)
@@ -236,6 +240,43 @@ def _numero(expr: str, sim: dict[str, str | None], prof: int = 0) -> int | None:
     return None
 
 
+def _pino_stm32(expr: str, sim: dict[str, str | None], prof: int = 0) -> int | None:
+    """`PA5` ou `PA_5` (Arduino, mbed), direto ou por uma constante. Os números soltos do Arduino mudam de placa para
+    placa: não se adivinham."""
+    e = expr.strip()
+    while e.startswith("(") and e.endswith(")") and _fecha_no_fim(e):
+        e = e[1:-1].strip()
+    if (m := re.fullmatch(r"P([A-K])_?(\d{1,2})", e)) and int(m.group(2)) < 16:
+        return (ord(m.group(1)) - 65) * 16 + int(m.group(2))
+    if prof < 6 and re.fullmatch(r"[A-Za-z_]\w*", e) and sim.get(e) is not None:
+        return _pino_stm32(sim[e], sim, prof + 1)
+    return None
+
+
+def _porto_e_pinos(porto: str, pinos: str, sim: dict[str, str | None]) -> list[int] | None:
+    """(`GPIOB`, `GPIO_PIN_5|LED_Pin`) -> os GPIOs, ou None se algum nome não se resolve."""
+    for _ in range(6):
+        if m := re.fullmatch(r"\(*\s*GPIO([A-K])\s*\)*", porto.strip()):
+            break
+        porto = sim.get(porto.strip()) or ""
+    else:
+        return None
+    base, out = (ord(m.group(1)) - 65) * 16, []
+    fila = [pinos]
+    for _ in range(64):
+        if not fila:
+            return out
+        e = fila.pop(0)
+        for x in (y.strip(" \t\n()") for y in e.split("|")):
+            if (n := re.fullmatch(r"(?:LL_)?GPIO_PIN_(\d{1,2})", x)) and int(n.group(1)) < 16:
+                out.append(base + int(n.group(1)))
+            elif sim.get(x):
+                fila.append(sim[x])
+            else:
+                return None
+    return None
+
+
 def _fecha_no_fim(e: str) -> bool:
     n = 0
     for i, c in enumerate(e):
@@ -298,6 +339,9 @@ _CAMPOS = {
 }
 _RE_CHAMADA = re.compile(r"\b(" + "|".join(sorted(_CHAMADAS, key=len, reverse=True)) + r"|pinMode|gpio_set_direction"
                          r"|(?:Wire\d?|i2c\w*)\.(?:begin|setPins)|(?:Serial\d|HWSerial\d?|\w*[Ss]erial\w*)\.begin|(?:SPI\d?|hspi|vspi|fspi|\w*spi\w*)\.begin)\s*\(")
+# A HAL e a LL da ST levam o porto e o pino à parte: HAL_GPIO_WritePin(LED_GPIO_Port, LED_Pin, ...).
+_RE_HAL = re.compile(r"\b(HAL_GPIO_(?:WritePin|TogglePin|ReadPin|Init)|LL_GPIO_(?:SetOutputPin|ResetOutputPin|TogglePin|IsInputPinSet))\s*\(")
+_RE_FUNCAO_CUBE = re.compile(r"\b(MX_GPIO_Init|HAL_\w+_MspInit)\s*\([^;{]*\)\s*\{")
 _RE_CAMPO = re.compile(r"\.\s*(" + "|".join(_CAMPOS) + r")\s*=\s*([^,;}\n]+)")
 _RE_MASCARA = re.compile(r"\bpin_bit_mask\s*=\s*([^;}]+)")
 _RE_BIT = re.compile(r"(?:1U?L?L?U?\s*<<\s*|BIT(?:64)?\s*\(\s*)\(?\s*([A-Za-z_0-9]+)\s*\)?")
@@ -339,9 +383,28 @@ def _modo(m: str) -> str | None:
     return None
 
 
+def _papel_do_init(t: str, pos: int, var: str) -> tuple[str, str] | None:
+    """(papel, pinos) da estrutura que o HAL_GPIO_Init em `pos` recebe: os últimos `var.Pin` e `var.Mode` antes dele."""
+    campo = {}
+    for m in re.finditer(rf"\b{re.escape(var)}\s*\.\s*(Pin|Mode|Alternate)\s*=\s*([^;]+);", t[:pos]):
+        campo[m.group(1)] = m.group(2).strip()
+    modo = campo.get("Mode", "")
+    if not campo.get("Pin"):
+        return None
+    if "ANALOG" in modo:
+        # O CubeMX também põe em analógico os pinos que a placa não usa; os do ADC estão no HAL_ADC_MspInit.
+        dentro = [m.group(1) for m in _RE_FUNCAO_CUBE.finditer(t, 0, pos)]
+        papel = None if dentro and dentro[-1] == "MX_GPIO_Init" else "analogico"
+    elif "_AF_" in modo:
+        papel = "pwm" if "_TIM" in campo.get("Alternate", "") else "periferico"
+    else:
+        papel = "interrupcao" if "_IT_" in modo else _modo(modo)
+    return (papel, campo["Pin"]) if papel else None
+
+
 def analisar(pasta: str | Path, familia: str = "esp32") -> Resultado:
     pasta = Path(pasta).resolve()
-    res = Resultado(pasta)
+    res, stm32 = Resultado(pasta, familia=familia), familia.startswith("stm32")
     if not pasta.is_dir():
         return res
     textos: dict[str, str] = {}
@@ -353,6 +416,7 @@ def analisar(pasta: str | Path, familia: str = "esp32") -> Resultado:
     res.ficheiros = len(textos)
     simbolos = _simbolos(textos)
     tabelas = _arrays(textos)
+    resolver = _pino_stm32 if stm32 else _numero
 
     def linha_de(t: str, pos: int) -> int:
         return t.count("\n", 0, pos) + 1
@@ -361,13 +425,13 @@ def analisar(pasta: str | Path, familia: str = "esp32") -> Resultado:
         n, sim = linha_de(t, pos), simbolos[nome]
         tab = re.fullmatch(r"\s*([A-Za-z_]\w*)\s*\[[^\]]*\]\s*", expr)
         if tab and tab.group(1) in tabelas:
-            gs = [_numero(x, sim) for x in tabelas[tab.group(1)]]
+            gs = [resolver(x, sim) for x in tabelas[tab.group(1)]]
             if gs and all(g is not None for g in gs):
                 for g in gs:
                     if g >= 0:
                         res.usos.append(Uso(g, papel, nome, n, chamada))
                 return
-        g = _numero(expr, sim)
+        g = resolver(expr, sim)
         if g is None:
             e = expr.strip()
             if e and not re.fullmatch(r"-1|GPIO_NUM_NC|NULL|nullptr|UART_PIN_NO_CHANGE", e):
@@ -412,7 +476,24 @@ def analisar(pasta: str | Path, familia: str = "esp32") -> Resultado:
                     for i, papel in ((0, "spi_sck"), (1, "spi_miso"), (2, "spi_mosi"), (3, "spi_cs")):
                         if i < len(args) and args[i]:
                             juntar(args[i], papel, nome, t, m.start(), curto)
-        for m in _RE_CAMPO.finditer(t):
+        for m in _RE_HAL.finditer(t) if stm32 else ():
+            func, (args, fim) = m.group(1), _argumentos(t, m.end() - 1)
+            if len(args) < 2 or "*" in args[0]:  # a declaração da função
+                continue
+            curto = re.sub(r"\s+", " ", t[m.start():fim + 1])[:80]
+            if func == "HAL_GPIO_Init":
+                do_init = _papel_do_init(t, m.start(), args[1].lstrip("& "))
+                if do_init is None:
+                    continue
+                papel, pinos = do_init
+            else:
+                papel, pinos = "entrada" if func.endswith(("ReadPin", "IsInputPinSet")) else "saida", args[1]
+            gs = _porto_e_pinos(args[0], pinos, simbolos[nome])
+            if gs is None:
+                res.nao_resolvidos.append((f"{curto} → {args[0]}, {pinos}", nome, linha_de(t, m.start())))
+            else:
+                res.usos += [Uso(g, papel, nome, linha_de(t, m.start()), curto) for g in gs]
+        for m in _RE_CAMPO.finditer(t) if not stm32 else ():
             juntar(m.group(2), _CAMPOS[m.group(1)], nome, t, m.start(), m.group(0).strip()[:80])
         for m in _RE_MASCARA.finditer(t):
             # gpio_config_t: o modo está no mesmo inicializador (umas linhas antes ou depois).
@@ -427,7 +508,7 @@ def analisar(pasta: str | Path, familia: str = "esp32") -> Resultado:
                 continue
             for b in _RE_BIT.finditer(m.group(1)):
                 juntar(b.group(1), papel, nome, t, m.start(), f"gpio_config ({modo.group(1)})")
-        for m in _RE_ADC1.finditer(t):
+        for m in _RE_ADC1.finditer(t) if not stm32 else ():
             g = _ADC1.get(familia, _ADC1["esp32"]).get(int(m.group(1)))
             if g is not None:
                 res.usos.append(Uso(g, "analogico", nome, linha_de(t, m.start()), f"ADC1_CHANNEL_{m.group(1)}"))

@@ -126,7 +126,9 @@ A interface usa o código do **OrcaSlicer** (a pedido do Rafael), em `src/pcbsim
     com cada pino, o nível e a tensão dele e o que lá está na placa (também os pinos que só um
     dos lados usa), o que o chip precisa para correr, e a porta série com uma linha para
     escrever ao firmware (`{"linha": …}`) e o botão de reiniciar (`{"reiniciar": true}`). No
-    STM32 ainda não se escreve na porta série.
+    STM32 ainda não se escreve na porta série, e **Escolher firmware…** passa a correr um
+    `.hex`, `.elf` ou `.bin` já compilado (`Aplicacao.usar_firmware`): fica em `flash` no
+    `.pcb_sim`, ou só enquanto o projeto estiver aberto se ele estiver numa pasta que só se lê.
   - **Testes** (`POST /testar`, `testar-placa.md`, `ui/testes.js`): o que falhou, o que há a
     ver, o que ficou por testar e o que passou, e os cenários do projeto. Carregar numa linha
     mostra a conta e leva a câmara à peça. O número na aba é o do que falhou e do que há a ver.

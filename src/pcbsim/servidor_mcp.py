@@ -404,6 +404,7 @@ def t_pinos_firmware(a: dict) -> str:
     if usos is None:
         raise ErroFerramenta(f"{fw} não é uma pasta")
     from . import revisao
+    from .board import nome_gpio
 
     texto = usos.texto()
     ligados = {}
@@ -412,11 +413,11 @@ def t_pinos_firmware(a: dict) -> str:
             ligados.setdefault(p.gpio, []).append(f"{p.ref} ({p.tipo}{', ' + p.conector if p.conector else ''})")
     linhas = []
     for g in usos.por_gpio():
-        linhas.append(f"- GPIO{g} [{usos.direcao(g)}]: " + (", ".join(ligados[g]) if g in ligados else "nada no .pcb_sim nem na placa"))
+        linhas.append(f"- {nome_gpio(amb.mcu.familia if amb.mcu else None, g)} [{usos.direcao(g)}]: " + (", ".join(ligados[g]) if g in ligados else "nada no .pcb_sim nem na placa"))
     texto += "\n\nO que está em cada um desses GPIOs na simulação:\n" + "\n".join(linhas)
     texto += _texto_rever(revisao.rever(amb, usada, cfg.externos, usos))
     return texto + ("\nÉ uma leitura por padrões do código (pinMode, digitalRead/Write, analogRead, gpio_config, Wire/SPI/Serial.begin, "
-                    "TWAI...); confirma no código o que ficou em \"não resolvidos\".")
+                    "TWAI..., e nos STM32 HAL_GPIO_* e LL_GPIO_*, sem os acessos diretos aos registos); confirma no código o que ficou em \"não resolvidos\".")
 
 
 def t_criar_pcb_sim(a: dict) -> str:

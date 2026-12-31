@@ -39,6 +39,13 @@ STATIC = {  # mais os de estaticos.COMUNS e os de ui/orca/
 }
 
 
+def _imagem(projeto):
+    """O firmware já compilado que o projeto da janela usa (--flash ou [firmware] do .pcb_sim), ou None."""
+    if projeto is None:
+        return None
+    return projeto.flash or projeto.cfg.flash_path
+
+
 class _Fixo:
     """Uma simulação só, sem separadores (testes e `serve(sim)`)."""
 
@@ -273,7 +280,7 @@ def serve(sim, host: str = "127.0.0.1", port: int = 0, editor=None) -> Threading
                 if erro:
                     self._json(409, {"erro": erro})
                     return
-                r = estado_firmware.calcular(atual, getattr(getattr(ctx, "projeto", None), "fw", None))
+                r = estado_firmware.calcular(atual, getattr(getattr(ctx, "projeto", None), "fw", None), _imagem(getattr(ctx, "projeto", None)))
                 self._json(200 if r is not None else 404, r if r is not None else {"erro": "sem placa"})
             elif path == "/energia":
                 atual = ctx.atual()

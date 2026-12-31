@@ -191,7 +191,7 @@ def _falta_firmware(cfg) -> str:
         return ""
     porque = "não tem um platformio.ini nem um sketch do Arduino (pasta X com X.ino)" if cfg.firmware_path.is_dir() else "não existe"
     return (f"a pasta do firmware do {nome} {porque}: {cfg.firmware_path}. Corrige pasta em [firmware], ou apaga-a para simular a placa "
-            "sem firmware")
+            "sem firmware. Um firmware já compilado (num STM32, o .hex ou o .elf) indica-se em flash")
 
 
 def _positivo(texto: str) -> float:
@@ -405,6 +405,12 @@ def _montar(amb, usada, bib, sch: Path, pcb: Path | None, usar_cobre: bool, cfg)
     amb.avisos = [a for a in amb.avisos if a.gravidade == "erro"] + [a for a in novos if a.gravidade == "erro"] + [
         a for a in amb.avisos + novos if a.gravidade != "erro" and (a in novos or a in amb.avisos)
     ]
+    from . import renode
+
+    if amb.mcu is not None and amb.mcu.familia == "stm32g4" and amb.mcu.corre and renode.hse_da_placa(amb) is None:
+        amb.avisos.append(board.Aviso("aviso", f"Há um cristal no PF0 (OSC_IN) do {amb.mcu.ref} mas o valor dele não diz a frequência: a simulação supõe "
+                                      "8 MHz. Se for outra, os tempos e as portas série do firmware saem errados. Escreve-a no valor (ex.: 8MHz).",
+                                      [amb.mcu.ref], "firmware"))
     if amb.mcu is not None and amb.mcu.familia.startswith("stm32"):
         # As mensagens falam em "GPIO<n>"; num STM32 o pino chama-se PA5, PC13...
         import re as _re
@@ -531,7 +537,8 @@ def _build_flash(fw_dir: Path, env: str | None, out_dir: Path, familia: str = "e
     if familia.startswith("stm32"):
         # STM32 (Renode): só o PlatformIO, e o Renode carrega o ELF (não há imagem de flash).
         if not (fw_dir / "platformio.ini").exists():
-            raise firmware.FirmwareError(f"o firmware de um STM32 tem de ser um projeto do PlatformIO (falta o platformio.ini em {fw_dir})")
+            raise firmware.FirmwareError(f"o firmware de um STM32 compila-se com o PlatformIO (falta o platformio.ini em {fw_dir}). "
+                                         "Se o compilas com outro programa (ex.: STM32CubeIDE), indica o .hex ou o .elf em flash, no [firmware] do .pcb_sim")
         from . import renode
 
         if familia in renode.DOIS_NUCLEOS:

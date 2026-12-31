@@ -1782,7 +1782,7 @@ async function aoMudarFase(d) {
   if (d.fase === "a compilar" || (d.fase === antes && !d.erro)) return;
   // Preparar novo ou simulação nova: outros cartões, outros avisos.
   const s = await recarregarEstado();
-  if (fase === "simular" && !s.alimentacao) addSerial(s.mcu ? "── firmware a correr ──" : "── placa sem MCU: o circuito a correr ──");
+  if (fase === "simular" && !s.alimentacao) addSerial(s.mcu ? s.sem_firmware ? "── o circuito a correr, sem firmware ──" : "── firmware a correr ──" : "── placa sem MCU: o circuito a correr ──");
 }
 
 async function pedirFase(f) {
@@ -2561,7 +2561,9 @@ async function fwLer() {
 
 function fwMostrar(d) {
   $("fw-titulo").textContent = d.titulo;
-  $("fw-sub").textContent = d.motivo || [d.modelo, d.fonte].filter(Boolean).join(", ");
+  $("fw-sub").textContent = d.motivo ? d.motivo + (d.imagem ? ` Firmware: ${d.imagem}.` : "") : [d.modelo, d.fonte].filter(Boolean).join(", ");
+  $("fw-escolher").hidden = !d.escolher || !temApi();
+  $("fw-esquecer").hidden = !d.escolher || !d.imagem || !temApi();
   $("fw-reiniciar").hidden = !d.reiniciar;
   $("fw-reiniciar").textContent = `Reiniciar o ${d.chip || "MCU"}`;
   for (const id of ["fw-pinos-quadro", "fw-provas-quadro", "fw-serie-quadro"]) $(id).hidden = !d.mcu;
@@ -2597,6 +2599,19 @@ async function fwMandar(corpo) {
   }
 }
 $("fw-reiniciar").addEventListener("click", () => fwMandar({ reiniciar: true }));
+async function fwFicheiro(funcao, botao) {
+  $("fw-escolha").textContent = "";
+  botao.disabled = true;
+  let r;
+  try { r = await window.pywebview.api[funcao](); } catch (e) { r = { erro: String(e) }; }
+  botao.disabled = false;
+  $("fw-escolha").textContent = (r && (r.erro || r.nota)) || "";
+  $("fw-escolha").className = r && r.erro ? "err" : "";
+  fw.texto = "";
+  fwLer();
+}
+$("fw-escolher").addEventListener("click", (ev) => fwFicheiro("escolher_firmware", ev.currentTarget));
+$("fw-esquecer").addEventListener("click", (ev) => fwFicheiro("esquecer_firmware", ev.currentTarget));
 $("fw-envia").addEventListener("submit", async (ev) => {
   ev.preventDefault();
   const linha = $("fw-linha").value;

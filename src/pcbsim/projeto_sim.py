@@ -850,9 +850,9 @@ def _periferico(e: dict, base: Periferico | None, nl: Netlist, amb: Ambiente, ca
 
             ref = [conector.split(".")[0]]
             if familia not in renode.ADC_STM32:
-                amb.avisos.append(Aviso("info", f"{eid}: o ADC do {nome_familia(familia)} ainda não chega ao firmware no Renode (só o do STM32F4); a tensão entra no circuito e no osciloscópio, mas o analogRead não a lê.", ref, "config"))
+                amb.avisos.append(Aviso("info", f"{eid}: o ADC do {nome_familia(familia)} ainda não chega ao firmware no Renode (só os do STM32F4 e do STM32G4); a tensão entra no circuito e no osciloscópio, mas o analogRead não a lê.", ref, "config"))
             elif gpio >= 0 and gpio not in renode.adc_gpio(familia):
-                amb.avisos.append(Aviso("erro", f"{eid}: o {nome_gpio(familia, gpio)} não tem ADC1 no {nome_familia(familia)} ({renode.ADC_STM32[familia]['texto']}); o analogRead não vai ler esta tensão.", ref, "config"))
+                amb.avisos.append(Aviso("erro", f"{eid}: o {nome_gpio(familia, gpio)} não tem ADC no {nome_familia(familia)} ({renode.ADC_STM32[familia]['texto']}); o analogRead não vai ler esta tensão.", ref, "config"))
             return Periferico(tipo, eid, gpio, ativo, net, det, local="externo", conector=conector)
         adc1, adc2 = adc_gpio(familia)
         nome_fam, pinos_adc1 = ("ESP32-S3", "GPIO1-10") if familia == "esp32s3" else ("ESP32", "GPIO32-39")
