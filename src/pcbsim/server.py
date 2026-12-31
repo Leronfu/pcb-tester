@@ -15,7 +15,7 @@ import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from . import estaticos, modelos3d, testar_placa
+from . import estaticos, modelos3d, testar_placa, traducao
 from .sim import Evento, Simulacao
 
 STATIC = {  # mais os de estaticos.COMUNS e os de ui/orca/
@@ -79,9 +79,10 @@ def serve(sim, host: str = "127.0.0.1", port: int = 0, editor=None) -> Threading
     enviados = [0]  # eventos já enviados: a janela sabe quais já estão no /estado que leu
 
     def broadcast(ev: Evento) -> None:
+        dados = traducao.periferico(ev.dados) if ev.tipo == "periferico" else ev.dados
         with lock:
             enviados[0] += 1
-            msg = json.dumps({"n": enviados[0], "t": ev.t, "tipo": ev.tipo, "dados": ev.dados}, ensure_ascii=False)
+            msg = json.dumps({"n": enviados[0], "t": ev.t, "tipo": ev.tipo, "dados": dados}, ensure_ascii=False)
             for q in clients:
                 q.put(msg)
 
@@ -147,7 +148,7 @@ def serve(sim, host: str = "127.0.0.1", port: int = 0, editor=None) -> Threading
                     self._json(200, ctx.editor.estado())
             elif path == "/estado":
                 n = enviados[0]  # antes de ler o estado: um evento a mais não faz mal, um a menos perdia-se
-                body = json.dumps({**ctx.estado(), "n": n}, ensure_ascii=False).encode()
+                body = json.dumps({**traducao.estado_app(ctx.estado()), "n": n}, ensure_ascii=False).encode()
                 self._send(200, body, "application/json; charset=utf-8")
             elif path == "/tempo":  # leve: a janela pede-o a cada segundo, que com a placa quieta não há eventos
                 sim = ctx.atual()
@@ -317,7 +318,7 @@ def serve(sim, host: str = "127.0.0.1", port: int = 0, editor=None) -> Threading
                 self._json(200, r)
             elif path == "/testar":
                 r = testes.pedido(ctx, body)
-                self._json(404 if set(r) == {"erro"} else 200, r)
+                self._json(404 if set(r) == {"erro"} else 200, traducao.resultado_testes(r))
             elif path == "/fase" and ctx.fases:
                 r = ctx.mudar_fase(str(body.get("fase") or ""))
                 self._json(400 if r.get("erro") else 200, r)

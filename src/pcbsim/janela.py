@@ -592,7 +592,9 @@ class Api(inicio.Api):
 
         p = self._app.projeto
         pasta = p.cfg.pasta if p is not None else (espaco.raiz() if espaco.raiz().exists() else Path.home())
-        r = self._win.create_file_dialog(webview.OPEN_DIALOG, directory=str(pasta), file_types=("Projeto NeoSim (*.pcb_sim)", "Todos os ficheiros (*.*)"))
+        from . import traducao
+
+        r = self._win.create_file_dialog(webview.OPEN_DIALOG, directory=str(pasta), file_types=traducao.filtros_dialogo(("Projeto NeoSim (*.pcb_sim)", "Todos os ficheiros (*.*)")))
         if not r:
             return {}
         try:
@@ -607,8 +609,10 @@ class Api(inicio.Api):
         if p is None:
             return ""
         cfg = p.editor.cfg
+        from . import traducao
+
         r = self._win.create_file_dialog(
-            webview.SAVE_DIALOG, directory=str(cfg.pasta), save_filename=f"{cfg.nome or 'projeto'}.pcb_sim", file_types=("Projeto NeoSim (*.pcb_sim)",)
+            webview.SAVE_DIALOG, directory=str(cfg.pasta), save_filename=f"{cfg.nome or 'projeto'}.pcb_sim", file_types=traducao.filtros_dialogo(("Projeto NeoSim (*.pcb_sim)",))
         )
         if not r:
             return ""
@@ -623,7 +627,9 @@ class Api(inicio.Api):
             return {"erro": "não há nenhum projeto aberto"}
         atual = p.cfg.flash_path if p.cfg.flash else None
         pasta = atual.parent if atual is not None and atual.parent.is_dir() else p.fw if p.fw is not None and Path(p.fw).is_dir() else p.cfg.pasta
-        r = self._win.create_file_dialog(webview.OPEN_DIALOG, directory=str(pasta), file_types=("Firmware (*.hex;*.elf;*.bin)", "Todos os ficheiros (*.*)"))
+        from . import traducao
+
+        r = self._win.create_file_dialog(webview.OPEN_DIALOG, directory=str(pasta), file_types=traducao.filtros_dialogo(("Firmware (*.hex;*.elf;*.bin)", "Todos os ficheiros (*.*)")))
         if not r:
             return {}
         return self._usar_firmware(r if isinstance(r, str) else r[0])
@@ -651,7 +657,9 @@ class Api(inicio.Api):
         fp = next((c for c in placa.get("componentes", []) if c.get("ref") == ref), None)
         if fp is None:
             return {"erro": f"não há {ref} na placa"}
-        r = self._win.create_file_dialog(webview.OPEN_DIALOG, file_types=("Modelos 3D (*.step;*.stp;*.wrl)", "Todos os ficheiros (*.*)"))
+        from . import traducao
+
+        r = self._win.create_file_dialog(webview.OPEN_DIALOG, file_types=traducao.filtros_dialogo(("Modelos 3D (*.step;*.stp;*.wrl)", "Todos os ficheiros (*.*)")))
         if not r:
             return {}
         origem = r if isinstance(r, str) else r[0]

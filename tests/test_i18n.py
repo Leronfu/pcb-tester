@@ -146,3 +146,55 @@ def test_servidor_app_post_idioma():
     finally:
         httpd.shutdown()
         httpd.server_close()
+
+
+def test_traducao_mensagens_e_testes_em_ingles():
+    from pcbsim import traducao
+
+    esp = espaco.Espaco.carregar()
+    esp.definir_idioma("en")
+    esp.guardar()
+
+    assert traducao.filtros_dialogo(("Projeto KiCad (*.kicad_pro;*.kicad_sch)", "Todos os ficheiros (*.*)")) == (
+        "KiCad project (*.kicad_pro;*.kicad_sch)",
+        "All files (*.*)",
+    )
+    assert traducao.texto_periferico("5,00 V · 2 mA") == "5.00 V · 2 mA"
+    assert traducao.texto_periferico("nível baixo") == "low"
+    assert traducao.texto_mensagem("Falta cobre na net GND: C5.2, C6.2 não chegam ao resto da net.") == (
+        "Missing copper on net GND: C5.2, C6.2 not connected to the rest of the net."
+    )
+    assert traducao.texto_mensagem("L1: ponte de cobre no próprio componente (jumper fechado) liga COIL_1 e TANK_NODE.") == (
+        "L1: copper bridge inside the component (closed jumper) connects COIL_1 and TANK_NODE."
+    )
+    assert "does not run firmware for U2 (ESP32-C3_SuperMini)" in traducao.texto_mensagem(
+        "O pcbsim não corre o firmware do U2 (ESP32-C3_SuperMini): os pinos dele põem-se à mão no painel "
+        "(0, 1 ou solto) e o resto da placa simula-se. Corre o do ESP32 clássico, do ESP32-S3 e dos STM32 F0, F1, F4, F7, G0, G4, H7, L0, L1 e L5."
+    )
+
+    r = traducao.resultado_testes({
+        "veredicto": "1 falha, 6 pontos a ver, 25 provas passaram, 15 ficaram por testar.",
+        "areas": {"cobre": "Cobre", "emc": "Interferências"},
+        "estados": {"falhou": "Falhou", "ver": "A ver"},
+        "provas": [
+            {"titulo": "Ligação em falta", "motivo": "Falta cobre na net GND: C5.2, C6.2 não chegam ao resto da net.", "como": "", "falta": ""},
+            {"titulo": "Pinos do J1 sem proteção", "motivo": "J1.2 (GROVE_5V): não tem TVS nem outra proteção contra descargas (nem condensador à massa).", "como": "", "falta": ""},
+            {"titulo": "Retorno da NRF_MISO", "motivo": "NRF_MISO (F.Cu) cruza um corte no plano GND: a corrente de retorno anda mais 15,0 mm para dar a volta.", "como": "", "falta": ""},
+            {"titulo": "Retorno da NRF_MOSI", "motivo": "NRF_MOSI (B.Cu) cruza um corte no plano GND: a corrente de retorno anda mais de 15 mm para dar a volta (e mais 1 sítio).", "como": "", "falta": ""},
+            {"titulo": "Retorno da NRF_SCK", "motivo": "NRF_SCK (F.Cu) tem 12,3 mm de pista sem plano nenhum na camada ao lado (e mais 5 sítios).", "como": "", "falta": ""},
+        ],
+        "notas": [],
+    })
+    assert r["veredicto"] == "1 failure, 6 to review, 25 passed, 15 not tested."
+    assert r["areas"] == {"cobre": "Copper", "emc": "Interference"}
+    assert [p["titulo"] for p in r["provas"]] == [
+        "Missing connection",
+        "Unprotected pins on J1",
+        "Return path for NRF_MISO",
+        "Return path for NRF_MOSI",
+        "Return path for NRF_SCK",
+    ]
+    assert "no TVS or other ESD protection" in r["provas"][1]["motivo"]
+    assert "15.0 mm" in r["provas"][2]["motivo"]
+    assert "more than 15 mm (and 1 more location)" in r["provas"][3]["motivo"]
+    assert "12.3 mm of trace with no reference plane on the adjacent layer (and 5 more locations)" in r["provas"][4]["motivo"]

@@ -246,16 +246,24 @@ class Api:
         """Uma pasta, ou o .kicad_pro (no Finder é mais fácil escolher o ficheiro)."""
         import webview
 
+        from . import traducao
+
         r = self._win.create_file_dialog(
-            webview.OPEN_DIALOG, directory=str(Path.home()), file_types=("Projeto KiCad (*.kicad_pro;*.kicad_sch)", "Todos os ficheiros (*.*)")
+            webview.OPEN_DIALOG,
+            directory=str(Path.home()),
+            file_types=traducao.filtros_dialogo(("Projeto KiCad (*.kicad_pro;*.kicad_sch)", "Todos os ficheiros (*.*)")),
         )
         return (r if isinstance(r, str) else r[0]) if r else ""
 
     def escolher_pcb_sim(self) -> str:
         import webview
 
+        from . import traducao
+
         r = self._win.create_file_dialog(
-            webview.OPEN_DIALOG, directory=str(espaco.raiz() if espaco.raiz().exists() else Path.home()), file_types=("Projeto NeoSim (*.pcb_sim)",)
+            webview.OPEN_DIALOG,
+            directory=str(espaco.raiz() if espaco.raiz().exists() else Path.home()),
+            file_types=traducao.filtros_dialogo(("Projeto NeoSim (*.pcb_sim)",)),
         )
         return (r if isinstance(r, str) else r[0]) if r else ""
 
