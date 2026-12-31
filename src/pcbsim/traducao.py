@@ -81,6 +81,28 @@ _TITULOS_EXATOS = {
     "Tensão máxima": "Maximum voltage",
     "Peças sem corrente": "Parts with no current",
     "Calor dos CIs": "IC heat",
+    "Ligações da PCB": "PCB connections",
+    "Quedas nas pistas": "Trace voltage drops",
+    "Tensão das bobinas": "Coil voltage",
+    "Corrente máxima": "Maximum current",
+    "Corrente das fontes": "Power supply current",
+    "Corrente dos reguladores": "Regulator current",
+    "Temperatura das peças": "Part temperature",
+    "Descargas e retorno": "ESD and return path",
+    "Emissões": "Emissions",
+    "Descargas fora dos conectores": "ESD outside connectors",
+    "Pinos de arranque": "Strapping pins",
+    "Funcionamento": "Operation",
+    "Peças sem ficha": "Parts without a library entry",
+    "CIs que só correm no tempo": "ICs simulated only in time domain",
+    "Circuito no tempo": "Time-domain circuit",
+    "Peças fora do circuito": "Parts outside the circuit",
+    "Wi-Fi e Bluetooth": "Wi-Fi and Bluetooth",
+    "Footprints": "Footprints",
+    "Furos de fixação": "Mounting holes",
+    "Cobre sem net junto ao TS": "Unassigned copper near TS",
+    "Entre polos do TS": "Between TS poles",
+    "Marcação na serigrafia": "Silkscreen markings",
 }
 
 _DIALOGOS = {
@@ -95,6 +117,9 @@ _PADROES_TITULO = (
     (re.compile(r"^Pinos do (.+) sem proteção$"), r"Unprotected pins on \1"),
     (re.compile(r"^Retorno da (.+)$"), r"Return path for \1"),
     (re.compile(r"^Cenário «(.+)»$"), r"Scenario “\1”"),
+    (re.compile(r"^Limite do (.+)$"), r"Limit for \1"),
+    (re.compile(r"^Descarga no (.+)$"), r"ESD on \1"),
+    (re.compile(r"^(.+) sobre a barreira$"), r"\1 across the barrier"),
 )
 
 
@@ -197,6 +222,72 @@ def texto_mensagem(msg: str) -> str:
         return "No current flowed through them in any tested state: their limits were not checked (a flyback diode only conducts when the coil turns off; an unsimulated IC output is treated as floating)."
     if s == "O consumo próprio destes CIs não está no modelo: contam como se não aquecessem.":
         return "The quiescent power dissipation of these ICs is not modeled: they are treated as generating no heat."
+
+    # Not tested — cobre / tensao / corrente / calor / circuito / isolamento / emc / firmware / modelo
+    _exatas = {
+        "A simulação usa as ligações do esquemático: uma pista em falta ou um curto passavam sem se ver.": "The simulation uses the schematic connections: a missing trace or short circuit would go unnoticed.",
+        "Não se calculou a resistência das pistas desta placa.": "Trace resistance was not calculated for this board.",
+        "Quem lhe dá tensão é um interruptor ou outra peça, e não um rail: não se sabe quanto recebe.": "Supplied by a switch or another part rather than a rail: the received voltage is unknown.",
+        "Sem alimentação no MCU não se calculam as tensões do circuito.": "Without power to the MCU, circuit voltages cannot be calculated.",
+        "Não estão ligados à massa: não se sabe a que tensão deixam a linha.": "Not connected to ground: the clamping voltage on the line is unknown.",
+        "São díodos às alimentações, e não um TVS: limitam à tensão delas mais a queda, e isso não se compara.": "These are clamping diodes to the supply rails, not a TVS: they clamp to the rail plus forward drop, which is not compared.",
+        "A ficha não diz a tensão de rutura: não se sabe a que tensão limitam.": "The part entry does not specify the breakdown voltage: the clamping level is unknown.",
+        "A solução DC não dá tensão à linha destes TVS: não se sabe se fica abaixo da tensão de trabalho deles.": "The DC solution does not assign a voltage to this TVS line: it is unknown whether it stays below the working voltage.",
+        "A ficha não diz a tensão de trabalho (VRWM).": "The part entry does not specify the working voltage (VRWM).",
+        "Na linha deles não há nenhum CI nem transístor: o que está atrás de uma resistência ou de um díodo recebe outra tensão,": "There is no IC or transistor on their line: parts behind a resistor or diode see a different voltage.",
+        "A ficha da peça não diz a corrente máxima (é uma ficha genérica, ou falta-lhe o valor).": "The part entry does not specify the maximum current (generic entry or missing value).",
+        "O .pcb_sim não diz quanto a fonte aguenta.": "The .pcb_sim file does not specify the supply current rating.",
+        "A ficha não diz a corrente máxima do regulador.": "The part entry does not specify the regulator maximum current.",
+        "Não se conseguiram calcular as temperaturas desta placa.": "Temperatures could not be calculated for this board.",
+        "Sem ficha térmica para o encapsulamento, não se sabe a que temperatura chega.": "Without thermal data for the package, the operating temperature is unknown.",
+        "Quem os liga é o circuito, e isso só se vê a simular a placa.": "They are driven by the circuit, which can only be seen while simulating the board.",
+        "Sem a PCB não se medem.": "Cannot be measured without the PCB.",
+        "O NeoSim não calcula o que a placa irradia (CISPR 32).": "NeoSim does not calculate radiated emissions (CISPR 32).",
+        "A ficha da proteção não diz a tensão de rutura: não se sabe quanto deixa passar.": "The protection entry does not specify the breakdown voltage: pass-through voltage is unknown.",
+        "A proteção não está ligada à massa: não se sabe para onde leva a descarga.": "The protection device is not connected to ground: the discharge path is unknown.",
+        "Têm proteção, mas sem o cobre não se sabe a que distância ela está: é isso que decide se serve.": "Protected, but without the PCB copper layout the distance to the protection device is unknown.",
+        "Só se veem os pinos dos conectores: botões, LEDs, antena e bordos da placa ficam de fora.": "Only connector pins are checked: buttons, LEDs, antennas, and board edges are excluded.",
+        "Sem a PCB não se vê o plano por baixo das pistas.": "Without the PCB, the reference plane under the traces cannot be checked.",
+        "Não se reconheceu nenhuma pista rápida pelo nome (relógio, SPI, USB, CAN, Ethernet, cristal).": "No high-speed trace was recognized by name (clock, SPI, USB, CAN, Ethernet, crystal).",
+        "Não entram na simulação: nada do que fazem, gastam ou aguentam se verificou.": "Excluded from simulation: their function, power draw, and limits were not checked.",
+        "As saídas deles contam aqui como soltas: o que comandam só se vê a simular a placa.": "Their outputs are treated as floating here: what they drive can only be seen while simulating the board.",
+        "O QEMU não os simula.": "Not simulated by QEMU.",
+        "O NeoSim não compara as medidas dos footprints com as das datasheets.": "NeoSim does not compare footprint dimensions against datasheets.",
+        "O MCU não tem alimentação: não faz sentido medi-las antes de isso estar resolvido.": "The MCU has no power: measuring these does not make sense until power is fixed.",
+        # Falta / dicas comuns
+        "corrige primeiro a alimentação.": "fix the power supply first.",
+        "mede-a com a simulação a correr, ou confirma-a à mão.": "measure it during simulation, or verify manually.",
+        "confirma as ligações deles.": "check their connections.",
+        "confirma as ligações dela.": "check its connections.",
+        "põe v_rwm_v na ficha, com o valor da datasheet.": "add v_rwm_v to the part entry using the datasheet value.",
+        "põe corrente_max_a no [[externo]] da fonte.": "add corrente_max_a to the supply [[externo]] entry.",
+        "põe i_max_a na ficha.": "add i_max_a to the part entry.",
+        "indica a .kicad_pcb em [placa].": "specify the .kicad_pcb file in [placa].",
+        "mede num laboratório, ou com uma sonda de campo próximo.": "measure in a lab or with a near-field probe.",
+        "espera que acabem.": "wait for them to finish.",
+        "experimenta na placa real.": "test on the physical board.",
+        "confirma-os no KiCad.": "verify them in KiCad.",
+    }
+    if s in _exatas:
+        return _exatas[s]
+
+    if m := re.match(r"^Não se sabe a tensão: (.+)\.$", s):
+        return f"Voltage unknown: {m.group(1)}."
+    if m := re.match(r"^A conta falhou \((.+)\)\.$", s):
+        return f"Calculation failed ({m.group(1)})."
+    if m := re.match(r"^Não se conseguiu ler o cobre da placa \((.+)\)\.$", s):
+        return f"Could not read the board copper ({m.group(1)})."
+    if m := re.match(r"^O NeoSim não verifica os pinos de arranque do (.+)\.$", s):
+        return f"NeoSim does not check strapping pins for {m.group(1)}."
+    if m := re.match(r"^Ainda estão a correr: faltam? (\d+) de (\d+)\.$", s):
+        return f"Still running: {m.group(1)} of {m.group(2)} remaining."
+    if m := re.match(r"^Há (\d+) por correr: (.+)\.$", s):
+        return f"{m.group(1)} left to run: {m.group(2)}."
+    if m := re.match(r"^Não se conseguiu montar o circuito para o ngspice \((.+)\)\.$", s):
+        return f"Could not build the circuit for ngspice ({m.group(1)})."
+    if m := re.match(r"^O NeoSim não simula o que fazem: (.+)\.$", s):
+        mot = m.group(1).replace("sem modelo SPICE", "no SPICE model")
+        return f"NeoSim does not simulate their behavior: {mot}."
 
     return msg
 
