@@ -52,7 +52,10 @@ class Estado:
 def _publico(esp: espaco.Espaco, estado: Estado | None = None) -> dict:
     return {
         "projetos": esp.listar(),
-        "preferencias": {"tema": esp.preferencias.get("tema", "escuro")},
+        "preferencias": {
+            "tema": esp.preferencias.get("tema", "escuro"),
+            "idioma": esp.preferencias.get("idioma", "pt"),
+        },
         "raiz": str(espaco.raiz()),
         "versao": __version__,
         "donativos": URL_DONATIVOS,
@@ -195,6 +198,10 @@ def servir(estado: Estado, host: str = "127.0.0.1", port: int = 0) -> ThreadingH
             if path == "/tema":
                 esp.definir_tema(texto("tema"))
                 return {}
+            if path == "/idioma":
+                lang = texto("idioma")
+                esp.definir_idioma(lang)
+                return {"idioma": lang, "textos": estaticos.textos_idioma(lang)}
             if path == "/abrir":
                 p = esp.projeto(texto("id"))
                 f = Path(p["placas"][0]["pcb_sim"])

@@ -215,6 +215,18 @@ def serve(sim, host: str = "127.0.0.1", port: int = 0, editor=None) -> Threading
                     self._json(400, {"erro": str(e)})
                     return
                 self._json(200, {"ok": True})
+            elif path == "/idioma":
+                from . import espaco
+
+                try:
+                    lang = str(body.get("idioma") or "")
+                    esp = espaco.Espaco.carregar()
+                    esp.definir_idioma(lang)
+                    esp.guardar()
+                except espaco.ErroEspaco as e:
+                    self._json(400, {"erro": str(e)})
+                    return
+                self._json(200, {"ok": True, "idioma": lang, "textos": estaticos.textos_idioma(lang)})
             elif path == "/entrada":
                 v = body.get("valor")
                 if isinstance(v, dict):  # sensor: {"temperatura_c": .., "humidade": ..}

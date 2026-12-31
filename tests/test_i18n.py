@@ -1,0 +1,140 @@
+"""Testes da tradução da interface (PT/EN) e da preferência de idioma."""
+
+from __future__ import annotations
+
+import json
+import re
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+import pytest
+
+from pcbsim import espaco, estaticos, inicio, server
+
+UI = Path(__file__).resolve().parent.parent / "src" / "pcbsim" / "ui"
+
+
+def _post_json(url: str, body: dict) -> tuple[int, dict]:
+    req = urllib.request.Request(
+        url,
+        data=json.dumps(body).encode(),
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=5) as r:
+            return r.status, json.loads(r.read().decode())
+    except urllib.error.HTTPError as e:
+        return e.code, json.loads(e.read().decode())
+
+
+def _marcadores(texto: str) -> list[str]:
+    return sorted(re.findall(r"\{\d+\}|%s", texto))
+
+
+def test_catalogos_pt_e_en_com_as_mesmas_chaves_e_marcadores():
+    pt = json.loads((UI / "i18n" / "pt.json").read_text("utf-8"))
+    en = json.loads((UI / "i18n" / "en.json").read_text("utf-8"))
+    assert set(pt) == set(en), f"só em pt: {set(pt) - set(en)}; só em en: {set(en) - set(pt)}"
+    for k in pt:
+        assert pt[k].strip(), f"chave vazia em pt.json: {k}"
+        assert en[k].strip(), f"chave vazia em en.json: {k}"
+        assert _marcadores(pt[k]) == _marcadores(en[k]), f"marcadores diferentes em {k}: {pt[k]!r} vs {en[k]!r}"
+
+
+def test_chaves_usadas_na_interface_existem_nos_catalogos():
+    pt = json.loads((UI / "i18n" / "pt.json").read_text("utf-8"))
+    usadas: set[str] = set()
+    for html in ("inicio.html", "app.html"):
+        txt = (UI / html).read_text("utf-8")
+        usadas.update(re.findall(r'data-i18n(?:-[a-z-]+)?="([^"]+)"', txt))
+    for js in ("ponte.js", "app.js", "energia.js", "cobre.js", "firmware.js", "testes.js", "assistente.js", "i18n.js"):
+        txt = (UI / js).read_text("utf-8")
+        usadas.update(re.findall(r'\b_?t\("([a-z0-9_]+)"', txt))
+    faltam = sorted(usadas - set(pt))
+    assert not faltam, f"chaves em falta nos catálogos: {faltam}"
+
+
+def test_espaco_definir_idioma():
+    esp = espaco.Espaco.carregar()
+    assert esp.preferencias.get("idioma", "pt") == "pt"
+    esp.definir_idioma("en")
+    esp.guardar()
+    assert espaco.Espaco.carregar().preferencias["idioma"] == "en"
+    with pytest.raises(espaco.ErroEspaco):
+        esp.definir_idioma("xx")
+
+
+def test_estaticos_com_tema_injeta_idioma_e_textos():
+    html = b'<!doctype html><html lang="pt-PT"><head><meta charset="utf-8"></head><body></body></html>'
+    pt_html = estaticos.com_tema(html).decode("utf-8")
+    assert 'lang="pt-PT"' in pt_html
+    assert 'data-idioma="pt"' in pt_html
+    assert "window.PCBSIM_I18N_DADOS=" in pt_html
+
+    esp = espaco.Espaco.carregar()
+    esp.definir_idioma("en")
+    esp.guardar()
+    en_html = estaticos.com_tema(html).decode("utf-8")
+    assert 'lang="en"' in en_html
+    assert 'data-idioma="en"' in en_html
+    assert "window.PCBSIM_I18N_DADOS=" in en_html
+    assert '"simulate_board": "Simulate board"' in en_html
+
+
+def test_servidor_inicio_post_idioma():
+    estado = inicio.Estado()
+    httpd = inicio.servir(estado)
+    base = f"http://127.0.0.1:{httpd.server_address[1]}"
+    try:
+        code, body = _post_json(f"{base}/idioma", {"idioma": "en"})
+        assert code == 200
+        assert body["idioma"] == "en"
+        assert body["preferencias"]["idioma"] == "en"
+        assert body["textos"]["home"] == "Home"
+        assert espaco.Espaco.carregar().preferencias["idioma"] == "en"
+
+        code, body = _post_json(f"{base}/idioma", {"idioma": "invalido"})
+        assert code == 400
+        assert "erro" in body
+
+        with urllib.request.urlopen(f"{base}/", timeout=5) as r:
+            pagina = r.read().decode("utf-8")
+        assert 'data-idioma="en"' in pagina
+        assert 'id="BotaoIdioma"' in pagina
+    finally:
+        httpd.shutdown()
+        httpd.server_close()
+
+
+def test_servidor_app_post_idioma():
+    class SimFalsa:
+        placa = None
+        listeners = []
+
+        def snapshot(self):
+            return {"perifericos": [], "avisos": [], "serie": []}
+
+        def tempo(self):
+            return 0.0
+
+    httpd = server.serve(SimFalsa())
+    base = f"http://127.0.0.1:{httpd.server_address[1]}"
+    try:
+        code, body = _post_json(f"{base}/idioma", {"idioma": "en"})
+        assert code == 200
+        assert body["idioma"] == "en"
+        assert body["textos"]["simulate_board"] == "Simulate board"
+        assert espaco.Espaco.carregar().preferencias["idioma"] == "en"
+
+        code, _ = _post_json(f"{base}/idioma", {"idioma": "xx"})
+        assert code == 400
+
+        with urllib.request.urlopen(f"{base}/", timeout=5) as r:
+            pagina = r.read().decode("utf-8")
+        assert 'data-idioma="en"' in pagina
+        assert 'id="BotaoIdioma"' in pagina
+    finally:
+        httpd.shutdown()
+        httpd.server_close()
