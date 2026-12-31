@@ -182,6 +182,11 @@ def test_traducao_mensagens_e_testes_em_ingles():
             {"titulo": "Retorno da NRF_MISO", "motivo": "NRF_MISO (F.Cu) cruza um corte no plano GND: a corrente de retorno anda mais 15,0 mm para dar a volta.", "como": "", "falta": ""},
             {"titulo": "Retorno da NRF_MOSI", "motivo": "NRF_MOSI (B.Cu) cruza um corte no plano GND: a corrente de retorno anda mais de 15 mm para dar a volta (e mais 1 sítio).", "como": "", "falta": ""},
             {"titulo": "Retorno da NRF_SCK", "motivo": "NRF_SCK (F.Cu) tem 12,3 mm de pista sem plano nenhum na camada ao lado (e mais 5 sítios).", "como": "", "falta": ""},
+            {"titulo": "Distâncias de isolamento", "motivo": "O NeoSim só mede as distâncias entre a alta tensão (TS) e a baixa tensão (LV): as outras, entre pistas (clearance), são do KiCad.", "como": "", "falta": ""},
+            {"titulo": "Tensão máxima", "motivo": "A ficha da peça não diz a tensão máxima absoluta.", "como": "", "falta": ""},
+            {"titulo": "Tensão dos condensadores", "motivo": "O esquemático não diz a tensão nominal: não se sabe se aguentam a que levam.", "como": "", "falta": ""},
+            {"titulo": "Peças sem corrente", "motivo": "Em nenhum dos estados experimentados passou corrente nelas: não se viu o que aguentam (um díodo de roda livre só conduz quando a bobina se desliga; uma saída de CI que não se simula conta como solta).", "como": "", "falta": ""},
+            {"titulo": "Calor dos CIs", "motivo": "O consumo próprio destes CIs não está no modelo: contam como se não aquecessem.", "como": "", "falta": ""},
         ],
         "notas": [],
     })
@@ -193,8 +198,18 @@ def test_traducao_mensagens_e_testes_em_ingles():
         "Return path for NRF_MISO",
         "Return path for NRF_MOSI",
         "Return path for NRF_SCK",
+        "Isolation distances",
+        "Maximum voltage",
+        "Capacitor voltage",
+        "Parts with no current",
+        "IC heat",
     ]
     assert "no TVS or other ESD protection" in r["provas"][1]["motivo"]
     assert "15.0 mm" in r["provas"][2]["motivo"]
     assert "more than 15 mm (and 1 more location)" in r["provas"][3]["motivo"]
     assert "12.3 mm of trace with no reference plane on the adjacent layer (and 5 more locations)" in r["provas"][4]["motivo"]
+    assert "other trace-to-trace clearances are checked in KiCad." in r["provas"][5]["motivo"]
+    assert "absolute maximum voltage" in r["provas"][6]["motivo"]
+    assert "voltage rating" in r["provas"][7]["motivo"]
+    assert "No current flowed through them" in r["provas"][8]["motivo"]
+    assert "quiescent power dissipation" in r["provas"][9]["motivo"]

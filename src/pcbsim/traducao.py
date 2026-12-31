@@ -77,6 +77,10 @@ _TITULOS_EXATOS = {
     "LEDs e relés do circuito": "Circuit LEDs and relays",
     "Cenários": "Scenarios",
     "Isolamento TS/LV": "TS/LV isolation",
+    "Distâncias de isolamento": "Isolation distances",
+    "Tensão máxima": "Maximum voltage",
+    "Peças sem corrente": "Parts with no current",
+    "Calor dos CIs": "IC heat",
 }
 
 _DIALOGOS = {
@@ -182,6 +186,17 @@ def texto_mensagem(msg: str) -> str:
     # Não se conseguiu montar o circuito da placa.
     if s == "Não se conseguiu montar o circuito da placa.":
         return "Could not build the board circuit."
+
+    if s == "O NeoSim só mede as distâncias entre a alta tensão (TS) e a baixa tensão (LV): as outras, entre pistas (clearance), são do KiCad.":
+        return "NeoSim only measures distances between high voltage (TS) and low voltage (LV): other trace-to-trace clearances are checked in KiCad."
+    if s == "A ficha da peça não diz a tensão máxima absoluta.":
+        return "The part entry does not specify the absolute maximum voltage."
+    if s == "O esquemático não diz a tensão nominal: não se sabe se aguentam a que levam.":
+        return "The schematic does not specify the voltage rating: it is unknown whether they can handle the applied voltage."
+    if s == "Em nenhum dos estados experimentados passou corrente nelas: não se viu o que aguentam (um díodo de roda livre só conduz quando a bobina se desliga; uma saída de CI que não se simula conta como solta).":
+        return "No current flowed through them in any tested state: their limits were not checked (a flyback diode only conducts when the coil turns off; an unsimulated IC output is treated as floating)."
+    if s == "O consumo próprio destes CIs não está no modelo: contam como se não aquecessem.":
+        return "The quiescent power dissipation of these ICs is not modeled: they are treated as generating no heat."
 
     return msg
 
