@@ -327,7 +327,11 @@ def texto_periferico(texto: str) -> str:
         return texto
     partes = []
     for p in str(texto).split(" · "):
+        if p == "flutuante":
+            continue
         p = _TEXTOS_PERIF.get(p, p)
+        if m := re.match(r"^lê (.+)$", p):
+            p = f"reads {m.group(1)}"
         partes.append(_num_en(p))
     return " · ".join(partes)
 
@@ -353,6 +357,8 @@ def estado_app(estado: dict) -> dict:
         novo["avisos"] = [{**a, "mensagem": texto_mensagem(a.get("mensagem", ""))} for a in novo["avisos"]]
     if "perifericos" in novo and isinstance(novo["perifericos"], list):
         novo["perifericos"] = [periferico(p) for p in novo["perifericos"]]
+    if "serie" in novo and isinstance(novo["serie"], list):
+        novo["serie"] = [texto_mensagem(l) for l in novo["serie"]]
     return novo
 
 

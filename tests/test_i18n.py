@@ -161,6 +161,8 @@ def test_traducao_mensagens_e_testes_em_ingles():
     )
     assert traducao.texto_periferico("5,00 V · 2 mA") == "5.00 V · 2 mA"
     assert traducao.texto_periferico("nível baixo") == "low"
+    assert traducao.texto_periferico("solto · flutuante") == "released"
+    assert traducao.texto_periferico("solto · 3,30 V · lê 1") == "released · 3.30 V · reads 1"
     assert traducao.texto_mensagem("Falta cobre na net GND: C5.2, C6.2 não chegam ao resto da net.") == (
         "Missing copper on net GND: C5.2, C6.2 not connected to the rest of the net."
     )
