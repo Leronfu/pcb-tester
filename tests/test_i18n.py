@@ -56,6 +56,14 @@ def test_chaves_usadas_na_interface_existem_nos_catalogos():
     assert not faltam, f"chaves em falta nos catálogos: {faltam}"
 
 
+def test_parametro_t_nao_tapa_a_funcao_t():
+    """Um parâmetro `t` numa função que chama `t(...)` parte a janela em runtime (TypeError)."""
+    for js in ("app.js", "energia.js", "cobre.js", "firmware.js", "testes.js"):
+        txt = (UI / js).read_text("utf-8")
+        for m in re.finditer(r"function\s+(\w+)\s*\([^)]*\bt\b[^)]*\)\s*\{([^}]*)\}", txt):
+            assert not re.search(r"\bt\s*\(", m.group(2)), f"{js}: função {m.group(1)} tapa t()"
+
+
 def test_espaco_definir_idioma():
     esp = espaco.Espaco.carregar()
     assert esp.preferencias.get("idioma", "pt") == "pt"
