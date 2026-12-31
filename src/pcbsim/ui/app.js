@@ -1695,7 +1695,7 @@ async function recarregarEstado() {
   limparAvarias();
   for (const [ref, c] of [...states]) if (c.local === "externo" || semPlaca) states.delete(ref);
   $("externos").innerHTML = "";
-  if (!s.perifericos.some((p) => p.local === "externo" || semPlaca)) $("externos").innerHTML = '<div class="empty">Nenhum periférico ligado aos conectores.</div>';
+  if (!s.perifericos.some((p) => p.local === "externo" || semPlaca)) $("externos").innerHTML = `<div class="empty">${esc(t("no_external_periph"))}</div>`;
   s.perifericos.forEach(applyCard);
   renderAvisos(s);
   if (!semPlaca) buildMarkers(s.avisos);
