@@ -289,6 +289,99 @@ def texto_mensagem(msg: str) -> str:
         mot = m.group(1).replace("sem modelo SPICE", "no SPICE model")
         return f"NeoSim does not simulate their behavior: {mot}."
 
+    # --- Avisos da verificação da placa (board.py, cobre.py, cli.py, dc.py, eletrico.py, alimentacao.py, quedas.py, termica.py, monitores.py, projeto_sim.py) ---
+    # Curto-circuito / zonas / diferenças entre esquemático e PCB
+    if m := re.match(r"^Curto entre as nets (.+) e (.+): (.+)\.$", s):
+        return f"Short circuit between nets {m.group(1)} and {m.group(2)}: {m.group(3)}."
+    if m := re.match(r"^Não (?:vão|vai) funcionar na placa: (.+)\. Causa: (.+)$", s):
+        return f"Will not work on the board: {m.group(1)}. Cause: {texto_mensagem(m.group(2))}"
+    if m := re.match(r"^(.+): no esquemático é o ([^ ]+) \(nível ([^)]+)\), mas na PCB ficou ([^ ]+) \(nível ([^)]+)\)\.$", s):
+        return f"{m.group(1)}: in the schematic it is {m.group(2)} (active {m.group(3)}), but on the PCB it is {m.group(4)} (active {m.group(5)})."
+    if m := re.match(r"^(.+): na PCB aparece como (\S+) no (\S+), o que não acontece no esquemático\.$", s):
+        return f"{m.group(1)}: appears on the PCB as {m.group(2)} on {m.group(3)}, which is not in the schematic."
+    if m := re.match(r"^(.+): o (\S+) está em curto com o (\S+)\. Os dois pinos ficam sempre ao mesmo nível e podem estragar-se se o firmware os puser em níveis diferentes\. A simulação segue o (\S+)\.$", s):
+        return f"{m.group(1)}: {m.group(2)} is shorted to {m.group(3)}. Both pins stay at the same level and may be damaged if firmware drives them differently. Simulation follows {m.group(4)}."
+
+    # MCU / múltiplos MCUs / pinos de strapping
+    if m := re.match(r"^(.+) \(([^)]+)\): não reconheço nenhum pino como GPIO, e nada na placa fica ligado ao firmware\. Os pinos do símbolo chamam-se (.+); os GPIO têm de ter nomes como (.+)\.$", s):
+        return f"{m.group(1)} ({m.group(2)}): no pin was recognized as a GPIO, so nothing on the board connects to the firmware. Symbol pins are named {m.group(3)}; GPIOs must be named like {m.group(4)}."
+    if m := re.match(r"^A placa tem mais do que um microcontrolador: só (.+)\. Os pinos do (.+) ficam soltos\.$", s):
+        quem = m.group(1).replace("o firmware do ", "firmware for ").replace(" corre", " runs").replace("os pinos do ", "pins of ").replace(" se põem à mão", " are set manually")
+        return f"The board has more than one microcontroller: only {quem}. Pins of {m.group(2)} are left floating."
+    if m := re.match(r"^Pino de strapping: (.+), entre o 0 e o 1: o modo de arranque fica ao acaso\.$", s):
+        return f"Strapping pin: {m.group(1)}, between 0 and 1: boot mode is indeterminate."
+    if m := re.match(r"^Pino de strapping: (.+): (.+)\.$", s):
+        return f"Strapping pin: {m.group(1)}: {m.group(2)}."
+
+    # Biblioteca / valores ilegíveis / resistências variáveis / .pcb_sim
+    if m := re.match(r"^Fichas de peças ignoradas: (.+)$", s):
+        return f"Ignored part entries: {m.group(1)}"
+    if m := re.match(r"^(.+): não consigo ler o valor (.+) como resistência \(ex\.: 330, 4k7, 10k\); na simulação fica como circuito aberto\.$", s):
+        return f"{m.group(1)}: cannot parse value {m.group(2)} as a resistance (e.g. 330, 4k7, 10k); treated as an open circuit."
+    if m := re.match(r"^(.+) \(([^)]*)\): não sei a tensão deste zener e na simulação ele não segura nada; escreve-a no valor \(ex\.: 3V3\)\.$", s):
+        return f"{m.group(1)} ({m.group(2)}): unknown zener voltage, so it does not clamp in simulation; write it in the value (e.g. 3V3)."
+    if m := re.match(r"^(.+) \(([^)]*)\) é uma resistência variável: simula-se com o valor escrito, o máximo dela\.$", s):
+        return f"{m.group(1)} ({m.group(2)}) is a variable resistor: simulated at its written maximum value."
+    if m := re.match(r"^Retirados da simulação no \.pcb_sim: (.+)\.$", s):
+        return f"Excluded from simulation in .pcb_sim: {m.group(1)}."
+
+    # Simulação DC / térmica / pistas / PCB em falta
+    if s == "A solução DC da placa não convergiu: as tensões e as correntes do circuito podem estar erradas.":
+        return "The board DC solution did not converge: circuit voltages and currents may be inaccurate."
+    if m := re.match(r"^Ficha térmica ignorada: (.+)$", s):
+        return f"Ignored thermal entry: {m.group(1)}"
+    if m := re.match(r"^Não consegui calcular as temperaturas \((.+)\)\.$", s):
+        return f"Could not calculate temperatures ({m.group(1)})."
+    if m := re.match(r"^Não consegui calcular a resistência das pistas \((.+)\): a simulação usa cobre sem resistência\.$", s):
+        return f"Could not calculate trace resistance ({m.group(1)}): simulation uses zero-resistance copper."
+    if m := re.match(r"^Peças que dissipam mais de 50 mW sem ficha térmica: (.+)\.$", s):
+        return f"Parts dissipating more than 50 mW without thermal data: {m.group(1)}."
+    if m := re.match(r"^Não encontrei a PCB \(\.kicad_pcb\) (.+): a simulação usa as ligações do esquemático e não verifica o cobre \(uma pista em falta passa sem erro\)\.(.*)$", s):
+        return f"Could not find the PCB (.kicad_pcb) {m.group(1)}: simulation uses schematic connections and does not verify copper (missing traces go undetected).{m.group(2)}"
+
+    # Queda nas pistas / cobre fino
+    if m := re.match(r"^Queda nas pistas: o (\S+) recebe menos ([0-9,]+ (?:mV|V)) do que o (\S+) dá na ([^ ]+)(.*)$", s):
+        return f"Trace drop: {m.group(1)} receives {_num_en(m.group(2))} less than {m.group(3)} supplies on {m.group(4)}{_num_en(m.group(5))}"
+    if m := re.match(r"^Cobre fino: a net (\S+) leva ([0-9,]+ (?:mA|A)) por (.+)$", s):
+        return f"Thin copper: net {m.group(1)} carries {_num_en(m.group(2))} through {_num_en(m.group(3))}"
+
+    # LEDs, botões, relés, alimentações
+    if m := re.match(r"^(.+): (botão|botao|rele|relé|led) sem duas ligações; não entra na simulação\.$", s, re.I):
+        return f"{m.group(1)}: {m.group(2)} lacks two connections; excluded from simulation."
+    if m := re.match(r"^(.+): (botão|botao|rele|relé|led) sem duas ligações; não entra no circuito\.$", s, re.I):
+        return f"{m.group(1)}: {m.group(2)} lacks two connections; excluded from the circuit."
+    if m := re.match(r"^(.+): LED com pinos por ligar\.$", s):
+        return f"{m.group(1)}: LED has unconnected pins."
+    if m := re.match(r"^(.+) está ligado ao (\S+) sem resistência em série\.$", s):
+        return f"{m.group(1)} is connected to {m.group(2)} without a series resistor."
+    if m := re.match(r"^(.+) \(LED de alimentação\) não acende: passam só (.+)\.$", s):
+        return f"{m.group(1)} (power LED) does not light up: only {_num_en(m.group(2))} flows."
+    if m := re.match(r"^(.+) fica sempre ligado, qualquer que seja o nível do (\S+)\.$", s):
+        return f"{m.group(1)} stays always on regardless of {m.group(2)}."
+    if m := re.match(r"^(.+) nunca acende: nada na placa lhe dá corrente \(passam no máximo (.+)\)\.$", s):
+        return f"{m.group(1)} never lights up: nothing on the board supplies current (max {_num_en(m.group(2))})."
+    if m := re.match(r"^(.+) nunca fecha: a bobina chega no máximo a (.+)\.$", s):
+        return f"{m.group(1)} never closes: coil voltage reaches at most {_num_en(m.group(2))}."
+    if m := re.match(r"^(.+) está ao contrário: o cátodo fica do lado da alimentação e o ânodo do lado da massa; nunca acende\.$", s):
+        return f"{m.group(1)} is reversed: cathode faces the supply and anode faces ground; it never lights up."
+
+    # Temperatura / monitores / alimentação / tolerâncias
+    if m := re.match(r"^(.+): chega a ([0-9,]+) °C, perto do máximo \(([0-9,]+) °C\)(.*)\.$", s):
+        ctx = m.group(4).replace(" (com todas as saídas ligadas)", " (with all outputs on)")
+        return f"{m.group(1)}: reaches {_num_en(m.group(2))} °C, close to max ({_num_en(m.group(3))} °C){ctx}."
+    if m := re.match(r"^Sobretensão: (.+) tem ([0-9,]+) V no (.+), com máximo absoluto de ([0-9,]+) V; na placa real fica destruído\.$", s):
+        return f"Overvoltage: {m.group(1)} has {_num_en(m.group(2))} V on {m.group(3)}, absolute max {_num_en(m.group(4))} V; it will be damaged on the real board."
+    if m := re.match(r"^Não encontrei a fonte da placa: suponho ([0-9,]+ V) em ([^ ]+) \(pelo nome da net\),(.*)$", s):
+        return f"Board power supply not found: assuming {_num_en(m.group(1))} on {m.group(2)} (from net name),{_num_en(m.group(3))}"
+    if m := re.match(r"^O (\S+) dá ([0-9,]+ V) em (\S+), e o nome da net diz ([0-9,]+ V): confirma (.+)\.$", s):
+        return f"{m.group(1)} outputs {_num_en(m.group(2))} on {m.group(3)}, but the net name says {_num_en(m.group(4))}: check {m.group(5)}."
+    if m := re.match(r"^O EN do (\S+) não tem pull-up: a datasheet manda não o deixar solto, e o chip pode não arrancar(.*)$", s):
+        return f"EN on {m.group(1)} has no pull-up: the datasheet advises against leaving it floating, and the chip may fail to boot{m.group(2)}"
+    if m := re.match(r"^O EN do (\S+) está solto e a ficha dele não diz o que isso faz: suponho-o ligado\.$", s):
+        return f"EN on {m.group(1)} is floating and its entry does not specify behavior: assuming enabled."
+    if m := re.match(r"^Tolerâncias: o (.+)$", s):
+        return f"Tolerances: {_num_en(m.group(1))}"
+
     return msg
 
 

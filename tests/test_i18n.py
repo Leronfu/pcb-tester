@@ -234,3 +234,12 @@ def test_traducao_mensagens_e_testes_em_ingles():
     assert traducao.medida({"nota": "Não conduz no sentido da ponta vermelha para a preta."})["nota"] == (
         "Does not conduct from the red probe to the black probe."
     )
+    assert "will be damaged" in traducao.texto_mensagem(
+        "Sobretensão: U1 tem 5,5 V no VIN, com máximo absoluto de 5 V; na placa real fica destruído."
+    )
+    assert traducao.texto_mensagem(
+        "A solução DC da placa não convergiu: as tensões e as correntes do circuito podem estar erradas."
+    ) == "The board DC solution did not converge: circuit voltages and currents may be inaccurate."
+    assert traducao.texto_mensagem(
+        "R1: LED com pinos por ligar."
+    ) == "R1: LED has unconnected pins."
