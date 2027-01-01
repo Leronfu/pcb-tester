@@ -341,7 +341,14 @@ def serve(sim, host: str = "127.0.0.1", port: int = 0, editor=None) -> Threading
                     self._json(500, {"erro": f"{type(e).__name__}: {e}"})
                     return
                 ctx.reconfigurar(amb)
-                self._json(200, {"ok": True, **editor.estado(), "avisos": [a.__dict__ for a in amb.avisos]})
+                self._json(
+                    200,
+                    {
+                        "ok": True,
+                        **editor.estado(),
+                        "avisos": [{**a.__dict__, "mensagem": traducao.texto_mensagem(a.mensagem)} if traducao._en() else a.__dict__ for a in amb.avisos],
+                    },
+                )
             else:
                 self._send(404, b"nao encontrado", "text/plain")
 

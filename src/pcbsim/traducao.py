@@ -197,7 +197,13 @@ def texto_mensagem(msg: str) -> str:
         r"\(0, 1 ou solto\) e o resto da placa simula-se\. Corre o do (.+)\.$",
         s,
     ):
-        sup = m.group(3).replace("ESP32 clássico", "classic ESP32").replace(" e dos STM32 ", ", and STM32 ").replace(" e ", " and ")
+        sup = (
+            m.group(3)
+            .replace("ESP32 clássico", "classic ESP32")
+            .replace(", do ESP32-S3", ", ESP32-S3")
+            .replace(" e dos STM32 ", ", and STM32 ")
+            .replace(" e ", " and ")
+        )
         return (
             f"pcbsim does not run firmware for {m.group(1).strip()} ({m.group(2)}): its pins can be set "
             f"manually in the panel (0, 1, or floating) while the rest of the board is simulated. "
