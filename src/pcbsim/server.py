@@ -224,6 +224,7 @@ def serve(sim, host: str = "127.0.0.1", port: int = 0, editor=None) -> Threading
                     esp = espaco.Espaco.carregar()
                     esp.definir_idioma(lang)
                     esp.guardar()
+                    traducao.aplicar_idioma_sistema(lang)
                 except espaco.ErroEspaco as e:
                     self._json(400, {"erro": str(e)})
                     return

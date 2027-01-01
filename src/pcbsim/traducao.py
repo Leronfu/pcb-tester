@@ -9,6 +9,8 @@ escolhido nas preferências é `"en"`.
 from __future__ import annotations
 
 import re
+import subprocess
+import sys
 
 from . import estaticos
 
@@ -143,6 +145,25 @@ def filtros_dialogo(tipos: tuple[str, ...]) -> tuple[str, ...]:
     if not _en():
         return tipos
     return tuple(_DIALOGOS.get(x, x) for x in tipos)
+
+
+def aplicar_idioma_sistema(lang: str) -> None:
+    """Alinha o idioma dos diálogos nativos do macOS (Finder) com a preferência da janela.
+
+    O macOS lê `AppleLanguages` ao arrancar a app; a mudança fica completa no próximo arranque.
+    """
+    if sys.platform != "darwin":
+        return
+    valor = "en" if lang == "en" else "pt-PT"
+    try:
+        subprocess.run(
+            ["defaults", "write", "pt.pcbsim.app", "AppleLanguages", "-array", valor],
+            check=False,
+            capture_output=True,
+            timeout=3,
+        )
+    except (OSError, subprocess.SubprocessError):
+        pass
 
 
 def _mais_sitios(s: str | None) -> str:
@@ -723,6 +744,55 @@ def energia(res: dict | None) -> dict | None:
             for n in novo["nos"]
         ]
     return novo
+
+
+def _osc_motivo(s: str) -> str:
+    if not s:
+        return s
+    exatas = {
+        "precisa do relógio por passos (não funciona com --tempo-real)": "requires stepped clock (does not work with --tempo-real)",
+        "sem placa": "no board",
+        "é a massa do MCU, a referência do osciloscópio": "is MCU ground (oscilloscope reference)",
+        "não liga a nenhuma peça com modelo SPICE": "not connected to any part with a SPICE model",
+    }
+    if s in exatas:
+        return exatas[s]
+    if s.startswith("só liga a peças sem modelo SPICE: "):
+        return "only connected to parts without a SPICE model: " + s.removeprefix("só liga a peças sem modelo SPICE: ")
+    return texto_erro(s)
+
+
+def osciloscopio(res: dict) -> dict:
+    """Traduz mensagens de estado e canais sem sinal devolvidas por `/osciloscopio`."""
+    if not _en() or not isinstance(res, dict):
+        return res
+    novo = {**res}
+    if isinstance(novo.get("canais"), list):
+        novo["canais"] = [
+            {**c, "fora": _osc_motivo(c["fora"])} if isinstance(c, dict) and c.get("fora") else c
+            for c in novo["canais"]
+        ]
+    if isinstance(novo.get("analogico"), dict):
+        an = {**novo["analogico"]}
+        if an.get("motivo"):
+            an["motivo"] = _osc_motivo(an["motivo"])
+        if an.get("erro"):
+            an["erro"] = texto_erro(an["erro"])
+        if isinstance(an.get("fora"), dict):
+            an["fora"] = {k: _osc_motivo(v) for k, v in an["fora"].items()}
+        novo["analogico"] = an
+    return novo
+
+
+def evento(tipo: str, dados: dict) -> dict:
+    """Traduz eventos SSE enviados para a janela quando o idioma é inglês."""
+    if not _en() or not isinstance(dados, dict):
+        return dados
+    if tipo == "periferico":
+        return periferico(dados)
+    if tipo == "serie" and "linha" in dados:
+        return {**dados, "linha": texto_mensagem(str(dados["linha"]))}
+    return dados
 
 
 def _osc_motivo(s: str) -> str:

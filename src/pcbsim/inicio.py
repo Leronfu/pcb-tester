@@ -199,8 +199,11 @@ def servir(estado: Estado, host: str = "127.0.0.1", port: int = 0) -> ThreadingH
                 esp.definir_tema(texto("tema"))
                 return {}
             if path == "/idioma":
+                from . import traducao
+
                 lang = texto("idioma")
                 esp.definir_idioma(lang)
+                traducao.aplicar_idioma_sistema(lang)
                 return {"idioma": lang, "textos": estaticos.textos_idioma(lang)}
             if path == "/abrir":
                 p = esp.projeto(texto("id"))
