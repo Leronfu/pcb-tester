@@ -333,3 +333,58 @@ def test_traducao_mensagens_e_testes_em_ingles():
     assert traducao.texto_mensagem(
         "U1: SDA no GPIO4 e SCL no GPIO5; o Wire usa 21/22 por omissão, por isso o firmware tem de chamar Wire.begin(4, 5)."
     ) == "U1: SDA on GPIO4 and SCL on GPIO5; Wire defaults to 21/22, so firmware must call Wire.begin(4, 5)."
+
+    # Títulos com referências acrescentadas e notas de comparação/versões
+    r_comp2 = traducao.resultado_testes({
+        "provas": [
+            {"titulo": "No ar (clearance)", "motivo": "", "como": "", "falta": ""},
+            {"titulo": "Limite dos TVS", "motivo": "", "como": "", "falta": ""},
+            {"titulo": "Q1, coletor", "motivo": "", "como": "", "falta": ""},
+            {"titulo": "Q2, dreno", "motivo": "", "como": "", "falta": ""},
+        ],
+        "comparacao": {
+            "tipos": {"desapareceu": "Desapareceu"},
+            "notas": [
+                "Os dois resultados são de versões diferentes do NeoSim: as diferenças podem vir do programa e não da placa.",
+                "As peças não são as mesmas (só antes: R1, R2 e mais 3; só agora: R3). Uma peça que mudou de referência conta como duas diferentes.",
+                "O resultado de uma versão anterior da placa não se consegue ler, e não se compara com ela. Podes apagar o ficheiro /tmp/a.json.",
+                "Este resultado não ficou guardado para comparar mais tarde: Permission denied.",
+            ],
+            "diferencas": [
+                {
+                    "tipo": "desapareceu",
+                    "titulo": "Peças sem corrente D2",
+                    "frase": "não se testava e já não aparece",
+                    "textos": ["Em nenhum dos estados experimentados passou corrente nelas: não se viu o que aguentam (um díodo de roda livre só conduz quando a bobina se desliga; uma saída de CI que não se simula conta como solta).", ""],
+                    "antes": {"titulo": "Peças sem corrente", "motivo": "", "como": "", "falta": ""},
+                    "agora": None,
+                },
+                {
+                    "tipo": "melhor",
+                    "titulo": "Peças sem corrente D2, D5 e mais 3",
+                    "frase": "não se testava, agora passa",
+                    "textos": ["", "D1, díodo: 65,1 mA, com máximo de 1,00 A."],
+                    "antes": {"titulo": "Peças sem corrente", "motivo": "", "como": "", "falta": ""},
+                    "agora": {"titulo": "D1, díodo", "motivo": "65,1 mA, com máximo de 1,00 A.", "como": "", "falta": ""},
+                },
+            ],
+        },
+        "cenarios": {"erro": "sem placa"},
+    })
+    assert [p["titulo"] for p in r_comp2["provas"]] == [
+        "Air clearance",
+        "TVS clamping limit",
+        "Q1, collector",
+        "Q2, drain",
+    ]
+    difs2 = r_comp2["comparacao"]["diferencas"]
+    assert difs2[0]["titulo"] == "Parts with no current D2"
+    assert difs2[1]["titulo"] == "Parts with no current D2, D5 and 3 more"
+    assert difs2[1]["textos"][1] == "D1, diode: 65.1 mA, max 1.00 A."
+    assert r_comp2["comparacao"]["notas"] == [
+        "The two results are from different NeoSim versions: differences may come from the software rather than the board.",
+        "Parts differ (before only: R1, R2 and 3 more; now only: R3). A part whose reference changed counts as two differences.",
+        "Could not read a previous board version result, so it is skipped in comparisons. You can delete the file /tmp/a.json.",
+        "This result was not saved for later comparison: Permission denied.",
+    ]
+    assert r_comp2["cenarios"]["erro"] == "no board"

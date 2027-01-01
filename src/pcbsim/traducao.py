@@ -112,7 +112,16 @@ _TITULOS_EXATOS = {
     "Marcação na serigrafia": "Silkscreen markings",
     "Tensão dos rails": "Rail voltages",
     "Pistas e vias": "Traces and vias",
+    "Limite dos TVS": "TVS clamping limit",
+    "TVS em funcionamento normal": "TVS normal operation",
+    "Distâncias TS/LV": "TS/LV distances",
+    "No ar (clearance)": "Air clearance",
+    "Pela superfície (creepage)": "Surface creepage",
+    "Dentro da placa": "Inside the board",
+    "Ficheiro de cenários": "Scenarios file",
 }
+
+_TITULOS_PREFIXO = sorted(_TITULOS_EXATOS.items(), key=lambda kv: -len(kv[0]))
 
 _DIALOGOS = {
     "Projeto KiCad (*.kicad_pro;*.kicad_sch)": "KiCad project (*.kicad_pro;*.kicad_sch)",
@@ -139,6 +148,11 @@ _PADROES_TITULO = (
     (re.compile(r"^Cobre fino na (.+)$"), r"Thin copper on \1"),
     (re.compile(r"^Ligação em falta na (.+)$"), r"Missing connection on \1"),
     (re.compile(r"^(.+) polaridade$"), r"\1 polarity"),
+    (re.compile(r"^(.+) em funcionamento normal \((.+)\)$"), r"\1 in normal operation (\2)"),
+    (re.compile(r"^(.+) liga os dois lados$"), r"\1 bridges both sides"),
+    (re.compile(r"^Descargas no (.+) que as peças aguentam$"), r"ESD on \1 within part limits"),
+    (re.compile(r"^(.+), coletor$"), r"\1, collector"),
+    (re.compile(r"^(.+), dreno$"), r"\1, drain"),
 )
 
 
@@ -352,6 +366,8 @@ def texto_mensagem(msg: str) -> str:
         "verificou-se e não havia este problema.": "checked and this issue was not present.",
         "verificou-se outra vez e já não há este problema.": "re-checked and this issue is gone.",
         "O .pcb_sim também mudou: parte das diferenças pode vir daí e não da placa.": "The .pcb_sim file also changed: some differences may come from it rather than the board.",
+        "O resultado de antes não diz com que versão do NeoSim se fez: as diferenças podem vir do programa e não da placa.": "The previous result does not state which NeoSim version produced it: differences may come from the software rather than the board.",
+        "Os dois resultados são de versões diferentes do NeoSim: as diferenças podem vir do programa e não da placa.": "The two results are from different NeoSim versions: differences may come from the software rather than the board.",
         "Placa sem microcontrolador: simula-se só o circuito (botões, interruptores, relés, LEDs e alimentação), sem firmware.": "Board without a microcontroller: only the circuit is simulated (buttons, switches, relays, LEDs, and power), with no firmware.",
     }
     if s in _exatas:
@@ -372,10 +388,14 @@ def texto_mensagem(msg: str) -> str:
         return f"pin circuit solved at 0 and 1, with {_num_en(m.group(1))} output impedance."
     if m := re.match(r"^tensão da datasheet do (\S+) \(a solução DC não calcula esta net\)\.$", s):
         return f"datasheet voltage of {m.group(1)} (not calculated by DC solution)."
-    if m := re.match(r"^(.+): as diferenças podem vir do programa e não da placa\.$", s):
-        return f"{m.group(1)}: differences may come from the software rather than the board."
     if m := re.match(r"^As peças não são as mesmas \((.+)\)\. Uma peça que mudou de referência conta como duas diferentes\.$", s):
-        return f"Parts differ ({m.group(1)}). A part whose reference changed counts as two differences."
+        partes = m.group(1).replace("só antes:", "before only:").replace("só agora:", "now only:")
+        partes = re.sub(r" e mais (\d+)", r" and \1 more", partes)
+        return f"Parts differ ({partes}). A part whose reference changed counts as two differences."
+    if m := re.match(r"^O resultado de uma versão anterior da placa não se consegue ler, e não se compara com ela\. Podes apagar o ficheiro (.+)\.$", s):
+        return f"Could not read a previous board version result, so it is skipped in comparisons. You can delete the file {m.group(1)}."
+    if m := re.match(r"^Este resultado não ficou guardado para comparar mais tarde: (.+)\.$", s):
+        return f"This result was not saved for later comparison: {m.group(1)}."
 
     if m := re.match(r"^ilhas de cobre da \.kicad_pcb contra as (\d+) nets do esquemático\.$", s):
         return f"copper islands from .kicad_pcb compared against the {m.group(1)} schematic nets."
@@ -647,12 +667,19 @@ def texto_mensagem(msg: str) -> str:
     return msg
 
 
+def _lista_en(s: str) -> str:
+    return re.sub(r" e mais (\d+)$", r" and \1 more", s)
+
+
 def _titulo(titulo: str) -> str:
     if titulo in _TITULOS_EXATOS:
         return _TITULOS_EXATOS[titulo]
     for padrao, sub in _PADROES_TITULO:
         if padrao.match(titulo):
             return padrao.sub(sub, titulo)
+    for pt, en in _TITULOS_PREFIXO:
+        if titulo.startswith(pt + " "):
+            return f"{en} {_lista_en(titulo[len(pt) + 1:])}"
     return titulo
 
 
@@ -793,17 +820,32 @@ def _comparacao(comp: dict) -> dict:
             if not isinstance(d, dict):
                 difs.append(d)
                 continue
+            antes_orig = d.get("antes")
+            agora_orig = d.get("agora")
             nd = {**d}
             if nd.get("titulo"):
-                nd["titulo"] = _titulo(nd["titulo"])
+                prova_orig = antes_orig if antes_orig is not None and (agora_orig is None or d.get("tipo") in ("resolvido", "por_correr")) else agora_orig
+                base_pt = prova_orig.get("titulo", "") if isinstance(prova_orig, dict) else ""
+                if base_pt and nd["titulo"].startswith(base_pt + " "):
+                    nd["titulo"] = f"{_titulo(base_pt)} {_lista_en(nd['titulo'][len(base_pt) + 1:])}"
+                else:
+                    nd["titulo"] = _titulo(nd["titulo"])
             if nd.get("frase"):
                 nd["frase"] = _comp_frase(nd["frase"])
             if isinstance(nd.get("textos"), (list, tuple)):
-                nd["textos"] = [texto_mensagem(x) for x in nd["textos"]]
-            if isinstance(nd.get("antes"), dict):
-                nd["antes"] = _prova(nd["antes"])
-            if isinstance(nd.get("agora"), dict):
-                nd["agora"] = _prova(nd["agora"])
+                trad_textos = []
+                for idx, x in enumerate(nd["textos"]):
+                    lado = (antes_orig, agora_orig)[idx] if idx < 2 else None
+                    lado_titulo = lado.get("titulo", "") if isinstance(lado, dict) else ""
+                    if lado_titulo and isinstance(x, str) and x.startswith(lado_titulo + ": "):
+                        trad_textos.append(f"{_titulo(lado_titulo)}: {texto_mensagem(x[len(lado_titulo) + 2:])}")
+                    else:
+                        trad_textos.append(texto_mensagem(x))
+                nd["textos"] = trad_textos
+            if isinstance(antes_orig, dict):
+                nd["antes"] = _prova(antes_orig)
+            if isinstance(agora_orig, dict):
+                nd["agora"] = _prova(agora_orig)
             difs.append(nd)
         novo["diferencas"] = difs
     return novo
@@ -826,6 +868,8 @@ def resultado_testes(res: dict) -> dict:
         novo["notas"] = [texto_mensagem(n) for n in novo["notas"]]
     if isinstance(novo.get("comparacao"), dict):
         novo["comparacao"] = _comparacao(novo["comparacao"])
+    if isinstance(novo.get("cenarios"), dict) and novo["cenarios"].get("erro"):
+        novo["cenarios"] = {**novo["cenarios"], "erro": texto_erro(novo["cenarios"]["erro"])}
     return novo
 
 
