@@ -21,6 +21,8 @@ _TEXTOS_PERIF = {
     "apagado": "off",
     "ligado": "on",
     "desligado": "off",
+    "ligada": "on",
+    "desligada": "off",
     "COM–NO fechado": "COM–NO closed",
     "COM–NC fechado": "COM–NC closed",
     "nível alto": "high",
@@ -30,6 +32,9 @@ _TEXTOS_PERIF = {
     "dá tensão à carga": "supplying load",
     "premido": "pressed",
     "solto": "released",
+    "não funciona": "does not work",
+    "não responde": "not responding",
+    "não responde (QEMU sem o ADC isolado)": "not responding (QEMU lacks isolated ADC)",
 }
 
 _AREAS = {
@@ -106,6 +111,7 @@ _TITULOS_EXATOS = {
     "Entre polos do TS": "Between TS poles",
     "Marcação na serigrafia": "Silkscreen markings",
     "Tensão dos rails": "Rail voltages",
+    "Pistas e vias": "Traces and vias",
 }
 
 _DIALOGOS = {
@@ -129,6 +135,10 @@ _PADROES_TITULO = (
     (re.compile(r"^(.+), díodo$"), r"\1, diode"),
     (re.compile(r"^Fonte (.+)$"), r"Supply \1"),
     (re.compile(r"^Saída do (.+)$"), r"\1 output"),
+    (re.compile(r"^Queda na (.+)$"), r"Drop on \1"),
+    (re.compile(r"^Cobre fino na (.+)$"), r"Thin copper on \1"),
+    (re.compile(r"^Ligação em falta na (.+)$"), r"Missing connection on \1"),
+    (re.compile(r"^(.+) polaridade$"), r"\1 polarity"),
 )
 
 
@@ -332,9 +342,39 @@ def texto_mensagem(msg: str) -> str:
         "maior corrente da solução DC em repouso, entre todos os estados das saídas e dos botões; máximo da ficha.": "highest steady-state DC current across all output and button states; part maximum.",
         "soma dos consumos com todas as saídas ligadas (valores típicos das fichas).": "sum of loads with all outputs on (typical datasheet values).",
         "soma dos consumos do rail com todas as saídas ligadas (valores típicos das fichas).": "sum of rail loads with all outputs on (typical datasheet values).",
+        "solução DC, com o pino 1 do símbolo como positivo.": "DC solution, with symbol pin 1 as positive.",
+        "circuito resolvido com o pino a 0 e a 1, com valores típicos e com os do limite da datasheet.": "circuit solved with pin at 0 and 1, using typical and datasheet-limit values.",
+        "solução DC com o pull interno de cada pino, os botões soltos e as saídas em entrada.": "DC solution with each pin's internal pull, buttons released, and outputs as inputs.",
+        "simulação com o firmware e as ligações do cobre (pcbsim testar).": "simulation with firmware and PCB copper connections (pcbsim testar).",
+        "simulação do circuito (pcbsim testar).": "circuit simulation (pcbsim testar).",
+        "a direito, na mesma camada.": "straight-line distance on the same layer.",
+        "textos da serigrafia dos dois lados; não se verifica se estão na zona certa nem se ela tem contorno (Formula Student Rules 2026).": "silkscreen text on both sides; placement inside the zone and outline are not checked (Formula Student Rules 2026).",
+        "verificou-se e não havia este problema.": "checked and this issue was not present.",
+        "verificou-se outra vez e já não há este problema.": "re-checked and this issue is gone.",
+        "O .pcb_sim também mudou: parte das diferenças pode vir daí e não da placa.": "The .pcb_sim file also changed: some differences may come from it rather than the board.",
     }
     if s in _exatas:
         return _exatas[s]
+
+    if m := re.match(r"^R·I nas pistas entre o (\S+) e o (\S+) e na volta pela massa, com ([0-9,]+ (?:µA|mA|A))(.*); limite de ([0-9,]+ %) dos ([0-9,]+ V)\.$", s):
+        quando = _quando_en(m.group(4))
+        return f"I·R along traces between {m.group(1)} and {m.group(2)} plus ground return, at {_num_en(m.group(3))}{quando}; limit {_num_en(m.group(5))} of {_num_en(m.group(6))}."
+    if m := re.match(r"^IPC-2221 na (via|pista) mais fina de cada net(.*); os planos não contam\.$", s):
+        tipo = "via" if m.group(1) == "via" else "trace"
+        quando = _quando_en(m.group(2))
+        return f"IPC-2221 on the thinnest {tipo} of each net{quando}; copper planes excluded."
+    if m := re.match(r"^T = ([0-9,]+ °C) \+ ([0-9,]+ (?:mW|W)) × ([0-9,]+ °C/W)(.*) = ([0-9,]+ °C), ([^()]+) \(ficha ([^)]+)\)\.$", s):
+        viz = _num_en(m.group(4)).replace(" das vizinhas", " from neighbors")
+        quando = _quando_en(" " + m.group(6)).strip()
+        return f"T = {_num_en(m.group(1))} + {_num_en(m.group(2))} × {_num_en(m.group(3))}{viz} = {_num_en(m.group(5))}, {quando} (entry {m.group(7)})."
+    if m := re.match(r"^circuito do pino resolvido a 0 e a 1, com ([0-9,]+ Ω) de saída\.$", s):
+        return f"pin circuit solved at 0 and 1, with {_num_en(m.group(1))} output impedance."
+    if m := re.match(r"^tensão da datasheet do (\S+) \(a solução DC não calcula esta net\)\.$", s):
+        return f"datasheet voltage of {m.group(1)} (not calculated by DC solution)."
+    if m := re.match(r"^(.+): as diferenças podem vir do programa e não da placa\.$", s):
+        return f"{m.group(1)}: differences may come from the software rather than the board."
+    if m := re.match(r"^As peças não são as mesmas \((.+)\)\. Uma peça que mudou de referência conta como duas diferentes\.$", s):
+        return f"Parts differ ({m.group(1)}). A part whose reference changed counts as two differences."
 
     if m := re.match(r"^ilhas de cobre da \.kicad_pcb contra as (\d+) nets do esquemático\.$", s):
         return f"copper islands from .kicad_pcb compared against the {m.group(1)} schematic nets."
@@ -500,6 +540,15 @@ def _veredicto(texto: str) -> str:
     return ", ".join(partes) + "."
 
 
+def _quando_en(s: str) -> str:
+    return (
+        s.replace(" com as saídas do MCU a 1", " with MCU outputs high")
+        .replace(" com as saídas do MCU a 0", " with MCU outputs low")
+        .replace(" com todas as saídas ligadas", " with all outputs on")
+        .replace(" em repouso", " at idle")
+    )
+
+
 def texto_periferico(texto: str) -> str:
     """Traduz o texto curto do cartão de um periférico (ex.: 'aceso', 'nível baixo')."""
     if not texto:
@@ -511,6 +560,12 @@ def texto_periferico(texto: str) -> str:
         p = _TEXTOS_PERIF.get(p, p)
         if m := re.match(r"^lê (.+)$", p):
             p = f"reads {m.group(1)}"
+        elif m := re.match(r"^pino a ([01])$", p):
+            p = f"pin at {m.group(1)}"
+        elif m := re.match(r"^envia (.+); recebe (.+)$", p):
+            tx = "nothing" if m.group(1) == "nada" else m.group(1)
+            rx = "nothing" if m.group(2) == "nada" else m.group(2)
+            p = f"sends {tx}; receives {rx}"
         partes.append(_num_en(p))
     return " · ".join(partes)
 
@@ -524,6 +579,8 @@ def periferico(card: dict) -> dict:
         novo["texto"] = texto_periferico(novo["texto"])
     if "avaria" in novo and novo["avaria"]:
         novo["avaria"] = texto_mensagem(novo["avaria"])
+    if isinstance(novo.get("detalhes"), dict) and isinstance(novo["detalhes"].get("desligada"), str) and novo["detalhes"]["desligada"]:
+        novo["detalhes"] = {**novo["detalhes"], "desligada": texto_mensagem(novo["detalhes"]["desligada"])}
     return novo
 
 
@@ -541,6 +598,81 @@ def estado_app(estado: dict) -> dict:
     return novo
 
 
+_TIPOS_COMP = {
+    "Pior": "Worse",
+    "Resolvido": "Fixed",
+    "Melhor": "Better",
+    "Novo": "New",
+    "Desapareceu": "Gone",
+    "Mesmo estado, outro valor": "Same state, different value",
+    "Cenários por correr": "Scenarios pending",
+    "Continua por resolver": "Still unresolved",
+}
+
+
+def _comp_frase(s: str) -> str:
+    if not s:
+        return s
+    t = s
+    for pt, en in (
+        ("não se testava", "was not tested"),
+        ("não se testa", "not tested"),
+        ("estava a ver", "needed review"),
+        ("está a ver", "needs review"),
+        ("falhava", "failed"),
+        ("falha", "fails"),
+        ("passava", "passed"),
+        ("passa", "passes"),
+        (" e já não aparece", " and is gone"),
+        (", ainda não correu agora", ", not run yet"),
+        (", agora ", ", now "),
+        (", com a margem de ", ", margin from "),
+        (" para ", " to "),
+    ):
+        t = t.replace(pt, en)
+    return _num_en(t)
+
+
+def _prova(p: dict) -> dict:
+    if not isinstance(p, dict):
+        return p
+    return {
+        **p,
+        "titulo": _titulo(p.get("titulo", "")),
+        "motivo": texto_mensagem(p.get("motivo", "")),
+        "como": texto_mensagem(p.get("como", "")),
+        "falta": texto_mensagem(p.get("falta", "")),
+    }
+
+
+def _comparacao(comp: dict) -> dict:
+    novo = {**comp}
+    if isinstance(novo.get("tipos"), dict):
+        novo["tipos"] = {k: _TIPOS_COMP.get(v, v) for k, v in novo["tipos"].items()}
+    if isinstance(novo.get("notas"), list):
+        novo["notas"] = [texto_mensagem(n) for n in novo["notas"]]
+    if isinstance(novo.get("diferencas"), list):
+        difs = []
+        for d in novo["diferencas"]:
+            if not isinstance(d, dict):
+                difs.append(d)
+                continue
+            nd = {**d}
+            if nd.get("titulo"):
+                nd["titulo"] = _titulo(nd["titulo"])
+            if nd.get("frase"):
+                nd["frase"] = _comp_frase(nd["frase"])
+            if isinstance(nd.get("textos"), (list, tuple)):
+                nd["textos"] = [texto_mensagem(x) for x in nd["textos"]]
+            if isinstance(nd.get("antes"), dict):
+                nd["antes"] = _prova(nd["antes"])
+            if isinstance(nd.get("agora"), dict):
+                nd["agora"] = _prova(nd["agora"])
+            difs.append(nd)
+        novo["diferencas"] = difs
+    return novo
+
+
 def resultado_testes(res: dict) -> dict:
     """Traduz a resposta de `POST /testar` quando o idioma é inglês."""
     if not _en() or not isinstance(res, dict) or "provas" not in res:
@@ -553,18 +685,11 @@ def resultado_testes(res: dict) -> dict:
     if "estados" in novo and isinstance(novo["estados"], dict):
         novo["estados"] = {k: _ESTADOS.get(k, v) for k, v in novo["estados"].items()}
     if "provas" in novo and isinstance(novo["provas"], list):
-        novo["provas"] = [
-            {
-                **p,
-                "titulo": _titulo(p.get("titulo", "")),
-                "motivo": texto_mensagem(p.get("motivo", "")),
-                "como": texto_mensagem(p.get("como", "")),
-                "falta": texto_mensagem(p.get("falta", "")),
-            }
-            for p in novo["provas"]
-        ]
+        novo["provas"] = [_prova(p) for p in novo["provas"]]
     if "notas" in novo and isinstance(novo["notas"], list):
         novo["notas"] = [texto_mensagem(n) for n in novo["notas"]]
+    if isinstance(novo.get("comparacao"), dict):
+        novo["comparacao"] = _comparacao(novo["comparacao"])
     return novo
 
 
@@ -677,9 +802,33 @@ def texto_erro(msg: str) -> str:
         "Queda de tensão com 1 mA, placa sem energia.": "Voltage drop at 1 mA, board unpowered.",
         "Sem solução DC da placa.": "No DC solution for the board.",
         "Sem placa para pôr a ponta.": "No board to probe.",
+        "pedido inválido": "invalid request",
+        "não há nenhum projeto aberto": "no project is open",
+        "Escreve a altura em mm, só o número (ex.: 12,5).": "Enter the height in mm, number only (e.g. 12.5).",
     }
     if s in exatas:
         return exatas[s]
+    if m := re.match(r"^não há (.+) na placa$", s):
+        return f"there is no {m.group(1)} on the board"
+    if m := re.match(r"^o (.+) não tem footprint: guarda primeiro o projeto \(\.pcb_sim\) para associar o modelo à referência$", s):
+        return f"{m.group(1)} has no footprint: save the project (.pcb_sim) first to associate the model with the reference"
+    if m := re.match(r"^Não deu para abrir o projeto: (.+)$", s):
+        return f"Could not open project: {texto_erro(m.group(1))}"
+    if m := re.match(r"^mudou no disco, mas não deu para ler: (.+)$", s):
+        return f"changed on disk, but could not be read: {texto_erro(m.group(1))}"
+    if m := re.match(r"^(.+) já não existe \(foi movido ou apagado\?\)$", s):
+        return f"{m.group(1)} no longer exists (was it moved or deleted?)"
+    if m := re.match(r"^(\S+) parado: (.+)$", s):
+        razao = m.group(2)
+        if razao == "o botão de reset está premido (EN à massa).":
+            razao = "reset button is pressed (EN pulled to ground)."
+        elif razao == "sem tensão na alimentação.":
+            razao = "no supply voltage."
+        elif rm := re.match(r"^o EN \(([^)]+)\) está a ([0-9,]+ V) e só arranca acima de ([0-9,]+ V)\.$", razao):
+            razao = f"EN ({rm.group(1)}) is at {_num_en(rm.group(2))} and only boots above {_num_en(rm.group(3))}."
+        else:
+            razao = texto_mensagem(razao)
+        return f"{m.group(1)} stopped: {razao}"
     if m := re.match(r"^O (.+) não tem o pino (.+) no esquemático \(um pad só de fixação não se mede\)\.$", s):
         return f"{m.group(1)} has no pin {m.group(2)} in the schematic (mounting pads cannot be measured)."
     if m := re.match(r"^O pino (.+) não está ligado a nada no cobre\.$", s):
@@ -750,55 +899,6 @@ def energia(res: dict | None) -> dict | None:
             for n in novo["nos"]
         ]
     return novo
-
-
-def _osc_motivo(s: str) -> str:
-    if not s:
-        return s
-    exatas = {
-        "precisa do relógio por passos (não funciona com --tempo-real)": "requires stepped clock (does not work with --tempo-real)",
-        "sem placa": "no board",
-        "é a massa do MCU, a referência do osciloscópio": "is MCU ground (oscilloscope reference)",
-        "não liga a nenhuma peça com modelo SPICE": "not connected to any part with a SPICE model",
-    }
-    if s in exatas:
-        return exatas[s]
-    if s.startswith("só liga a peças sem modelo SPICE: "):
-        return "only connected to parts without a SPICE model: " + s.removeprefix("só liga a peças sem modelo SPICE: ")
-    return texto_erro(s)
-
-
-def osciloscopio(res: dict) -> dict:
-    """Traduz mensagens de estado e canais sem sinal devolvidas por `/osciloscopio`."""
-    if not _en() or not isinstance(res, dict):
-        return res
-    novo = {**res}
-    if isinstance(novo.get("canais"), list):
-        novo["canais"] = [
-            {**c, "fora": _osc_motivo(c["fora"])} if isinstance(c, dict) and c.get("fora") else c
-            for c in novo["canais"]
-        ]
-    if isinstance(novo.get("analogico"), dict):
-        an = {**novo["analogico"]}
-        if an.get("motivo"):
-            an["motivo"] = _osc_motivo(an["motivo"])
-        if an.get("erro"):
-            an["erro"] = texto_erro(an["erro"])
-        if isinstance(an.get("fora"), dict):
-            an["fora"] = {k: _osc_motivo(v) for k, v in an["fora"].items()}
-        novo["analogico"] = an
-    return novo
-
-
-def evento(tipo: str, dados: dict) -> dict:
-    """Traduz eventos SSE enviados para a janela quando o idioma é inglês."""
-    if not _en() or not isinstance(dados, dict):
-        return dados
-    if tipo == "periferico":
-        return periferico(dados)
-    if tipo == "serie" and "linha" in dados:
-        return {**dados, "linha": texto_mensagem(str(dados["linha"]))}
-    return dados
 
 
 def _osc_motivo(s: str) -> str:

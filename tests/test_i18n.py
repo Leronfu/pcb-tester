@@ -271,3 +271,47 @@ def test_traducao_mensagens_e_testes_em_ingles():
         "Other loads",
     ]
     assert en["avisos"][0] == "J1: the circuit draws 1200 mA and the supply only provides 1000 mA."
+
+    # `como` e `comparacao` nos resultados dos testes
+    assert traducao.texto_mensagem(
+        "R·I nas pistas entre o J1 e o U2 e na volta pela massa, com 51,0 mA com as saídas do MCU a 1; limite de 3 % dos 4,4 V."
+    ) == "I·R along traces between J1 and U2 plus ground return, at 51.0 mA with MCU outputs high; limit 3 % of 4.4 V."
+    assert traducao.texto_mensagem(
+        "IPC-2221 na via mais fina de cada net com as saídas do MCU a 1; os planos não contam."
+    ) == "IPC-2221 on the thinnest via of each net with MCU outputs high; copper planes excluded."
+    assert traducao.texto_mensagem(
+        "T = 25 °C + 47,0 mW × 340 °C/W + 3,2 °C das vizinhas = 44,2 °C, com todas as saídas ligadas (ficha R_1206)."
+    ) == "T = 25 °C + 47.0 mW × 340 °C/W + 3.2 °C from neighbors = 44.2 °C, with all outputs on (entry R_1206)."
+
+    r_comp = traducao.resultado_testes({
+        "provas": [],
+        "comparacao": {
+            "tipos": {"pior": "Pior", "resolvido": "Resolvido"},
+            "notas": ["O .pcb_sim também mudou: parte das diferenças pode vir daí e não da placa."],
+            "diferencas": [
+                {
+                    "tipo": "resolvido",
+                    "titulo": "Ligação em falta",
+                    "frase": "falhava, agora passa",
+                    "textos": ["Falta cobre na net GND: C5.2 não chega ao resto da net.", "verificou-se outra vez e já não há este problema."],
+                    "antes": {"titulo": "Ligação em falta", "motivo": "Falta cobre na net GND: C5.2 não chega ao resto da net.", "como": "", "falta": ""},
+                    "agora": None,
+                }
+            ],
+        },
+    })
+    assert r_comp["comparacao"]["tipos"] == {"pior": "Worse", "resolvido": "Fixed"}
+    assert "The .pcb_sim file also changed" in r_comp["comparacao"]["notas"][0]
+    dif = r_comp["comparacao"]["diferencas"][0]
+    assert dif["titulo"] == "Missing connection"
+    assert dif["frase"] == "failed, now passes"
+    assert dif["textos"][1] == "re-checked and this issue is gone."
+
+    # Cartões de periféricos e erros da janela/início/mcu_parado
+    assert traducao.texto_periferico("não funciona") == "does not work"
+    assert traducao.texto_periferico("premido · pino a 1") == "pressed · pin at 1"
+    assert traducao.texto_periferico("envia nada; recebe nada") == "sends nothing; receives nothing"
+    assert traducao.texto_erro("não há R99 na placa") == "there is no R99 on the board"
+    assert traducao.texto_erro("Escreve a altura em mm, só o número (ex.: 12,5).") == "Enter the height in mm, number only (e.g. 12.5)."
+    assert traducao.texto_erro("U1 parado: o botão de reset está premido (EN à massa).") == "U1 stopped: reset button is pressed (EN pulled to ground)."
+    assert traducao.texto_erro("U1 parado: o EN (EN) está a 0,50 V e só arranca acima de 2,48 V.") == "U1 stopped: EN (EN) is at 0.50 V and only boots above 2.48 V."
