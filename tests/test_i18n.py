@@ -318,3 +318,18 @@ def test_traducao_mensagens_e_testes_em_ingles():
     assert traducao.texto_mensagem(
         "Placa sem microcontrolador: simula-se só o circuito (botões, interruptores, relés, LEDs e alimentação), sem firmware."
     ) == "Board without a microcontroller: only the circuit is simulated (buttons, switches, relays, LEDs, and power), with no firmware."
+    assert traducao.texto_mensagem(
+        "A alimentação entra pelo J1, mas nenhum conector tem a massa da placa: sem ela não há caminho de retorno."
+    ) == "Power enters through J1, but no connector has board ground: without it there is no return path."
+    assert traducao.texto_mensagem(
+        "U2: o GPIO4 é do ADC2, que não funciona com o Wi-Fi ligado. Se o firmware usar Wi-Fi, passa para um pino do ADC1 (GPIO32, GPIO33)."
+    ) == "U2: GPIO4 is on ADC2, which does not work while Wi-Fi is active. If firmware uses Wi-Fi, move to an ADC1 pin (GPIO32, GPIO33)."
+    assert traducao.texto_mensagem(
+        "C1: condensador polarizado ao contrário, com 5,0 V inversos em repouso. Na placa real pode rebentar."
+    ) == "C1: polarized capacitor reversed, with 5.0 V reverse voltage at idle. May fail/burst on the real board."
+    assert traducao.texto_mensagem(
+        "U1: o GPIO34 não tem resistência de pull-up na placa, nem pull-up interno (é só de entrada): com o contacto aberto o pino fica solto e o firmware lê ruído."
+    ) == "U1: GPIO34 has no pull-up resistor on the board and no internal pull-up (input-only): when open, the pin floats and firmware reads noise."
+    assert traducao.texto_mensagem(
+        "U1: SDA no GPIO4 e SCL no GPIO5; o Wire usa 21/22 por omissão, por isso o firmware tem de chamar Wire.begin(4, 5)."
+    ) == "U1: SDA on GPIO4 and SCL on GPIO5; Wire defaults to 21/22, so firmware must call Wire.begin(4, 5)."

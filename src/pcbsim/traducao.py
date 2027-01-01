@@ -473,9 +473,9 @@ def texto_mensagem(msg: str) -> str:
         return f"Thin copper: net {m.group(1)} carries {_num_en(m.group(2))} through {_num_en(m.group(3))}"
 
     # LEDs, botões, relés, alimentações
-    if m := re.match(r"^(.+): (botão|botao|rele|relé|led) sem duas ligações; não entra na simulação\.$", s, re.I):
+    if m := re.match(r"^([^:]+): (\S+) sem duas ligações; não entra na simulação\.$", s, re.I):
         return f"{m.group(1)}: {m.group(2)} lacks two connections; excluded from simulation."
-    if m := re.match(r"^(.+): (botão|botao|rele|relé|led) sem duas ligações; não entra no circuito\.$", s, re.I):
+    if m := re.match(r"^([^:]+): (\S+) sem duas ligações; não entra no circuito\.$", s, re.I):
         return f"{m.group(1)}: {m.group(2)} lacks two connections; excluded from the circuit."
     if m := re.match(r"^(.+): LED com pinos por ligar\.$", s):
         return f"{m.group(1)}: LED has unconnected pins."
@@ -508,6 +508,141 @@ def texto_mensagem(msg: str) -> str:
         return f"EN on {m.group(1)} is floating and its entry does not specify behavior: assuming enabled."
     if m := re.match(r"^Tolerâncias: o (.+)$", s):
         return f"Tolerances: {_num_en(m.group(1))}"
+
+    # alimentacao.py
+    if m := re.match(r"^A alimentação entra pelo (.+), mas nenhum conector tem a massa da placa: sem ela não há caminho de retorno\.$", s):
+        return f"Power enters through {m.group(1)}, but no connector has board ground: without it there is no return path."
+    if m := re.match(r"^O (\S+) traz (\S+), um nome que não diz a tensão: suponho ([0-9,]+ V) \((.+)\)\. Se não é esta, muda-a na fonte\.$", s):
+        return f"{m.group(1)} brings {m.group(2)}, whose name does not indicate voltage: assuming {_num_en(m.group(3))} ({m.group(4)}). If different, change it on the supply."
+    if m := re.match(r"^O (\S+) dá tensão a (\S+) e é comandado por (.+), que não se simula: suponho-o ligado\.$", s):
+        return f"{m.group(1)} supplies {m.group(2)} and is controlled by {m.group(3)}, which is not simulated: assuming enabled."
+    if m := re.match(r"^A tensão que o (\S+) dá em (\S+) depende do (.+), que não se simula: suponho ([0-9,]+ V)\.$", s):
+        return f"The voltage {m.group(1)} outputs on {m.group(2)} depends on {m.group(3)}, which is not simulated: assuming {_num_en(m.group(4))}."
+    if m := re.match(r"^O (\S+) está em série na alimentação \((\S+) e (\S+)\): (.+)\. Abre-se e fecha-se na janela\.$", s):
+        return f"{m.group(1)} is in series on the power rail ({m.group(2)} and {m.group(3)}): {m.group(4)}. Can be toggled in the window."
+    if m := re.match(r"^O (\S+) só recebe tensão com (.+): a placa começa desligada\.$", s):
+        return f"{m.group(1)} only receives power with {m.group(2)}: the board starts unpowered."
+    if m := re.match(r"^O (\S+) só dá tensão a (\S+) com (.+): começa desligado\.$", s):
+        return f"{m.group(1)} only supplies {m.group(2)} with {m.group(3)}: starts off."
+    if m := re.match(r"^O (\S+) nunca conduz \((.+)\): a alimentação de (\S+) passa só pelo díodo interno dele, que lhe tira cerca de ([0-9,]+ V) e aquece com a corrente\.$", s):
+        return f"{m.group(1)} never conducts ({m.group(2)}): power to {m.group(3)} passes only through its body diode, dropping about {_num_en(m.group(4))} and heating up."
+    if m := re.match(r"^O EN do (\S+) fica a ([0-9,]+ V) \(([^)]+)\): a datasheet só garante que liga acima de ([0-9,]+ V)\.$", s):
+        return f"EN on {m.group(1)} is at {_num_en(m.group(2))} ({m.group(3)}): the datasheet only guarantees turn-on above {_num_en(m.group(4))}."
+
+    # board.py
+    if m := re.match(r"^(\S+) é um (.+): o pcbsim corre firmware do (.+)\. O cobre e o circuito são verificados, mas o firmware não corre\.$", s):
+        sup = (
+            m.group(3)
+            .replace("ESP32 clássico", "classic ESP32")
+            .replace(", do ESP32-S3", ", ESP32-S3")
+            .replace(" e dos STM32 ", ", and STM32 ")
+            .replace("um núcleo", "single core")
+            .replace(" e ", " and ")
+        )
+        return f"{m.group(1)} is a {m.group(2)}: pcbsim runs firmware for {sup}. Copper and circuit are checked, but firmware will not run."
+    if m := re.match(r"^(.+) usa\(m\) o (\S+), que no (.+) só funciona como entrada\.$", s):
+        return f"{m.group(1)} uses {m.group(2)}, which is input-only on {m.group(3)}."
+    if m := re.match(r"^(\S+) \((.+)\) é um pino de strapping do (.+); confirma que este circuito não muda o modo de arranque\.$", s):
+        return f"{m.group(1)} ({m.group(2)}) is a strapping pin on {m.group(3)}; verify this circuit does not alter the boot mode."
+    if m := re.match(r"^([^:]+): o (\S+) não tem resistência de (\S+) na placa, nem (\S+) interno \(é só de entrada\): com o contacto aberto o pino fica solto e o firmware lê ruído\.$", s):
+        return f"{m.group(1)}: {m.group(2)} has no {m.group(3)} resistor on the board and no internal {m.group(4)} (input-only): when open, the pin floats and firmware reads noise."
+    if m := re.match(r"^([^:]+): o (\S+) não tem resistência de (\S+) na placa; o firmware tem de ligar o (\S+) interno\.$", s):
+        return f"{m.group(1)}: {m.group(2)} has no {m.group(3)} resistor on the board; firmware must enable the internal {m.group(4)}."
+
+    # cli.py
+    if m := re.match(r"^Há um cristal no PF0 \(OSC_IN\) do (\S+) mas o valor dele não diz a frequência: a simulação supõe 8 MHz\. Se for outra, os tempos e as portas série do firmware saem errados\. Escreve-a no valor \(ex\.: 8MHz\)\.$", s):
+        return f"There is a crystal on PF0 (OSC_IN) of {m.group(1)} without a frequency in its value: assuming 8 MHz. If different, firmware timing and serial ports will be wrong. Write it in the value (e.g. 8MHz)."
+    if m := re.match(r'^O (\S+) não indica a PCB; usei (\S+), que está ao lado do esquemático\. Acrescenta pcb = "([^"]+)" em \[placa\] para não depender disto\.$', s):
+        return f'{m.group(1)} does not specify the PCB; using {m.group(2)} found next to the schematic. Add pcb = "{m.group(3)}" under [placa] to make it explicit.'
+
+    # dc.py
+    if m := re.match(r"^Sobretensão: o (\S+) do (\S+) fica a ([0-9,]+ V) com o pino em entrada(.*) \(net ([^:]+): (.+)\), acima do máximo de um pino \(([0-9,]+ V)\); (.+)$", s):
+        return f"Overvoltage: {m.group(1)} on {m.group(2)} reaches {_num_en(m.group(3))} as input{m.group(4)} (net {m.group(5)}: {m.group(6)}), above pin max ({_num_en(m.group(7))}); {m.group(8)}"
+    if m := re.match(r"^([^:]+): a fonte de ([0-9.,]+ V) fica de fora da solução DC: os rails impõem ([0-9.,]+ V) entre (\S+) e (\S+)\.$", s):
+        return f"{m.group(1)}: the {_num_en(m.group(2))} source is excluded from the DC solution: rails impose {_num_en(m.group(3))} between {m.group(4)} and {m.group(5)}."
+
+    # eletrico.py
+    if m := re.match(r"^([^:]+): fonte de ([^;]+) na net (\S+); o pcbsim só simula tensões positivas e não a usa\.$", s):
+        return f"{m.group(1)}: {_num_en(m.group(2))} supply on net {m.group(3)}; pcbsim only simulates positive voltages and ignores it."
+    if m := re.match(r"^(\S+) dá ([^ ]+ V) na net (.+): polaridade invertida\. As peças ligadas ficam com tensão inversa; a simulação trata a net como se estivesse a 0 V\.$", s):
+        return f"{m.group(1)} supplies {_num_en(m.group(2))} on net {m.group(3)}: reversed polarity. Connected parts see reverse voltage; simulation treats the net as 0 V."
+    if m := re.match(r"^(\S+) a ([^:]+): o pino (\S+) ([0-9,]+ (?:mA|A)), acima do máximo do ([^ (]+) \(([0-9,]+ (?:mA|A))\)\.$", s):
+        return f"{m.group(1)} at {m.group(2)}: pin {m.group(3)} {_num_en(m.group(4))}, above {m.group(5)} maximum ({_num_en(m.group(6))})."
+    if m := re.match(r"^(\S+) a ([^:]+): o pino (\S+) ([0-9,]+ (?:mA|A)), acima do recomendado \(([0-9,]+ (?:mA|A))\)\.$", s):
+        return f"{m.group(1)} at {m.group(2)}: pin {m.group(3)} {_num_en(m.group(4))}, above recommended ({_num_en(m.group(5))})."
+    if m := re.match(r"^([^:]+): comandado pelo (\S+) \(([^)]*)\), que não tem ficha na biblioteca\. Supõe-se que liga com o (\S+) a ([^;]+); não se verifica se a tensão e a corrente chegam\.$", s):
+        return f"{m.group(1)}: driven by {m.group(2)} ({m.group(3)}), which has no library entry. Assumed to turn on with {m.group(4)} at {m.group(5)}; voltage and current are not verified."
+    if m := re.match(r"^(\S+) \(([^)]*)\): o valor não diz a tensão da bobina\. Suponho um relé de ([^,]+), pela alimentação dele, com uma bobina de ([^.]+)\.$", s):
+        return f"{m.group(1)} ({m.group(2)}): value does not state coil voltage. Assuming a {_num_en(m.group(3))} relay from its supply, with a {_num_en(m.group(4))} coil."
+    if m := re.match(r"^(\S+) funciona com valores típicos, mas pode não (\S+) com peças no limite da datasheet \((.+)\)\.$", s):
+        return f"{m.group(1)} works with typical values, but may fail to switch at datasheet limits ({m.group(3)})."
+    if m := re.match(r"^(\S+) não (\S+) enquanto faltar a tensão em (.+)\.$", s):
+        return f"{m.group(1)} will not operate while voltage is missing on {m.group(3)}."
+    if m := re.match(r"^([^:]+): (.+) que nunca (?:fecha|acende): na ligação dele, (.+) não .+ \(DNP\)\.$", s):
+        return f"{m.group(1)}: {m.group(2)} never activates: {m.group(3)} is not populated (DNP)."
+    if m := re.match(r"^([^:]+): a saída nunca (.+), qualquer que seja o nível do (\S+)\. Confirma a ligação do transístor à (.+) e à porta ou base\.$", s):
+        return f"{m.group(1)}: output never activates regardless of {m.group(3)}. Check the transistor connections to power/ground and gate/base."
+    if m := re.match(r"^([^:]+): a saída fica sempre a conduzir, qualquer que seja o nível do (\S+)\.$", s):
+        return f"{m.group(1)}: output stays always conducting regardless of {m.group(2)}."
+    if m := re.match(r"^([^:]+): a saída conduz com o (\S+) solto; a carga liga-se logo que a placa arranca, antes do firmware, e com o chip em reset\. Se não é de propósito, falta uma resistência que mantenha o transístor cortado\.$", s):
+        return f"{m.group(1)}: output conducts with {m.group(2)} floating; the load turns on at power-up before firmware runs and during reset. If unintended, add a resistor to keep the transistor off."
+
+    # monitores.py e precarga.py
+    if m := re.match(r"^([^:]+): o NeoSim só o simula com um ESP32; o firmware não o vai encontrar no I2C\.$", s):
+        return f"{m.group(1)}: NeoSim only simulates this with an ESP32; firmware will not find it on I2C."
+    if m := re.match(r"^([^:]+): o (\S+) \((\S+)\) não tem pull-up na placa\. O I2C só funciona com os pull-ups internos do ESP32, que são fracos\.$", s):
+        return f"{m.group(1)}: {m.group(2)} ({m.group(3)}) has no pull-up on the board. I2C only works using the weak internal ESP32 pull-ups."
+    if m := re.match(r"^([^:]+): o ALERT vai ao (\S+), mas o NeoSim não mexe nesse pino\. O firmware vê os alertas só ao ler o registo Mask/Enable\.$", s):
+        return f"{m.group(1)}: ALERT goes to {m.group(2)}, which NeoSim does not drive. Firmware sees alerts only by reading the Mask/Enable register."
+    if m := re.match(r"^([^:]+): (.+)\. O firmware não o vai encontrar no I2C\.$", s):
+        return f"{m.group(1)}: {m.group(2)}. Firmware will not find it on I2C."
+    if m := re.match(r"^([^:]+): não encontrei a resistência de pré-carga na placa; uso 2 kΩ \(põe r_pre_ohm\)\.$", s):
+        return f"{m.group(1)}: pre-charge resistor not found on the board; using 2 kΩ (set r_pre_ohm)."
+    if m := re.match(r"^([^:]+): falta (saida_\S+) \(o pino low-side que comanda o (.+)\)\.$", s):
+        return f"{m.group(1)}: missing {m.group(2)} (low-side pin driving {m.group(3)})."
+    if m := re.match(r"^([^:]+): mensagens CAN mal escritas, que não se enviam: ([^.]+)\. Esperava (.+)\.$", s):
+        return f'{m.group(1)}: malformed CAN messages (not sent): {m.group(2)}. Expected ID#data@ms in hex with period in ms (e.g. "100#01@50"; 29-bit IDs start with x).'
+
+    # projeto_sim.py
+    if m := re.match(r"^([^:]+): o divisor da placa não chega a 1 com 3,3 V; suponho que o sinal de fora é de ([^,]+), como a alimentação \(muda-se com tensao_v nos parâmetros\)\.$", s):
+        return f"{m.group(1)}: board divider does not reach logic 1 at 3.3 V; assuming external signal is {_num_en(m.group(2))} like the supply (override with tensao_v)."
+    if m := re.match(r"^Biblioteca de periféricos: (.+)$", s):
+        return f"Peripherals library: {m.group(1)}"
+    if m := re.match(r"^([^:]+): o pino (\S+) não existe na placa; a (.+) não fica ligada\.$", s):
+        return f"{m.group(1)}: pin {m.group(2)} does not exist on the board; {m.group(3)} is not connected."
+    if m := re.match(r"^([^:]+): ([^;]+); o (.+) não vai mudar\.$", s):
+        return f"{m.group(1)}: {m.group(2)}; {m.group(3)} will not change."
+    if m := re.match(r"^([^:]+): escolheste o (\S+), mas na placa o pino (\S+) liga (.+)\. A simulação usa o (\S+)\.$", s):
+        return f"{m.group(1)}: you selected {m.group(2)}, but on the board pin {m.group(3)} connects {m.group(4)}. Simulation uses {m.group(5)}."
+    if m := re.match(r"^([^:]+): o ADC do (.+) ainda não chega ao firmware no Renode \(só os do STM32F4 e do STM32G4\); a tensão entra no circuito e no osciloscópio, mas o analogRead não a lê\.$", s):
+        return f"{m.group(1)}: {m.group(2)} ADC is not yet wired to firmware in Renode (only STM32F4 and STM32G4); voltage appears in the circuit and oscilloscope, but analogRead will not read it."
+    if m := re.match(r"^([^:]+): o (\S+) não tem ADC no ([^;(]+)(?: \(([^)]+)\))?; o analogRead não vai ler esta tensão\.$", s):
+        extra = f" ({m.group(4)})" if m.group(4) else ""
+        return f"{m.group(1)}: {m.group(2)} has no ADC on {m.group(3).strip()}{extra}; analogRead will not read this voltage."
+    if m := re.match(r"^([^:]+): o (\S+) é do ADC2, que não funciona com o Wi-Fi ligado\. Se o firmware usar Wi-Fi, passa para um pino do ADC1 \((.+)\)\.$", s):
+        return f"{m.group(1)}: {m.group(2)} is on ADC2, which does not work while Wi-Fi is active. If firmware uses Wi-Fi, move to an ADC1 pin ({m.group(3)})."
+    if m := re.match(r"^([^:]+): não há nenhuma ficha de periférico (.+) \(pcbsim perifericos mostra o catálogo\); (.+)\.$", s):
+        return f"{m.group(1)}: no peripheral entry {m.group(2)} (run pcbsim perifericos to list catalog); {m.group(3)}."
+    if m := re.match(r"^([^:]+): a ficha (.+) é do tipo (\S+), não (\S+); uso o tipo (\S+) sem a ficha\.$", s):
+        return f"{m.group(1)}: entry {m.group(2)} is of type {m.group(3)}, not {m.group(4)}; using type {m.group(5)} without the entry."
+    if m := re.match(r"^([^:]+): o endereço I2C (0x[0-9A-Fa-f]+) não é válido\.$", s):
+        return f"{m.group(1)}: I2C address {m.group(2)} is invalid."
+    if m := re.match(r"^([^:]+): o (\S+) \(([^)]+)\) não tem pull-up na placa; confirma que o módulo ligado o tem\.$", s):
+        return f"{m.group(1)}: {m.group(2)} ({m.group(3)}) has no pull-up on the board; verify the connected module has one."
+    if m := re.match(r"^([^:]+): SDA no (\S+) e SCL no (\S+); o Wire usa 21/22 por omissão, por isso o firmware tem de chamar Wire\.begin\((\d+), (\d+)\)\.$", s):
+        return f"{m.group(1)}: SDA on {m.group(2)} and SCL on {m.group(3)}; Wire defaults to 21/22, so firmware must call Wire.begin({m.group(4)}, {m.group(5)})."
+
+    # simbolo.py e condensadores.py
+    if m := re.match(r"^(.+): na ficha (\S+) há valores que não vêm da datasheet; suponho (.+)\.$", s):
+        return f"{m.group(1)}: entry {m.group(2)} has assumed values not from the datasheet; assuming {_num_en(m.group(3))}."
+    if m := re.match(r"^Reconhecidas pelo símbolo do KiCad, com os valores típicos da família: (.+)\.$", s):
+        return f"Recognized from KiCad symbol using typical family values: {_num_en(m.group(1))}."
+    if m := re.match(r"^(\S+): condensador polarizado ao contrário, com ([0-9,]+ V) inversos(.*)\. Na placa real pode rebentar\.$", s):
+        return f"{m.group(1)}: polarized capacitor reversed, with {_num_en(m.group(2))} reverse voltage{_quando_en(m.group(3))}. May fail/burst on the real board."
+    if m := re.match(r"^(.+), acima da tensão nominal dele \(([0-9,]+ V), ([^)]+)\)\. Na placa real pode entrar em curto\.$", s):
+        return f"{_num_en(m.group(1))}, above its voltage rating ({_num_en(m.group(2))}, {m.group(3)}). May short on the real board."
+    if m := re.match(r"^(.+), a mais de (\d+ %) da tensão nominal \(([0-9,]+ V), ([^)]+)\): sobra pouca folga para picos\.$", s):
+        return f"{_num_en(m.group(1))}, over {m.group(2)} of its voltage rating ({_num_en(m.group(3))}, {m.group(4)}): little margin left for transients."
 
     return msg
 
