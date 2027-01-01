@@ -103,6 +103,7 @@ _TITULOS_EXATOS = {
     "Cobre sem net junto ao TS": "Unassigned copper near TS",
     "Entre polos do TS": "Between TS poles",
     "Marcação na serigrafia": "Silkscreen markings",
+    "Tensão dos rails": "Rail voltages",
 }
 
 _DIALOGOS = {
@@ -120,6 +121,12 @@ _PADROES_TITULO = (
     (re.compile(r"^Limite do (.+)$"), r"Limit for \1"),
     (re.compile(r"^Descarga no (.+)$"), r"ESD on \1"),
     (re.compile(r"^(.+) sobre a barreira$"), r"\1 across the barrier"),
+    (re.compile(r"^(.+) na alimentação \((.+)\)$"), r"\1 supply (\2)"),
+    (re.compile(r"^(.+) na entrada \((.+)\)$"), r"\1 input (\2)"),
+    (re.compile(r"^(.+) entre terminais$"), r"\1 across terminals"),
+    (re.compile(r"^(.+), díodo$"), r"\1, diode"),
+    (re.compile(r"^Fonte (.+)$"), r"Supply \1"),
+    (re.compile(r"^Saída do (.+)$"), r"\1 output"),
 )
 
 
@@ -192,6 +199,17 @@ def texto_mensagem(msg: str) -> str:
     # J1.2 (GROVE_5V): não tem TVS nem outra proteção contra descargas (nem condensador à massa).
     if m := re.match(r"^(.+): não tem TVS nem outra proteção contra descargas \(nem condensador à massa\)\.$", s):
         return f"{m.group(1)}: no TVS or other ESD protection (no capacitor to ground)."
+
+    # J1.2 (GROVE_5V), ...: não têm TVS nem outra proteção contra descargas, e chegam até 30,00 A ao CI (os 2 kV HBM são 1,33 A).
+    if m := re.match(r"^(.+): não (?:têm|tem) TVS nem outra proteção contra descargas, e chegam até ([0-9,]+ A) ao CI \(os 2 kV HBM são ([0-9,]+ A)\)\.$", s):
+        return f"{m.group(1)}: no TVS or other ESD protection; up to {_num_en(m.group(2))} reaches the IC (2 kV HBM is {_num_en(m.group(3))})."
+
+    # NRF_SCK (B.Cu) sai de cima do plano GND e anda 4,5 mm sem nenhum por baixo( (e mais N sítio(s)))?.
+    if m := re.match(
+        r"^(\S+) \(([^)]+)\) sai de cima do plano (\S+) e anda ([0-9,]+) mm sem nenhum por baixo( \(e mais \d+ sítios?\))?\.$",
+        s,
+    ):
+        return f"{m.group(1)} ({m.group(2)}) leaves the {m.group(3)} reference plane for {_num_en(m.group(4))} mm{_mais_sitios(m.group(5))}."
 
     # NRF_MISO (F.Cu) cruza um corte no plano GND: a corrente de retorno anda mais [de ]15,0 mm para dar a volta( (e mais N sítio(s)))?.
     if m := re.match(
@@ -267,9 +285,50 @@ def texto_mensagem(msg: str) -> str:
         "espera que acabem.": "wait for them to finish.",
         "experimenta na placa real.": "test on the physical board.",
         "confirma-os no KiCad.": "verify them in KiCad.",
+        "IEC 61000-4-2, 8 kV por contacto: 30 A de pico em 0,8 ns. Se o conector fica dentro da caixa e ninguém lhe toca, não conta.": "IEC 61000-4-2, 8 kV contact: 30 A peak in 0.8 ns. Does not apply if the connector is enclosed and inaccessible.",
+        "cada pista rápida seguida de 0,25 em 0,25 mm sobre a camada de cobre ao lado; volta = caminho mais curto pelo plano menos a distância direta. Assinala-se a partir de 5 mm de volta ou 2 mm sem plano (supostos).": "each high-speed trace sampled every 0.25 mm against the adjacent copper layer; detour = shortest path on the plane minus direct distance. Flagged above 5 mm detour or 2 mm without a plane (assumed thresholds).",
+        "corre o DRC do KiCad. Se a placa tem alta tensão e as nets não o dizem (TS_POS, HV-), escreve-as em ts = [...] no [isolamento] do .pcb_sim.": "run KiCad DRC. If the board has high voltage not indicated by net names (TS_POS, HV-), list them in ts = [...] under [isolamento] in .pcb_sim.",
+        "escreve-a no valor (10uF 25V), num campo Voltage, ou põe o número do fabricante em MPN.": "specify it in the value (10uF 25V), a Voltage field, or set the manufacturer part number in MPN.",
+        "corre a simulação com o circuito no tempo e mede-as com o osciloscópio.": "run the time-domain circuit simulation and measure with the oscilloscope.",
+        "guarda uma ficha [[termico]] com o θJA da datasheet.": "add a [[termico]] entry with the datasheet θJA.",
+        "ensaia a placa montada na caixa.": "test the board assembled in its enclosure.",
+        "O firmware não correu neste teste: não se sabe se faz o que devia na placa.": "Firmware did not run in this test: its behavior on the board was not checked.",
+        "escreve um cenarios.toml com o que se espera (docs/cenarios.md) e corre `pcbsim testar-placa --cenarios`.": "write a cenarios.toml with expected behavior (docs/cenarios.md) and run `pcbsim testar-placa --cenarios`.",
+        "corre a simulação, ou escreve um cenário.": "run the simulation, or write a scenario.",
+        "dá-lhes um modelo SPICE na ficha ([peca.spice]).": "add a SPICE model in the part entry ([peca.spice]).",
+        "Cada net do esquemático está ligada no cobre, sem curtos entre nets.": "Every schematic net is connected in copper with no shorts between nets.",
+        "solução DC com os rails da placa.": "DC solution with board power rails.",
+        "tensão de cada rail sem carga, das fontes do .pcb_sim e dos reguladores.": "no-load voltage of each rail from .pcb_sim supplies and regulators.",
+        "tensão da fonte ou do regulador sem carga contra o máximo absoluto da ficha.": "no-load supply or regulator voltage against the part absolute maximum.",
+        "maior tensão da solução DC em repouso, entre todos os estados das saídas, dos botões e das entradas; os picos ao ligar não contam.": "highest steady-state DC voltage across all output, button, and input states; turn-on transients excluded.",
+        "maior corrente da solução DC com a alimentação toda ligada, entre todos os estados das saídas e dos botões; máximo da ficha.": "highest DC current with all power on across all output and button states; part maximum.",
+        "maior corrente da solução DC em repouso, entre todos os estados das saídas e dos botões; máximo da ficha.": "highest steady-state DC current across all output and button states; part maximum.",
+        "soma dos consumos com todas as saídas ligadas (valores típicos das fichas).": "sum of loads with all outputs on (typical datasheet values).",
+        "soma dos consumos do rail com todas as saídas ligadas (valores típicos das fichas).": "sum of rail loads with all outputs on (typical datasheet values).",
     }
     if s in _exatas:
         return _exatas[s]
+
+    if m := re.match(r"^ilhas de cobre da \.kicad_pcb contra as (\d+) nets do esquemático\.$", s):
+        return f"copper islands from .kicad_pcb compared against the {m.group(1)} schematic nets."
+    if m := re.match(r"^o (\S+) recebe menos ([0-9,]+ (?:mV|V)) do que o (\S+) dá\.$", s):
+        return f"{m.group(1)} receives {_num_en(m.group(2))} less than {m.group(3)} supplies."
+    if m := re.match(r"^das (\d+) nets com corrente, a que mais aquece é a (\S+): ([0-9,]+ °C) com ([0-9,]+ (?:mA|A))\.$", s):
+        return f"of {m.group(1)} nets carrying current, the warmest is {m.group(2)}: {_num_en(m.group(3))} at {_num_en(m.group(4))}."
+    if m := re.match(r"^([0-9,]+ (?:mV|V|mA|A)), com máximo de ([0-9,]+ (?:mV|V|mA|A))\.$", s):
+        return f"{_num_en(m.group(1))}, max {_num_en(m.group(2))}."
+    if m := re.match(r"^([0-9,]+ V), com nominal de ([0-9,]+ V) \(no campo (.+)\)\.$", s):
+        return f"{_num_en(m.group(1))}, rated {_num_en(m.group(2))} ({m.group(3)} field)."
+    if m := re.match(r"^a placa pede até ([0-9,]+ (?:mA|A)) e a fonte dá ([0-9,]+ (?:mA|A))\.(.*)$", s):
+        resto = m.group(3).replace(" Falta o consumo de ", " Missing draw for ").replace(", que o modelo não tem.", " (not modeled).")
+        return f"board draws up to {_num_en(m.group(1))}, supply provides {_num_en(m.group(2))}.{resto}"
+    if m := re.match(r"^até ([0-9,]+ (?:mA|A)), com máximo de ([0-9,]+ (?:mA|A))\.(.*)$", s):
+        resto = m.group(3).replace(" Falta o consumo de ", " Missing draw for ").replace(", que o modelo não tem.", " (not modeled).")
+        return f"up to {_num_en(m.group(1))}, max {_num_en(m.group(2))}.{resto}"
+    if m := re.match(r"^chega a ([0-9,]+) °C, com máximo de ([0-9,]+) °C\.$", s):
+        return f"reaches {_num_en(m.group(1))} °C, max {_num_en(m.group(2))} °C."
+    if m := re.match(r"^acende sempre que a placa tem energia \(([0-9,]+ (?:mA|A))\)\.$", s):
+        return f"always on whenever the board is powered ({_num_en(m.group(1))})."
 
     if m := re.match(r"^Não se sabe a tensão: (.+)\.$", s):
         return f"Voltage unknown: {m.group(1)}."
