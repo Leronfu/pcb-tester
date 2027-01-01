@@ -690,3 +690,52 @@ def energia(res: dict | None) -> dict | None:
     if isinstance(res.get("avisos"), list):
         return {**res, "avisos": [texto_mensagem(a) for a in res["avisos"]]}
     return res
+
+
+def _osc_motivo(s: str) -> str:
+    if not s:
+        return s
+    exatas = {
+        "precisa do relógio por passos (não funciona com --tempo-real)": "requires stepped clock (does not work with --tempo-real)",
+        "sem placa": "no board",
+        "é a massa do MCU, a referência do osciloscópio": "is MCU ground (oscilloscope reference)",
+        "não liga a nenhuma peça com modelo SPICE": "not connected to any part with a SPICE model",
+    }
+    if s in exatas:
+        return exatas[s]
+    if s.startswith("só liga a peças sem modelo SPICE: "):
+        return "only connected to parts without a SPICE model: " + s.removeprefix("só liga a peças sem modelo SPICE: ")
+    return texto_erro(s)
+
+
+def osciloscopio(res: dict) -> dict:
+    """Traduz mensagens de estado e canais sem sinal devolvidas por `/osciloscopio`."""
+    if not _en() or not isinstance(res, dict):
+        return res
+    novo = {**res}
+    if isinstance(novo.get("canais"), list):
+        novo["canais"] = [
+            {**c, "fora": _osc_motivo(c["fora"])} if isinstance(c, dict) and c.get("fora") else c
+            for c in novo["canais"]
+        ]
+    if isinstance(novo.get("analogico"), dict):
+        an = {**novo["analogico"]}
+        if an.get("motivo"):
+            an["motivo"] = _osc_motivo(an["motivo"])
+        if an.get("erro"):
+            an["erro"] = texto_erro(an["erro"])
+        if isinstance(an.get("fora"), dict):
+            an["fora"] = {k: _osc_motivo(v) for k, v in an["fora"].items()}
+        novo["analogico"] = an
+    return novo
+
+
+def evento(tipo: str, dados: dict) -> dict:
+    """Traduz eventos SSE enviados para a janela quando o idioma é inglês."""
+    if not _en() or not isinstance(dados, dict):
+        return dados
+    if tipo == "periferico":
+        return periferico(dados)
+    if tipo == "serie" and "linha" in dados:
+        return {**dados, "linha": texto_mensagem(str(dados["linha"]))}
+    return dados

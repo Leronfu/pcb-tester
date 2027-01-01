@@ -243,3 +243,14 @@ def test_traducao_mensagens_e_testes_em_ingles():
     assert traducao.texto_mensagem(
         "R1: LED com pinos por ligar."
     ) == "R1: LED has unconnected pins."
+
+    assert traducao.evento("serie", {"linha": "Falta cobre na net GND: C5.2 não chega ao resto da net."})["linha"] == (
+        "Missing copper on net GND: C5.2 not connected to the rest of the net."
+    )
+    osc = traducao.osciloscopio({
+        "canais": [{"fora": "não liga a nenhuma peça com modelo SPICE"}],
+        "analogico": {"motivo": "precisa do relógio por passos (não funciona com --tempo-real)", "fora": {"CAN_H": "só liga a peças sem modelo SPICE: U1"}},
+    })
+    assert osc["canais"][0]["fora"] == "not connected to any part with a SPICE model"
+    assert osc["analogico"]["motivo"] == "requires stepped clock (does not work with --tempo-real)"
+    assert osc["analogico"]["fora"]["CAN_H"] == "only connected to parts without a SPICE model: U1"

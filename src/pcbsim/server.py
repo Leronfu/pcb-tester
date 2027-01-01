@@ -79,7 +79,7 @@ def serve(sim, host: str = "127.0.0.1", port: int = 0, editor=None) -> Threading
     enviados = [0]  # eventos já enviados: a janela sabe quais já estão no /estado que leu
 
     def broadcast(ev: Evento) -> None:
-        dados = traducao.periferico(ev.dados) if ev.tipo == "periferico" else ev.dados
+        dados = traducao.evento(ev.tipo, ev.dados)
         with lock:
             enviados[0] += 1
             msg = json.dumps({"n": enviados[0], "t": ev.t, "tipo": ev.tipo, "dados": dados}, ensure_ascii=False)
@@ -272,9 +272,9 @@ def serve(sim, host: str = "127.0.0.1", port: int = 0, editor=None) -> Threading
                 atual = ctx.atual()
                 osc = getattr(atual, "osc", None)
                 if osc is None:
-                    self._json(404, {"erro": "sem simulação"})
+                    self._json(404, {"erro": traducao.texto_erro("sem simulação")})
                     return
-                self._json(200, osciloscopio.pedido(atual, body))
+                self._json(200, traducao.osciloscopio(osciloscopio.pedido(atual, body)))
             elif path == "/cobre":
                 atual = ctx.atual()
                 r = atual.cobre(bool(body.get("tudo"))) if getattr(atual, "ambiente", None) is not None else None
