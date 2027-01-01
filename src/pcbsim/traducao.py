@@ -683,13 +683,46 @@ def medida(m: dict) -> dict:
     return m
 
 
+def _energia_nome(s: str) -> str:
+    if not s:
+        return s
+    if s == "Outros consumos":
+        return "Other loads"
+    if m := re.match(r"^Outras (\d+) peças$", s):
+        return f"{m.group(1)} other parts"
+    if m := re.match(r"^(.+), (.+) e mais (\d+)$", s):
+        return f"{m.group(1)}, {m.group(2)} and {m.group(3)} more"
+    if m := re.match(r"^(\S+) e (\S+)$", s):
+        return f"{m.group(1)} and {m.group(2)}"
+    return s
+
+
+def _energia_aviso(s: str) -> str:
+    if m := re.match(r"^([^:]+): o circuito pede (\d+ mA) e a fonte só dá (\d+ mA)\.$", s):
+        return f"{m.group(1)}: the circuit draws {m.group(2)} and the supply only provides {m.group(3)}."
+    if m := re.match(r"^([^:]+): (\d+ mA) na saída, acima do máximo do regulador \((\d+ mA)\)\.$", s):
+        return f"{m.group(1)}: {m.group(2)} output, above regulator maximum ({m.group(3)})."
+    if m := re.match(r"^([^:]+): só tem ([0-9,]+ V) na entrada; a saída cai para ([0-9,]+ V)(.*)$", s):
+        resto = _num_en(m.group(4)).replace("precisa de ", "needs ")
+        return f"{m.group(1)}: only {_num_en(m.group(2))} at input; output drops to {_num_en(m.group(3))}{resto}"
+    if m := re.match(r"^(.+) com ([0-9,]+ V), abaixo do mínimo \(([0-9,]+ V)\): o chip reinicia \(brownout\)\.(.*)$", s):
+        return f"{m.group(1)} at {_num_en(m.group(2))}, below minimum ({_num_en(m.group(3))}): chip resets (brownout).{m.group(4)}"
+    return texto_mensagem(s)
+
+
 def energia(res: dict | None) -> dict | None:
-    """Traduz os avisos devolvidos por `/energia` quando o idioma é inglês."""
+    """Traduz os nós e avisos devolvidos por `/energia` quando o idioma é inglês."""
     if not _en() or not isinstance(res, dict):
         return res
-    if isinstance(res.get("avisos"), list):
-        return {**res, "avisos": [texto_mensagem(a) for a in res["avisos"]]}
-    return res
+    novo = {**res}
+    if isinstance(novo.get("avisos"), list):
+        novo["avisos"] = [_energia_aviso(a) for a in novo["avisos"]]
+    if isinstance(novo.get("nos"), list):
+        novo["nos"] = [
+            {**n, "nome": _energia_nome(n.get("nome", ""))} if isinstance(n, dict) else n
+            for n in novo["nos"]
+        ]
+    return novo
 
 
 def _osc_motivo(s: str) -> str:

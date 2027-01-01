@@ -254,3 +254,20 @@ def test_traducao_mensagens_e_testes_em_ingles():
     assert osc["canais"][0]["fora"] == "not connected to any part with a SPICE model"
     assert osc["analogico"]["motivo"] == "requires stepped clock (does not work with --tempo-real)"
     assert osc["analogico"]["fora"]["CAN_H"] == "only connected to parts without a SPICE model: U1"
+
+    en = traducao.energia({
+        "nos": [
+            {"nome": "K3 e Q4"},
+            {"nome": "R1, D2 e mais 3"},
+            {"nome": "Outras 5 peças"},
+            {"nome": "Outros consumos"},
+        ],
+        "avisos": ["J1: o circuito pede 1200 mA e a fonte só dá 1000 mA."],
+    })
+    assert [n["nome"] for n in en["nos"]] == [
+        "K3 and Q4",
+        "R1, D2 and 3 more",
+        "5 other parts",
+        "Other loads",
+    ]
+    assert en["avisos"][0] == "J1: the circuit draws 1200 mA and the supply only provides 1000 mA."
