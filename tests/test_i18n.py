@@ -388,3 +388,56 @@ def test_traducao_mensagens_e_testes_em_ingles():
         "This result was not saved for later comparison: Permission denied.",
     ]
     assert r_comp2["cenarios"]["erro"] == "no board"
+
+    # Erros do cobre (cobre.py)
+    assert traducao.texto_mensagem("Curto-circuito entre VCC e GND.") == "Short circuit between VCC and GND."
+    assert traducao.texto_mensagem(
+        "R1 está no esquemático mas não na PCB (não se monta)."
+    ) == "R1 is in the schematic but missing from the PCB (DNP)."
+    assert traducao.texto_mensagem(
+        "O pino 2 de U1 (GND) não tem pad na PCB."
+    ) == "Pin 2 of U1 (GND) has no pad on the PCB."
+    assert traducao.texto_mensagem(
+        "A zona da net GND está preenchida mas não tem cobre nenhum: não liga nada."
+    ) == "Zone on net GND is filled but contains no copper: it connects nothing."
+    assert traducao.texto_mensagem(
+        "U1: no esquemático os pinos 1 e 2 estão sem ligação, mas na PCB ligam a GND e VCC. O esquemático e a PCB não batem certo."
+    ) == "U1: pin(s) 1 and 2 unconnected in the schematic, but connected to GND and VCC on the PCB. Schematic and PCB do not match."
+
+    # Erros de rotas e exceções dos módulos (.py)
+    assert traducao.texto_erro("não há firmware a correr") == "no firmware is running"
+    assert traducao.texto_erro("sem assistente") == "no assistant available"
+    assert traducao.texto_erro("escolhe a pasta do projeto KiCad") == "select the KiCad project folder"
+    assert traducao.texto_erro("o [[externo]] n.º 2 não tem id") == "[[externo]] #2 is missing an id"
+    assert traducao.texto_erro("[isolamento] ar_mm tem de ser um número maior do que 0") == "[isolamento] ar_mm must be a number greater than 0"
+    assert traducao.texto_erro("a.zip é um .zip: tira de lá o .step e importa esse") == "a.zip is a .zip archive: extract the .step file and import it"
+    assert traducao.texto_erro("fw/ não tem platformio.ini") == "fw/ has no platformio.ini"
+    assert traducao.texto_erro("o QEMU não abriu a porta série a tempo") == "QEMU did not open the serial port in time"
+    assert traducao.texto_erro("fw.hex está cortado: falta a linha de fim") == "fw.hex is truncated: missing EOF record"
+    assert traducao.texto_erro("ficheiro não encontrado: foo.kicad_sch") == "file not found: foo.kicad_sch"
+    assert traducao.texto_erro("o ngspice já está numa co-simulação") == "ngspice is already running a co-simulation"
+    assert traducao.texto_erro("foo.txt não existe") == "foo.txt does not exist"
+
+    # assistente() e eventos sistema/placa
+    ass = traducao.assistente({
+        "erro": "não encontrado",
+        "mensagens": [
+            {"papel": "utilizador", "texto": "Não autorizado."},
+            {"papel": "nota", "texto": "Não autorizado."},
+            {"papel": "erro", "texto": "Parado."},
+        ],
+    })
+    assert ass["erro"] == "not found"
+    assert ass["mensagens"][0]["texto"] == "Não autorizado."
+    assert ass["mensagens"][1]["texto"] == "Not authorized."
+    assert ass["mensagens"][2]["texto"] == "Stopped."
+
+    ev_sys = traducao.evento("sistema", {
+        "estado": "a placa mudou no disco",
+        "motivo": "a.kicad_pcb. Esta simulação corre com a versão anterior: Reiniciar usa a nova.",
+    })
+    assert ev_sys["estado"] == "board changed on disk"
+    assert ev_sys["motivo"] == "a.kicad_pcb. This simulation is running the previous version: Restart uses the new one."
+
+    ev_pl = traducao.evento("placa", {"vista": False, "erro": "mudou no disco, mas não deu para ler: foo não existe"})
+    assert ev_pl["erro"] == "changed on disk, but could not be read: foo does not exist"

@@ -186,7 +186,8 @@ def serve(sim, host: str = "127.0.0.1", port: int = 0, editor=None) -> Threading
         def _assistente(self, metodo: str, path: str, body: dict) -> None:
             from . import assistente
 
-            self._json(*assistente.pedido_http(getattr(ctx, "assistente", None), metodo, path, body, self.headers.get("Host") or ""))
+            code, res = assistente.pedido_http(getattr(ctx, "assistente", None), metodo, path, body, self.headers.get("Host") or "")
+            self._json(code, traducao.assistente(res))
 
         def do_POST(self):
             path = self.path.split("?", 1)[0]

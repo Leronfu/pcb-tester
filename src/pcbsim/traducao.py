@@ -664,6 +664,35 @@ def texto_mensagem(msg: str) -> str:
     if m := re.match(r"^(.+), a mais de (\d+ %) da tensão nominal \(([0-9,]+ V), ([^)]+)\): sobra pouca folga para picos\.$", s):
         return f"{_num_en(m.group(1))}, over {m.group(2)} of its voltage rating ({_num_en(m.group(3))}, {m.group(4)}): little margin left for transients."
 
+    # cobre.py
+    if m := re.match(r"^Curto-circuito entre (.+)\.$", s):
+        nets = re.sub(r" e ", " and ", m.group(1))
+        return f"Short circuit between {nets}."
+    if m := re.match(r"^(\S+) está no esquemático mas não na PCB(.*)\.$", s):
+        sufixo = (
+            m.group(2)
+            .replace(" (no esquemático está marcada para não ir para a placa)", " (marked excluded from board in the schematic)")
+            .replace(" (não se monta)", " (DNP)")
+        )
+        return f"{m.group(1)} is in the schematic but missing from the PCB{sufixo}."
+    if m := re.match(r"^O pino (\S+) de (\S+) \(([^)]+)\) não tem pad na PCB\.$", s):
+        return f"Pin {m.group(1)} of {m.group(2)} ({m.group(3)}) has no pad on the PCB."
+    if m := re.match(r"^(\S+) está na PCB mas não no esquemático \(liga a ([^)]+)\): a peça não entra na simulação\.$", s):
+        return f"{m.group(1)} is on the PCB but not in the schematic (connects {m.group(2)}): part excluded from simulation."
+    if m := re.match(r"^(.+) \(([^)]+)\) não (?:estão ligados|está ligado) por cobre; só funcionam? porque a peça liga estes pinos por dentro\.$", s):
+        return f"{m.group(1)} ({m.group(2)}) not connected by copper; only works because the part connects these pins internally."
+    if m := re.match(r"^(\S+): no esquemático (?:os pinos|o pino) (.+) (?:estão|está) sem ligação, mas na PCB (?:ligam|liga) a (.+)\. O esquemático e a PCB não batem certo\.$", s):
+        pinos = m.group(2).replace(" e ", " and ")
+        nets = m.group(3).replace(" e ", " and ")
+        return f"{m.group(1)}: pin(s) {pinos} unconnected in the schematic, but connected to {nets} on the PCB. Schematic and PCB do not match."
+    if m := re.match(r"^A zona da net (\S+) está preenchida mas não tem cobre nenhum: não liga nada\.$", s):
+        return f"Zone on net {m.group(1)} is filled but contains no copper: it connects nothing."
+    if m := re.match(r"^A zona da net (\S+) não está preenchida no ficheiro: a simulação supõe que ela liga tudo o que é da net dentro do contorno, e um corte no cobre não se vê\. Preenche as zonas no KiCad \(tecla B\) e guarda\.$", s):
+        return f"Zone on net {m.group(1)} is unfilled in the file: simulation assumes it connects everything on the net inside its outline, so copper splits go undetected. Fill zones in KiCad (key B) and save."
+    if m := re.match(r'^O texto "([^"]*)" está em cobre \(([^)]+)\) por cima de cobre de (.+): pode fazer um curto, e a simulação não o tem em conta\.$', s):
+        sob = m.group(3).replace("sem net", "no net").replace(" e ", " and ")
+        return f'Text "{m.group(1)}" is on copper ({m.group(2)}) over copper of {sob}: may cause a short, not accounted for by simulation.'
+
     return msg
 
 
@@ -985,9 +1014,220 @@ def texto_erro(msg: str) -> str:
         "pedido inválido": "invalid request",
         "não há nenhum projeto aberto": "no project is open",
         "Escreve a altura em mm, só o número (ex.: 12,5).": "Enter the height in mm, number only (e.g. 12.5).",
+        # sim.py (reiniciar / escrever_serie)
+        "não há firmware a correr": "no firmware is running",
+        "a simulação não está a correr": "simulation is not running",
+        "ainda não se escreve na porta série de um STM32": "writing to an STM32 serial port is not supported yet",
+        # assistente.py
+        "sem assistente": "no assistant available",
+        "pedido de fora da janela": "request from outside the window",
+        "não encontrado": "not found",
+        "não há nada à espera de autorização": "nothing is waiting for approval",
+        "Não autorizado.": "Not authorized.",
+        "Parado.": "Stopped.",
+        # espaco.py
+        "escolhe a pasta do projeto KiCad": "select the KiCad project folder",
+        "o espaço de trabalho não pode ficar dentro da pasta do KiCad nem da do firmware": "workspace cannot be inside the KiCad or firmware folder",
+        "importação cancelada": "import cancelled",
+        "não é um objeto JSON": "not a JSON object",
+        # janela.py
+        "só se escolhe um firmware já compilado para um STM32 que o NeoSim corra": "precompiled firmware can only be selected for a supported STM32",
+        "a placa não tem um MCU que o NeoSim simule (ESP32, ESP32-S3 ou STM32) nem um circuito com entradas e saídas": "the board has neither a supported MCU (ESP32, ESP32-S3, or STM32) nor a circuit with inputs and outputs",
+        # projeto_sim.py
+        "número inválido": "invalid number",
+        'placa tem de ser uma tabela: [placa] com esquematico = "..."': 'placa must be a table: [placa] with esquematico = "..."',
+        'firmware tem de ser uma tabela: [firmware] com pasta = "..."': 'firmware must be a table: [firmware] with pasta = "..."',
+        # modelos3d.py / criar_modelos3d.py
+        "falta pelo menos uma medida": "at least one dimension is required",
+        "cada [[modelo]] tem de ser uma tabela": "each [[modelo]] must be a table",
+        "cada [[modelo]] tem um (e só um) de footprint, mpn ou ref": "each [[modelo]] must specify exactly one of footprint, mpn, or ref",
+        "indica um (e só um) de footprint, mpn ou ref": "specify exactly one of footprint, mpn, or ref",
+        "num cilindro, largura_mm e comprimento_mm são o diâmetro: têm de ser iguais": "for a cylinder, largura_mm and comprimento_mm are the diameter and must be equal",
+        "num cilindro, a largura e o comprimento são o diâmetro: têm de ser iguais": "for a cylinder, width and length are the diameter and must be equal",
+        "uma associação a uma referência só vale num projeto: guarda-a na biblioteca do projeto": "associating by reference is only valid inside a project: save it in the project library",
+        "largura_mm e comprimento_mm só servem com forma (um modelo criado pelo pcbsim)": "largura_mm and comprimento_mm are only used with forma (a generated model)",
+        "o arquivo descarregado não tem qemu-system-xtensa": "downloaded archive does not contain qemu-system-xtensa",
+        "a compilação terminou, mas não encontrei o qemu-system-xtensa": "build finished, but qemu-system-xtensa was not found",
+        'a análise é uma linha só, ex.: "tran 1u 1m"': 'analysis must be a single line, e.g. "tran 1u 1m"',
+        # firmware.py / qemu.py / kicad.py / kicad_pcb.py / spice.py / cosim.py
+        "PlatformIO não encontrado. Instala com `pip install platformio` ou define PCBSIM_PIO com o caminho do executável `pio`.": "PlatformIO not found. Install with `pip install platformio` or set PCBSIM_PIO to the `pio` executable path.",
+        "platformio.ini sem nenhuma secção [env:...]": "platformio.ini has no [env:...] section",
+        "o PlatformIO não devolveu JSON": "PlatformIO did not return JSON",
+        "QEMU da Espressif não encontrado. Corre `pcbsim instalar-qemu`.": "Espressif QEMU not found. Run `pcbsim instalar-qemu`.",
+        "o QEMU não abriu a porta série a tempo": "QEMU did not open the serial port in time",
+        "o QMP fechou a ligação": "QMP closed the connection",
+        "o QMP não respondeu a tempo": "QMP did not respond in time",
+        "kicad-cli não encontrado; instala o KiCad 7 ou superior": "kicad-cli not found; install KiCad 7 or newer",
+        "não parece uma netlist KiCad (falta '(export')": "does not look like a KiCad netlist (missing '(export')",
+        "não parece uma placa KiCad (falta '(kicad_pcb')": "does not look like a KiCad PCB (missing '(kicad_pcb')",
+        "o ngspice está ocupado com o osciloscópio analógico da simulação; tenta depois de o fechar": "ngspice is busy with the analog oscilloscope; try again after closing it",
+        "o ngspice já está numa co-simulação": "ngspice is already running a co-simulation",
+        "o ngspice não calculou o ponto de funcionamento a tempo": "ngspice did not compute the operating point in time",
     }
     if s in exatas:
         return exatas[s]
+    # assistente.py
+    if m := re.match(r"^a mensagem é grande demais \(máximo (\d+) caracteres\)$", s):
+        return f"message is too long (max {m.group(1)} characters)"
+    if m := re.match(r"^Isto não se pode gravar aqui, nem com autorização: (.+)$", s):
+        return f"Cannot save here, even with permission: {m.group(1)}"
+    # espaco.py
+    if m := re.match(r"^não há nenhum projeto (.+) na lista$", s):
+        return f"project {m.group(1)} is not in the list"
+    if m := re.match(r"^(.+) não é um índice do pcbsim$", s):
+        return f"{m.group(1)} is not a pcbsim index"
+    if m := re.match(r"^(.+) não é um ficheiro (.+)$", s):
+        return f"{m.group(1)} is not a {m.group(2)} file"
+    if m := re.match(r"^(.+): escolhe a pasta do projeto KiCad, o \.kicad_pro ou o \.kicad_sch$", s):
+        return f"{m.group(1)}: select the KiCad project folder, .kicad_pro, or .kicad_sch"
+    if m := re.match(r"^não encontrei (.+) ao lado de (.+)$", s):
+        return f"could not find {m.group(1)} next to {m.group(2)}"
+    if m := re.match(r"^(.+) não tem platformio\.ini nem é um sketch do Arduino \(pasta (.+) com (.+)\)$", s):
+        return f"{m.group(1)} has no platformio.ini and is not an Arduino sketch (folder {m.group(2)} with {m.group(3)})"
+    if m := re.match(r"^não consegui ler o projeto KiCad: (.+)$", s):
+        return f"could not read KiCad project: {texto_erro(m.group(1))}"
+    # janela.py
+    if re.match(r"^falta o Renode, que corre o firmware dos STM32: (.+)$", s):
+        return "Renode (required for STM32 firmware) is missing: download renode-<version>.osx-arm64-portable.dmg from https://github.com/renode/renode/releases and install it."
+    if re.match(r"^falta o QEMU da Espressif: (.+)$", s):
+        return "Espressif QEMU is missing: run `pcbsim instalar-qemu --compilar` in Terminal."
+    # projeto_sim.py / isolamento.py / tvs.py
+    if m := re.match(r"^o ficheiro é da versão (.+); este pcbsim só lê até à (.+)$", s):
+        return f"file is version {m.group(1)}; this pcbsim supports up to version {m.group(2)}"
+    if m := re.match(r"^(.+): o ficheiro não é TOML válido \((.+)\)$", s):
+        return f"{m.group(1)}: file is not valid TOML ({m.group(2)})"
+    if m := re.match(r"^(.+): o ficheiro tem de estar em UTF-8 \((.+)\)$", s):
+        return f"{m.group(1)}: file must be UTF-8 encoded ({m.group(2)})"
+    if m := re.match(r'^\[placa\] ligacoes tem de ser "cobre" ou "esquema", não (.+)$', s):
+        return f'[placa] ligacoes must be "cobre" or "esquema", not {m.group(1)}'
+    if m := re.match(r"^(.+) tem de ser uma lista de tabelas: escreve (.+) \(com dois parênteses retos\)$", s):
+        return f"{m.group(1)} must be a list of tables: write {m.group(2)} (with double square brackets)"
+    if m := re.match(r"^o \[\[externo\]\] n\.º (\d+) não tem id$", s):
+        return f"[[externo]] #{m.group(1)} is missing an id"
+    if m := re.match(r"^há dois \[\[externo\]\] com o id (.+)$", s):
+        return f"duplicate [[externo]] id {m.group(1)}"
+    if m := re.match(r"^(.+): o GPIO(\d+) não existe no (.+) \(vai de 0 a (\d+)\); tira o gpio para usar o do conector$", s):
+        return f"{m.group(1)}: GPIO{m.group(2)} does not exist on {m.group(3)} (valid range 0–{m.group(4)}); remove gpio to use the connector pin"
+    if m := re.match(r"^(.+): (\S+) tem de ser um número(.*)$", s):
+        return f"{m.group(1)}: {m.group(2)} must be a number{m.group(3).replace('ex.:', 'e.g.')}"
+    if m := re.match(r"^\[(\S+)\] (\S+) tem de ser texto entre aspas, não (.+)$", s):
+        return f"[{m.group(1)}] {m.group(2)} must be a quoted string, not {m.group(3)}"
+    if m := re.match(r"^\[isolamento\] acima de (.+) as regras não dão distâncias: escreve (.+)$", s):
+        return f"[isolamento] above {m.group(1)} rules do not specify distances: set {m.group(2)}"
+    if m := re.match(r"^\[isolamento\] (\S+) tem de ser um número maior do que 0$", s):
+        return f"[isolamento] {m.group(1)} must be a number greater than 0"
+    if m := re.match(r"^\[isolamento\] não tem o campo (.+) \((.+)\)$", s):
+        return f"[isolamento] unknown field {m.group(1)} (allowed: {m.group(2).removeprefix('tem ')})"
+    if m := re.match(r"^\[tvs\] não tem o campo (.+) \(só tem i_pico_a\)$", s):
+        return f"[tvs] unknown field {m.group(1)} (only i_pico_a is supported)"
+    if m := re.match(r"^\[tvs\] i_pico_a tem de ser um número maior do que 0 \(A\), ou um por TVS: (.+)$", s):
+        return f"[tvs] i_pico_a must be a number > 0 (A), or per TVS: {m.group(1)}"
+    # modelos3d.py / criar_modelos3d.py
+    if m := re.match(r"^(.+) não é um modelo STEP \(ISO-10303-21\) nem VRML$", s):
+        return f"{m.group(1)} is not a STEP (ISO-10303-21) or VRML model"
+    if m := re.match(r"^(.+) é um \.zip: tira de lá o \.step e importa esse$", s):
+        return f"{m.group(1)} is a .zip archive: extract the .step file and import it"
+    if m := re.match(r"^(.+) deu uma página HTML, não um modelo \(o site pede sessão iniciada\?\)$", s):
+        return f"{m.group(1)} returned an HTML page instead of a 3D model (does the site require login?)"
+    if m := re.match(r"^(.+) tem de ser um número em mm \(deu (.+)\)$", s):
+        return f"{m.group(1)} must be a number in mm (got {m.group(2)})"
+    if m := re.match(r"^(.+) tem de ser maior do que 0 e no máximo (.+) \(deu (.+)\)$", s):
+        return f"{m.group(1)} must be greater than 0 and at most {m.group(2)} (got {m.group(3)})"
+    if m := re.match(r"^(.+): só modelos STEP \(\.step, \.stp\) ou VRML \(\.wrl\)$", s):
+        return f"{m.group(1)}: only STEP (.step, .stp) or VRML (.wrl) models are supported"
+    if m := re.match(r"^(.+) não é uma peça montada: não tem modelo 3D$", s):
+        return f"{m.group(1)} is not a populated part: it has no 3D model"
+    if m := re.match(r"^(.+) já tem um modelo 3D \((.+)\): só se confirma a altura$", s):
+        return f"{m.group(1)} already has a 3D model ({m.group(2)}): only height can be confirmed"
+    if re.match(r"^os modelos criados ficam ao lado do \.pcb_sim, e este projeto ainda não o tem(.*)$", s):
+        return "generated models are stored next to .pcb_sim, which this project does not have yet (save the project in the window first)"
+    if m := re.match(r"^não consigo ler (.+) \((.+)\); corrige-o primeiro$", s):
+        return f"cannot read {m.group(1)} ({m.group(2)}); fix it first"
+    if m := re.match(r"^valor não suportado em TOML: (.+)$", s):
+        return f"unsupported TOML value type: {m.group(1)}"
+    if m := re.match(r"^(.+): predefinicao tem de ser o id de uma ficha de periférico \(texto\)$", s):
+        return f"{m.group(1)}: predefinicao must be a peripheral entry id (string)"
+    if m := re.match(r"^forma = (.+): só conheço (.+)$", s):
+        return f"forma = {m.group(1)}: supported shapes are {m.group(2)}"
+    if m := re.match(r"^ref = (.+): as referências só valem na biblioteca do projeto$", s):
+        return f"ref = {m.group(1)}: references are only valid in the project library"
+    if m := re.match(r"^(.+): não conheço (.+) \(campos: (.+)\)$", s):
+        return f"{m.group(1)}: unknown field {m.group(2)} (fields: {m.group(3)})"
+    if m := re.match(r"^(.+): falta o ficheiro$", s):
+        return f"{m.group(1)}: missing file"
+    if m := re.match(r"^(.+): o ficheiro tem de estar na pasta do (.+)$", s):
+        return f"{m.group(1)}: file must be inside the {m.group(2)} folder"
+    if m := re.match(r"^(.+) não existe em (.+)$", s):
+        return f"{m.group(1)} does not exist in {m.group(2)}"
+    if m := re.match(r"^(.+) não é um endereço http\(s\) nem um ficheiro que exista$", s):
+        return f"{m.group(1)} is neither an http(s) URL nor an existing file"
+    if m := re.match(r"^a escala tem de ser maior do que 0 \(deu (.+)\); 1 é o tamanho do ficheiro$", s):
+        return f"scale must be greater than 0 (got {m.group(1)}); 1 is the file size"
+    if m := re.match(r"^(.+) é uma lista com nomes de medidas \((.+)\)$", s):
+        return f"{m.group(1)} must be a list of dimension names ({m.group(2)})"
+    if m := re.match(r"^um modelo com forma precisa de (.+)$", s):
+        return f"a model with forma requires {m.group(1)}"
+    if m := re.match(r"^(.+): as entradas são \[\[modelo\]\] \(com dois parênteses retos\); corrige-o primeiro$", s):
+        return f"{m.group(1)}: entries must be [[modelo]] (with double square brackets); fix it first"
+    if m := re.match(r"^já há um modelo para (.+) em (.+)$", s):
+        return f"a model already exists for {m.group(1)} in {m.group(2)}"
+    if m := re.match(r"^não conheço a medida (.+) \(são (.+)\)$", s):
+        return f"unknown dimension {m.group(1)} (valid: {m.group(2)})"
+    if m := re.match(r"^o \.pcb_sim está dentro de (.+), a pasta do KiCad ou do firmware, onde o pcbsim não escreve: (.+)$", s):
+        return f".pcb_sim is inside {m.group(1)} (KiCad or firmware folder), where pcbsim does not write: create the project in the workspace instead"
+    if m := re.match(r"^não consegui ler os metadados do PlatformIO: (.+)$", s):
+        return f"could not read PlatformIO metadata: {m.group(1)}"
+    if m := re.match(r"^não consigo ler o platformio\.ini de (.+): (.+)$", s):
+        return f"cannot read platformio.ini in {m.group(1)}: {m.group(2)}"
+    if m := re.match(r"^sistema não suportado: (.+)$", s):
+        return f"unsupported operating system: {m.group(1)}"
+    if m := re.match(r"^falta o (.+) para compilar o QEMU(.*)$", s):
+        return f"missing {m.group(1)} required to build QEMU{m.group(2)}"
+    if m := re.match(r"^não consegui carregar a libngspice em (.+): (.+)$", s):
+        return f"could not load libngspice from {m.group(1)}: {m.group(2)}"
+    if m := re.match(r"^não consegui pôr (\d+) mudanças na fonte (.+)$", s):
+        return f"could not apply {m.group(1)} changes to source {m.group(2)}"
+    if m := re.match(r"^firmware do Cortex-M4: (.+)$", s):
+        return f"Cortex-M4 firmware: {texto_erro(m.group(1))}"
+    # firmware.py / qemu.py / renode.py / kicad.py / spice.py
+    if re.match(r"^arduino-cli não encontrado\. (.+)$", s):
+        return "arduino-cli not found. Install with `brew install arduino-cli` and the esp32 core (`arduino-cli core install esp32:esp32`), or set PCBSIM_ARDUINO_CLI."
+    if re.match(r"^não encontrei a libngspice \((.+)\)$", s):
+        return "libngspice not found (on Mac: brew install libngspice; or set PCBSIM_NGSPICE=<path>)"
+    if m := re.match(r"^o QEMU não arranca: (.+)$", s):
+        return f"QEMU failed to start: {m.group(1)}"
+    if m := re.match(r"^o QEMU terminou ao arrancar: (.+)$", s):
+        return f"QEMU exited on startup: {m.group(1)}"
+    if m := re.match(r"^não consegui falar com o QEMU \(QMP\): (.+)$", s):
+        return f"could not talk to QEMU (QMP): {m.group(1)}"
+    if m := re.match(r"^o pcbsim ainda não simula a família (.+)$", s):
+        return f"pcbsim does not simulate the {m.group(1)} family yet"
+    if re.match(r"^Renode não encontrado\. (.+)$", s):
+        return "Renode not found. On Mac: download renode-<version>.osx-arm64-portable.dmg from https://github.com/renode/renode/releases and install it."
+    if m := re.match(r"^(.+) não é firmware de um STM32: não começa por uma tabela de vetores na flash \(0x08000000\)$", s):
+        return f"{m.group(1)} is not STM32 firmware: does not start with a vector table in flash (0x08000000)"
+    if m := re.match(r"^(.+) está cortado: falta a linha de fim$", s):
+        return f"{m.group(1)} is truncated: missing EOF record"
+    if m := re.match(r"^(.+) não tem dados$", s):
+        return f"{m.group(1)} contains no data"
+    if m := re.match(r"^(.+) está estragado: a linha (\d+) não é Intel HEX válido$", s):
+        return f"{m.group(1)} is corrupted: line {m.group(2)} is not valid Intel HEX"
+    if m := re.match(r"^(.+) não tem platformio\.ini$", s):
+        return f"{m.group(1)} has no platformio.ini"
+    if m := re.match(r"^falta o ficheiro (.+) depois da compilação$", s):
+        return f"missing output file {m.group(1)} after build"
+    if m := re.match(r"^(.+) não cabe na flash de (.+)$", s):
+        return f"{m.group(1)} does not fit in {m.group(2)} flash"
+    if m := re.match(r"^ficheiro não encontrado: (.+)$", s):
+        return f"file not found: {m.group(1)}"
+    if m := re.match(r"^formato não suportado: (.+) \(esperado (.+)\)$", s):
+        return f"unsupported format: {m.group(1)} (expected {m.group(2).replace(' ou ', ' or ')})"
+    if m := re.match(r"^(.+): não parece um esquemático KiCad 6\+ \(falta '\(kicad_sch'\)$", s):
+        return f"{m.group(1)}: does not look like a KiCad 6+ schematic (missing '(kicad_sch')"
+    if m := re.match(r"^falta o ficheiro da folha «(.+)» do esquemático: (.+)$", s):
+        return f"missing schematic sheet file “{m.group(1)}”: {m.group(2)}"
+    if m := re.match(r"^a folha «(.+)» \((.+)\) está dentro dela própria$", s):
+        return f"schematic sheet “{m.group(1)}” ({m.group(2)}) references itself"
     if m := re.match(r"^não há (.+) na placa$", s):
         return f"there is no {m.group(1)} on the board"
     if m := re.match(r"^o (.+) não tem footprint: guarda primeiro o projeto \(\.pcb_sim\) para associar o modelo à referência$", s):
@@ -1027,6 +1267,9 @@ def texto_erro(msg: str) -> str:
         return f"{m.group(1)} is ground (oscilloscope reference)."
     if m := re.match(r"^Na net (.+) não há nenhum GPIO e o osciloscópio analógico não está disponível(.*)$", s):
         return f"Net {m.group(1)} has no GPIO and the analog oscilloscope is not available{m.group(2)}"
+    # Genérico de existência (depois dos mais específicos)
+    if m := re.match(r"^(.+) não existe$", s):
+        return f"{m.group(1)} does not exist"
     return texto_mensagem(s)
 
 
@@ -1119,6 +1362,23 @@ def osciloscopio(res: dict) -> dict:
     return novo
 
 
+def assistente(res: dict) -> dict:
+    """Traduz erros e notas do assistente (sem mexer nas mensagens da conversa) quando o idioma é inglês."""
+    if not _en() or not isinstance(res, dict):
+        return res
+    novo = {**res}
+    if novo.get("erro"):
+        novo["erro"] = texto_erro(novo["erro"])
+    if isinstance(novo.get("mensagens"), list):
+        novo["mensagens"] = [
+            {**m, "texto": texto_erro(m.get("texto", ""))}
+            if isinstance(m, dict) and m.get("papel") in ("nota", "erro") and isinstance(m.get("texto"), str)
+            else m
+            for m in novo["mensagens"]
+        ]
+    return novo
+
+
 def evento(tipo: str, dados: dict) -> dict:
     """Traduz eventos SSE enviados para a janela quando o idioma é inglês."""
     if not _en() or not isinstance(dados, dict):
@@ -1127,4 +1387,18 @@ def evento(tipo: str, dados: dict) -> dict:
         return periferico(dados)
     if tipo == "serie" and "linha" in dados:
         return {**dados, "linha": texto_mensagem(str(dados["linha"]))}
+    if tipo == "sistema":
+        novo = {**dados}
+        if novo.get("estado") == "a placa mudou no disco":
+            novo["estado"] = "board changed on disk"
+        if isinstance(novo.get("motivo"), str):
+            if m := re.match(r"^(.+)\. Esta simulação corre com a versão anterior: Reiniciar usa a nova\.$", novo["motivo"]):
+                novo["motivo"] = f"{m.group(1)}. This simulation is running the previous version: Restart uses the new one."
+        return novo
+    if tipo == "placa" and novo_erro(dados):
+        return {**dados, "erro": texto_erro(dados["erro"])}
     return dados
+
+
+def novo_erro(dados: dict) -> bool:
+    return bool(isinstance(dados.get("erro"), str) and dados["erro"])
