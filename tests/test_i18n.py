@@ -315,3 +315,6 @@ def test_traducao_mensagens_e_testes_em_ingles():
     assert traducao.texto_erro("Escreve a altura em mm, só o número (ex.: 12,5).") == "Enter the height in mm, number only (e.g. 12.5)."
     assert traducao.texto_erro("U1 parado: o botão de reset está premido (EN à massa).") == "U1 stopped: reset button is pressed (EN pulled to ground)."
     assert traducao.texto_erro("U1 parado: o EN (EN) está a 0,50 V e só arranca acima de 2,48 V.") == "U1 stopped: EN (EN) is at 0.50 V and only boots above 2.48 V."
+    assert traducao.texto_mensagem(
+        "Placa sem microcontrolador: simula-se só o circuito (botões, interruptores, relés, LEDs e alimentação), sem firmware."
+    ) == "Board without a microcontroller: only the circuit is simulated (buttons, switches, relays, LEDs, and power), with no firmware."

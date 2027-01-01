@@ -352,6 +352,7 @@ def texto_mensagem(msg: str) -> str:
         "verificou-se e não havia este problema.": "checked and this issue was not present.",
         "verificou-se outra vez e já não há este problema.": "re-checked and this issue is gone.",
         "O .pcb_sim também mudou: parte das diferenças pode vir daí e não da placa.": "The .pcb_sim file also changed: some differences may come from it rather than the board.",
+        "Placa sem microcontrolador: simula-se só o circuito (botões, interruptores, relés, LEDs e alimentação), sem firmware.": "Board without a microcontroller: only the circuit is simulated (buttons, switches, relays, LEDs, and power), with no firmware.",
     }
     if s in _exatas:
         return _exatas[s]
