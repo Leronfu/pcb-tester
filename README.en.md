@@ -5,7 +5,7 @@
 [![Platform: macOS Apple Silicon](https://img.shields.io/badge/platform-macOS%20Apple%20Silicon-lightgrey.svg)](docs/app-mac.md)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue.svg)](pyproject.toml)
 
-**English** | [Português](README.md)
+**Language / Idioma:** [Português](README.md) | **English**
 
 The app is called **NeoSim**; the command and the Python package are called `pcbsim`.
 
@@ -230,6 +230,16 @@ the entry, or from the entry's electrical values. A KiCad DC source with a
 non-numeric value (for example, `VDC` or `IDC`) is left out of the netlist with a
 warning: give a number in the value or `dc=` in `Sim.Params`.
 
+The DC solution also reads ideal `Sim.Device = V` and `I` sources with an empty or `DC`
+`Sim.Type`. The voltage is that of the `+` terminal relative to `-`, and positive current
+flows from `+` to `-`. Use `Sim.Pins` to assign the terminals (for example, `1=- 2=+` to
+swap them) or leave the field empty to follow the pin number order. The `dc=` parameter
+overrides the part's value. With `Sim.Enable = 0`, the source is left out of both
+engines. In the DC solution, this field does not remove resistors or other mounted parts.
+If both terminals of a voltage source are on fixed rails, the rail voltages take
+precedence. If their difference does not match the source's value, a warning is shown and
+the rest of the board continues to simulate.
+
 Trace inductance and capacitance, the ripple of switching converters, and SPI and I2C
 bits are left out. Serial port and CAN bits only enter with an analog probe nearby (see
 the [limits](#parts-library-and-electrical-model)).
@@ -312,7 +322,7 @@ tried on 24 boards and examples.
 
 **Tolerances**: `pcbsim validar` warns when an MCU input, or the output of an adjustable
 regulator, stops being right with the resistors at their extremes (the tolerance is read
-from the value, `10k 1%`, or from the Tolerance field; without it, 5 %). Tolerances of
+from the value, `10k 1%`, or from the Tolerance field; without it, 5%). Tolerances of
 references, capacitors and comparator thresholds are not counted.
 
 **Limits**: positive voltages only; isolated grounds count as 0 V (a wrong connection
@@ -320,7 +330,7 @@ between the two sides goes unnoticed); trace resistance counts, inductance and
 capacitance do not; an on-board potentiometer stays at its midpoint and a flip-flop
 starts with Q at 0; SPI and I2C bits do not enter the circuit, and serial port and CAN
 bits only do with an analog oscilloscope probe on those nets or up to two parts away (the
-simulation is slower while it is there: on the ELP, from about 2 to 7 to 8.5 real seconds
+simulation is slower while it is there: on the ELP, from about 2 to 7–8.5 real seconds
 per simulated second). The baud rate is always 115200 and the CAN node's drive strength is
 the ISO 11898-2 nominal, not that of a specific node.
 
@@ -412,9 +422,12 @@ calculation behind each value. It checks:
 - resistor tolerances and the temperature of each part;
 - interference, as an estimate: electrostatic discharge at the connectors and fast traces
   over gaps in the ground plane. These give points to look at, never a failure, and do not
-  replace the lab test.
+  replace the lab test;
+- on high-voltage boards, the clearance and creepage distances between the TS side and the
+  LV side, against the Formula Student limits or those in `[isolamento]` in `.pcb_sim`.
 
-It does not check emissions or isolation distances. The exit code is 1 if any test failed.
+It does not check emissions or distances between traces on the same side (use KiCad's DRC
+for that). The exit code is 1 if any test failed.
 Details in [docs/testar-placa.md](docs/testar-placa.md) (in Portuguese).
 
 ```sh
@@ -428,7 +441,7 @@ pcbsim testar-placa examples/sem-mcu --comparar antes.json  # only what changed 
 
 `pcbsim testar` runs scenarios with the real firmware and reports which ones pass: how the board starts, what changes
 midway and what to expect on the serial port, CAN, peripherals and voltages. With `--avarias` it cuts tracks, bridges
-neighbouring pads, changes supply voltages and swaps values in copies of the board and reports what the checks miss.
+neighboring pads, changes supply voltages and swaps values in copies of the board and reports what the checks miss.
 With `--condensadores` it runs the scenarios with each capacitor 100 times larger and 100 times smaller. The format is described in
 [docs/cenarios.md](docs/cenarios.md) (in Portuguese).
 
@@ -546,7 +559,7 @@ the resistor shows up in the reading. Without ngspice, the voltage is the DC sol
 current times the resistance.
 
 The model has all the registers, conversion times, averaging, triggers and alerts (only
-through the Mask/Enable register). Not modelled: the ALERT pin, the chip's offset and gain
+through the Mask/Enable register). Not modeled: the ALERT pin, the chip's offset and gain
 errors, and boards with more than four INA226 or with them on a controller other than
 I2C0. Voltages reach the chip at the end of each clock step (1 ms). It requires the
 rebuilt QEMU (`pcbsim instalar-qemu --compilar`).

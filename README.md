@@ -5,7 +5,7 @@
 [![Plataforma: macOS Apple Silicon](https://img.shields.io/badge/plataforma-macOS%20Apple%20Silicon-lightgrey.svg)](docs/app-mac.md)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue.svg)](pyproject.toml)
 
-**Português** | [English](README.en.md)
+**Idioma / Language:** **Português** | [English](README.en.md)
 
 A app chama-se **NeoSim**; o comando e o pacote Python chamam-se `pcbsim`.
 
