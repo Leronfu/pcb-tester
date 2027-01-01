@@ -564,5 +564,10 @@
   "ass_tool_testar_placa": "Test the board",
   "ass_tool_simular": "Build and run the firmware",
   "ass_tool_correr_cenarios": "Build firmware and run scenarios",
-  "ass_tool_escrever_cenarios": "Save project scenarios"
+  "ass_tool_escrever_cenarios": "Save project scenarios",
+  "ter_row_tip": "Dissipates {0}. Click to locate on the board.",
+  "en_off": "off",
+  "osc_no_signal": "no signal: {0}",
+  "osc_wide_timebase": "(timebase too wide: zoom in to see edges)",
+  "osc_stopped": ", stopped (no VDD or EN low)"
 }

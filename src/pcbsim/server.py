@@ -256,16 +256,16 @@ def serve(sim, host: str = "127.0.0.1", port: int = 0, editor=None) -> Threading
                                          str(body.get("ref") or ""), atual.fechados(), getattr(atual, "tensao_no_ngspice", None),
                                          getattr(getattr(atual.ambiente, "quedas", None), "redes", None))
                 except multimetro.ErroMedida as e:
-                    self._json(400, {"erro": str(e)})
+                    self._json(400, {"erro": traducao.texto_erro(str(e))})
                     return
-                self._json(200, m.para_dict())
+                self._json(200, traducao.medida(m.para_dict()))
             elif path == "/osciloscopio/ponta":
                 from . import osciloscopio
 
                 try:
                     self._json(200, osciloscopio.ponta(ctx.atual(), str(body.get("ponta") or "")))
                 except osciloscopio.ErroPonta as e:
-                    self._json(400, {"erro": str(e)})
+                    self._json(400, {"erro": traducao.texto_erro(str(e))})
             elif path == "/osciloscopio":
                 from . import osciloscopio
 
@@ -298,7 +298,7 @@ def serve(sim, host: str = "127.0.0.1", port: int = 0, editor=None) -> Threading
             elif path == "/energia":
                 atual = ctx.atual()
                 r = atual.fluxo(bool(body.get("tudo"))) if getattr(atual, "ambiente", None) is not None else None
-                self._json(200 if r is not None else 404, r if r is not None else {"erro": "sem placa"})
+                self._json(200 if r is not None else 404, traducao.energia(r) if r is not None else {"erro": traducao.texto_erro("sem placa")})
             elif path == "/termica":
                 from . import termica
 

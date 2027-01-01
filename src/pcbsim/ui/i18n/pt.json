@@ -564,5 +564,10 @@
   "ass_tool_testar_placa": "Testar a placa",
   "ass_tool_simular": "Compilar e correr o firmware",
   "ass_tool_correr_cenarios": "Compilar o firmware e correr os cenários",
-  "ass_tool_escrever_cenarios": "Gravar os cenários do projeto"
+  "ass_tool_escrever_cenarios": "Gravar os cenários do projeto",
+  "ter_row_tip": "Dissipa {0}. Carrega para a ver na placa.",
+  "en_off": "desligado",
+  "osc_no_signal": "sem sinal: {0}",
+  "osc_wide_timebase": "(base de tempo larga: aproxima para ver os flancos)",
+  "osc_stopped": ", parado (sem VDD ou EN em baixo)"
 }

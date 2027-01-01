@@ -215,3 +215,22 @@ def test_traducao_mensagens_e_testes_em_ingles():
     assert "voltage rating" in r["provas"][7]["motivo"]
     assert "No current flowed through them" in r["provas"][8]["motivo"]
     assert "quiescent power dissipation" in r["provas"][9]["motivo"]
+
+    fw = traducao.estado_firmware({
+        "titulo": "O ESP32-S3 está a correr",
+        "motivo": "Carrega em Simular placa para o arrancar.",
+        "fonte": "fw/, 3 ficheiro(s) de código",
+        "serie": "ainda não se escreve na porta série de um STM32",
+        "provas": [{"nome": "Alimentação do chip", "ok": True, "valor": "3,30 V, mínimo 2,80 V"}],
+        "pinos": [{"gpio": 2, "codigo": ["saída"], "na_placa": [{"ref": "D1", "texto": "aceso"}]}],
+    })
+    assert fw["titulo"] == "ESP32-S3 is running"
+    assert fw["fonte"] == "fw/, 3 source file(s)"
+    assert fw["provas"][0] == {"nome": "Chip power", "ok": True, "valor": "3.30 V, min 2.80 V"}
+    assert fw["pinos"][0]["codigo"] == ["output"]
+    assert fw["pinos"][0]["na_placa"][0]["texto"] == "on"
+
+    assert traducao.texto_erro("Sem solução DC da placa.") == "No DC solution for the board."
+    assert traducao.medida({"nota": "Não conduz no sentido da ponta vermelha para a preta."})["nota"] == (
+        "Does not conduct from the red probe to the black probe."
+    )

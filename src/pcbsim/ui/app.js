@@ -1036,7 +1036,7 @@ function renderExternal(card) {
   const gp = card.gpio >= 0 ? nomeGpio(card.gpio) : d.gpio_esquema >= 0 ? `${nomeGpio(d.gpio_esquema)} ${t("unconnected")}` : "";
   if (card.tipo === "carga") sub = emFrase(d.nome, t("relay_sub", d.rele), gp);
   else if (card.tipo === "pino") sub = "";
-  else if (card.modo === "circuito" && d.comandos) sub = t("driven_by", d.comandos.replace(/\bo /g, "pelo "));
+  else if (card.modo === "circuito" && d.comandos) sub = t("driven_by", d.comandos);
   else if (card.modo === "circuito") sub = card.local === "placa" && card.tipo === "rele" ? t("by_coil_in_circuit") : t("in_board_circuit");
   else if (card.tipo === "led" || card.tipo === "sinal" || ENTRADAS.has(card.tipo)) sub = emFrase(d.nome, card.conector, gp || t("no_gpio"));
   else if (card.tipo === "fonte" || card.tipo === "bateria") sub = emFrase(d.nome, t("net_sub", String(d.net || "").replace(/^\//, "")), d.desligada);
@@ -2282,7 +2282,7 @@ async function terLer() {
     $("ter-quando").textContent = t(ter.tudo ? "all_on" : "now");
     $("calor-lista").innerHTML = top.map(([ref, p]) => {
       const uso = p.t_max_c > lo ? Math.max(0, Math.min(100, (100 * (p.t_c - lo)) / (p.t_max_c - lo))) : 100;
-      return `<tr class="${p.estado}" data-ref="${esc(ref)}" tabindex="0" title="Dissipa ${watts(p.p_w)}. Carrega para a ver na placa."><td>${esc(ref)}</td><td>${fmt(p.t_c)}</td>` +
+      return `<tr class="${p.estado}" data-ref="${esc(ref)}" tabindex="0" title="${esc(t("ter_row_tip", watts(p.p_w)))}"><td>${esc(ref)}</td><td>${fmt(p.t_c)}</td>` +
         `<td><span class="Folga"><i style="width:${uso.toFixed(0)}%"></i></span></td><td>${p.t_max_c.toFixed(0)} °C</td></tr>`;
     }).join("");
     if (foco) { const l = [...$("calor-lista").children].find((x) => x.dataset.ref === foco); if (l) l.focus({ preventScroll: true }); }
@@ -2374,7 +2374,7 @@ function enMostrar() {
   $("en-legenda").innerHTML = "";
   if (vazio) return;
   const l = desenharEnergia($("en-diagrama"), d, $("mini-placa").offsetWidth ? { w: 250, h: 180 } : { w: 0, h: 0 });
-  $("en-legenda").innerHTML = l.niveis.map((n) => `<span><i style="background:var(${n.cor})"></i>${n.v} V</span>`).join("") + (l.desligadas ? '<span><i class="off"></i>desligado</span>' : "");
+  $("en-legenda").innerHTML = l.niveis.map((n) => `<span><i style="background:var(${n.cor})"></i>${n.v} V</span>`).join("") + (l.desligadas ? `<span><i class="off"></i>${esc(t("en_off"))}</span>` : "");
 }
 
 function enAbrir(on) {
@@ -2921,13 +2921,13 @@ function oscDesenhar() {
       g.fillStyle = cor; g.font = "11px ui-monospace, Menlo, monospace";
       g.fillText(`${i + 1} ${osc.pontas[i].ponta}  ${oscNome(nome)}  ${oscVolt(lo)} … ${oscVolt(hi)}`, 4, faixa * i + 12);
       // A net não existe para o ngspice (só liga a peças sem modelo): dizê-lo em vez de um canal vazio.
-      if (c.fora && !c.pontos.length) g.fillText(`sem sinal: ${c.fora}`, 4, yZ + 4);
+      if (c.fora && !c.pontos.length) g.fillText(t("osc_no_signal", c.fora), 4, yZ + 4);
       return;
     }
     const Y = (v) => (v === 1 ? yA : v === 0 ? yB : yZ);
     if (c.denso) { // relógio rápido demais para esta base de tempo: uma faixa, como num osciloscópio real
       g.fillStyle = cor; g.globalAlpha = 0.35; g.fillRect(0, yA, W, yB - yA); g.globalAlpha = 1;
-      g.fillText(`${i + 1} ${osc.pontas[i].ponta}  ${oscNome(nome)}  ${oscFreq(c.frequencia_hz)} (base de tempo larga: aproxima para ver os flancos)`, 4, faixa * i + 12);
+      g.fillText(`${i + 1} ${osc.pontas[i].ponta}  ${oscNome(nome)}  ${oscFreq(c.frequencia_hz)} ${t("osc_wide_timebase")}`, 4, faixa * i + 12);
       return;
     }
     g.strokeStyle = cor; g.lineWidth = 1.6; g.setLineDash([]);
@@ -2943,8 +2943,8 @@ function oscDesenhar() {
     g.lineTo(W, Y(v));
     g.stroke();
     g.fillStyle = cor; g.font = "11px ui-monospace, Menlo, monospace";
-    const extra = c.relogio ? `  ${oscFreq(c.frequencia_hz)}${c.parado ? ", parado (sem VDD ou EN em baixo)" : ""}`
-      : c.bitrate ? `  ${(+(c.bitrate / 1000).toFixed(1)).toString().replace(".", ",")} kbit/s` : "";
+    const extra = c.relogio ? `  ${oscFreq(c.frequencia_hz)}${c.parado ? t("osc_stopped") : ""}`
+      : c.bitrate ? `  ${fmtNum(c.bitrate / 1000, 1)} kbit/s` : "";
     g.fillText(`${i + 1} ${osc.pontas[i].ponta}  ${oscNome(nome)}${extra}`, 4, faixa * i + 12);
     // tramas CAN por cima do traço
     for (const [a, b, txt] of c.tramas || []) {

@@ -478,3 +478,63 @@ def estado_firmware(res: dict | None) -> dict | None:
             for p in novo["pinos"]
         ]
     return novo
+
+
+def texto_erro(msg: str) -> str:
+    """Traduz mensagens de erro e notas curtas do servidor/instrumentos quando o idioma é inglês."""
+    if not msg or not _en():
+        return msg
+    s = str(msg).strip()
+    exatas = {
+        "sem placa": "no board",
+        "sem placa para medir": "no board to measure",
+        "sem simulação": "no simulation",
+        "sem o cobre da placa": "no PCB copper data",
+        "nao encontrado": "not found",
+        "externos tem de ser uma lista de periféricos": "externos must be a list of peripherals",
+        "Falta dizer onde está a ponta.": "Specify where the probe is placed.",
+        "A placa não tem massa (GND) para a ponta preta.": "The board has no ground (GND) for the black probe.",
+        "Não conduz no sentido da ponta vermelha para a preta.": "Does not conduct from the red probe to the black probe.",
+        "Queda de tensão com 1 mA, placa sem energia.": "Voltage drop at 1 mA, board unpowered.",
+        "Sem solução DC da placa.": "No DC solution for the board.",
+        "Sem placa para pôr a ponta.": "No board to probe.",
+    }
+    if s in exatas:
+        return exatas[s]
+    if m := re.match(r"^O (.+) não tem o pino (.+) no esquemático \(um pad só de fixação não se mede\)\.$", s):
+        return f"{m.group(1)} has no pin {m.group(2)} in the schematic (mounting pads cannot be measured)."
+    if m := re.match(r"^O pino (.+) não está ligado a nada no cobre\.$", s):
+        return f"Pin {m.group(1)} is not connected to any copper."
+    if m := re.match(r"^Não encontro «(.+)» na placa \(usa REF\.pino, ex\.: R1\.1, ou o nome de uma net\)\.$", s):
+        return f"Cannot find “{m.group(1)}” on the board (use REF.pin, e.g. R1.1, or a net name)."
+    if m := re.match(r"^A net (.+) está flutuante \(não liga a nenhuma alimentação nem a um pino com nível\)\.$", s):
+        return f"Net {m.group(1)} is floating (not connected to any supply or driven pin)."
+    if m := re.match(r"^Não há nenhuma peça (.+) na placa\.$", s):
+        return f"There is no part {m.group(1)} on the board."
+    if m := re.match(r"^O (.+) não entra na simulação elétrica \(sem ficha ou sem modelo de corrente\)\.$", s):
+        return f"{m.group(1)} is excluded from electrical simulation (no entry or current model)."
+    if m := re.match(r"^Modo desconhecido: (.+) \(usa (.+)\)\.$", s):
+        return f"Unknown mode: {m.group(1)} (use {m.group(2)})."
+    if m := re.match(r"^(.+) é a massa \(a referência do osciloscópio\)\.$", s):
+        return f"{m.group(1)} is ground (oscilloscope reference)."
+    if m := re.match(r"^Na net (.+) não há nenhum GPIO e o osciloscópio analógico não está disponível(.*)$", s):
+        return f"Net {m.group(1)} has no GPIO and the analog oscilloscope is not available{m.group(2)}"
+    return texto_mensagem(s)
+
+
+def medida(m: dict) -> dict:
+    """Traduz a nota devolvida por `/medir` quando o idioma é inglês."""
+    if not _en() or not isinstance(m, dict):
+        return m
+    if m.get("nota"):
+        return {**m, "nota": texto_erro(m["nota"])}
+    return m
+
+
+def energia(res: dict | None) -> dict | None:
+    """Traduz os avisos devolvidos por `/energia` quando o idioma é inglês."""
+    if not _en() or not isinstance(res, dict):
+        return res
+    if isinstance(res.get("avisos"), list):
+        return {**res, "avisos": [texto_mensagem(a) for a in res["avisos"]]}
+    return res
